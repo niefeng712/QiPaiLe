@@ -12,6 +12,7 @@ import {
   rank,
   rankText,
   sameSuit,
+  sortDisplay,
   suit,
   TRUMP,
   trumpText,
@@ -54,7 +55,7 @@ export function jx27kingStatusText(s: Record<string, unknown>, seat: number, nam
     return `${targetTxt} ｜ ${w0} ｜ ${ev}`;
   }
   if (ph === 'declare') {
-    const w1 = mine ? '轮到你：要亮7、2或王对定主吗？（2、7、王为基本主）' : `等待 ${nm(names, cur)} 亮主…`;
+    const w1 = mine ? '轮到你：要亮7或王对定主吗？（7和王对可亮主，2为基本主不能报主）' : `等待 ${nm(names, cur)} 亮主…`;
     return `战绩${rankText(Number(s.level ?? 2))}（${targetTxt}）｜ ${w1} ｜ ${ev}`;
   }
   if (ph === 'bury') {
@@ -99,7 +100,7 @@ const TRUMP_SUIT_OPTS: Array<{ val: number; label: string }> = [
 export const Jx27KingView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
   const nPlayers = Number(state.n_players ?? 3);
   const is3p = nPlayers === 3;
-  const hand = useMemo(() => ((state.my_hand as number[]) ?? []), [state.my_hand]);
+  const rawHand = useMemo(() => ((state.my_hand as number[]) ?? []), [state.my_hand]);
   const ph = String(state.phase ?? '');
   const myTurn = !state.over && !state.sub_over && mySeat >= 0 && Number(state.current_seat ?? -1) === mySeat;
 
@@ -112,6 +113,10 @@ export const Jx27KingView: React.FC<PokerViewProps> = ({ state, mySeat, names })
   const ctxRules = useMemo(
     () => makeCtx(Number(state.level ?? 2), effectiveTrump, is3p),
     [state.level, effectiveTrump, is3p],
+  );
+  const hand = useMemo(
+    () => (is3p && ph === 'bury' && myTurn ? sortDisplay(rawHand, ctxRules) : rawHand),
+    [is3p, ph, myTurn, rawHand, ctxRules],
   );
 
   const [selected, setSelected] = useState<Set<number>>(new Set());

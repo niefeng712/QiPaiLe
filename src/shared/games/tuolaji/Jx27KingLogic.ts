@@ -182,8 +182,8 @@ export class Jx27KingLogic implements GameLogic {
       this.turn = this.dealer >= 0 ? this.dealer : (this.roundNo - 1) % 4;
       this.event =
         this.dealer >= 0
-          ? `第${this.matchRounds + 1}副，${this._lbl(this.dealer)}坐庄（战绩${J.rankText(this.level)}），请亮7、2或王对定主`
-          : `4人江西27王（大王·小王·7·2为固定基本主），从2打过${J.rankText(this.targetLv)}！请亮7、2或王对定主`;
+          ? `第${this.matchRounds + 1}副，${this._lbl(this.dealer)}坐庄（战绩${J.rankText(this.level)}），请亮7或王对定主（2为基本主不能报主）`
+          : `4人江西27王（大王·小王·7·2为固定基本主），从2打过${J.rankText(this.targetLv)}！请亮7或王对定主（2仅作基本主，不能亮2）`;
       this._advanceDeclare();
     }
   }
@@ -218,15 +218,12 @@ export class Jx27KingLogic implements GameLogic {
       cnt.set(f, (cnt.get(f) ?? 0) + 1);
     }
     for (let s = 0; s < 4; s++) {
-      const k2 = cnt.get(s) ?? 0; // rank 2 face index is s (0..3)
-      const k7 = cnt.get((7 - 2) * 4 + s) ?? 0; // rank 7 face index is 20 + s
-      if (k2 >= 1 && cur < 1) out.push({ suit: s, str: 1, label: `亮 ${J.SUITS[s]}${J.SUIT_NAMES[s]}2` });
-      if (k7 >= 1 && cur < 2) out.push({ suit: s, str: 2, label: `亮 ${J.SUITS[s]}${J.SUIT_NAMES[s]}7` });
-      if (k2 >= 2 && cur < 3) out.push({ suit: s, str: 3, label: `一对 ${J.SUITS[s]}${J.SUIT_NAMES[s]}2` });
-      if (k7 >= 2 && cur < 4) out.push({ suit: s, str: 4, label: `一对 ${J.SUITS[s]}${J.SUIT_NAMES[s]}7` });
+      const k7 = cnt.get((7 - 2) * 4 + s) ?? 0; // rank 7 face index is 20 + s; rank 2 is permanent trump only and cannot declare
+      if (k7 >= 1 && cur < 1) out.push({ suit: s, str: 1, label: `亮 ${J.SUITS[s]}${J.SUIT_NAMES[s]}7` });
+      if (k7 >= 2 && cur < 2) out.push({ suit: s, str: 2, label: `一对 ${J.SUITS[s]}${J.SUIT_NAMES[s]}7` });
     }
-    if ((cnt.get(52) ?? 0) >= 2 && cur < 5) out.push({ suit: -1, str: 5, label: '一对小王·无主' });
-    if ((cnt.get(53) ?? 0) >= 2 && cur < 6) out.push({ suit: -1, str: 6, label: '一对大王·无主' });
+    if ((cnt.get(52) ?? 0) >= 2 && cur < 3) out.push({ suit: -1, str: 3, label: '一对小王·无主' });
+    if ((cnt.get(53) ?? 0) >= 2 && cur < 4) out.push({ suit: -1, str: 4, label: '一对大王·无主' });
     return out;
   }
 
