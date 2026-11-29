@@ -23,4 +23,4 @@ npm run build
 npm start
 ```
 
-> 说明：本环境运行为 Web 应用（Vite + React + Express + WebSocket）。如需生成 Windows `.exe` 或 Android `.apk` 原生安装包，请使用原 Godot 4.3 工程在本地或 GitHub Actions 中导出。
+> 说明：本项目支持 Web 运行，并已配置 GitHub Actions 自动打包流程。推送到 `main` 分支或 `v*` 标签后，会自动通过 Electron 生成 Windows `.exe`（便携版与安装版）并通过 Capacitor 生成 Android `.apk`，自动发布到 GitHub Releases。

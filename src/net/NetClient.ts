@@ -121,6 +121,14 @@ class NetClientStore {
 
   connectLobby(): void {
     if (typeof window === 'undefined') return;
+    const { protocol, hostname, port } = window.location;
+    if (
+      protocol === 'file:' ||
+      protocol === 'capacitor:' ||
+      (hostname === 'localhost' && !port)
+    ) {
+      return;
+    }
     if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
       return;
     }
@@ -128,8 +136,13 @@ class NetClientStore {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
     }
-    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = new WebSocket(`${proto}//${window.location.host}/ws`);
+    const proto = protocol === 'https:' ? 'wss:' : 'ws:';
+    let ws: WebSocket;
+    try {
+      ws = new WebSocket(`${proto}//${window.location.host}/ws`);
+    } catch {
+      return;
+    }
     this.ws = ws;
 
     ws.onopen = () => {

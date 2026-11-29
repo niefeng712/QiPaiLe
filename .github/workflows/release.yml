@@ -1,0 +1,161 @@
+name: Build & Release (APK + EXE)
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Build Windows EXE
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build web bundle
+        run: npm run build
+
+      - name: Install Electron packager
+        run: npm install --no-save electron@33.4.0 electron-builder@25.1.8
+
+      - name: Package Windows EXE
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder --win --x64 --config electron-builder.yml --publish never
+
+      - name: Upload Windows EXE artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-exe
+          path: release-win/*.exe
+
+  build-android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build web bundle
+        run: npm run build
+
+      - name: Install Capacitor Android
+        run: npm install --no-save @capacitor/core@6.2.1 @capacitor/cli@6.2.1 @capacitor/android@6.2.1
+
+      - name: Add Android platform
+        run: npx cap add android
+
+      - name: Apply app launcher icons
+        run: |
+          if command -v convert >/dev/null 2>&1 && [ -f build-assets/icon.png ]; then
+            for pair in "mdpi:48" "hdpi:72" "xhdpi:96" "xxhdpi:144" "xxxhdpi:192"; do
+              dir="${pair%%:*}"
+              sz="${pair##*:}"
+              target="android/app/src/main/res/mipmap-${dir}"
+              if [ -d "$target" ]; then
+                convert build-assets/icon.png -resize "${sz}x${sz}" "$target/ic_launcher.png"
+                convert build-assets/icon.png -resize "${sz}x${sz}" "$target/ic_launcher_round.png"
+                fg=$((sz * 108 / 72))
+                convert build-assets/icon.png -resize "${sz}x${sz}" -gravity center -background "#1f5e3b" -extent "${fg}x${fg}" "$target/ic_launcher_foreground.png"
+              fi
+            done
+          fi
+          if [ -f android/app/src/main/res/values/ic_launcher_background.xml ]; then
+            sed -i 's/#[0-9a-fA-F]\{6\}/#1f5e3b/g' android/app/src/main/res/values/ic_launcher_background.xml
+          fi
+
+      - name: Sync Capacitor assets
+        run: npx cap sync android
+
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+
+      - name: Build Android APK
+        run: |
+          chmod +x android/gradlew
+          cd android
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Collect APK artifact
+        run: |
+          VER=$(node -p "require('./package.json').version")
+          mkdir -p release-android
+          cp android/app/build/outputs/apk/debug/app-debug.apk "release-android/QiPaiLe-Android-${VER}.apk"
+
+      - name: Upload Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: release-android/*.apk
+
+  publish-release:
+    name: Publish GitHub Release
+    needs:
+      - build-windows
+      - build-android
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-files
+          merge-multiple: true
+
+      - name: Prepare release metadata
+        id: meta
+        run: |
+          VER=$(node -p "require('./package.json').version")
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            TAG="${{ github.ref_name }}"
+            TITLE="棋牌乐 ${TAG}"
+          else
+            TAG="v${VER}-build.${{ github.run_number }}"
+            TITLE="棋牌乐 v${VER} (Build #${{ github.run_number }})"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "title=${TITLE}" >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: ${{ steps.meta.outputs.title }}
+          make_latest: true
+          generate_release_notes: true
+          files: release-files/*

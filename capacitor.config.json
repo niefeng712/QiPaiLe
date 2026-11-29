@@ -1,0 +1,8 @@
+{
+  "appId": "com.niefeng712.qipaile",
+  "appName": "棋牌乐",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#052417"
+  }
+}

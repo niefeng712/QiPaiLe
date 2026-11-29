@@ -1,6 +1,11 @@
 .godot/
+node_modules/
 build/
 dist/
+android/
+release-win/
+release-android/
+release-files/
 *.tmp
 *.keystore
 export_credentials.cfg

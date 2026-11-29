@@ -1,0 +1,30 @@
+appId: com.niefeng712.qipaile
+productName: QiPaiLe
+copyright: Copyright © 2026 QiPaiLe
+directories:
+  output: release-win
+  buildResources: build-assets
+files:
+  - dist/**/*
+  - electron/**/*
+  - package.json
+extraMetadata:
+  main: electron/main.cjs
+  description: 棋牌乐：经典单机与联机棋牌休闲游戏合集
+  author: niefeng712
+win:
+  icon: build-assets/icon.ico
+  target:
+    - target: portable
+      arch:
+        - x64
+    - target: nsis
+      arch:
+        - x64
+portable:
+  artifactName: QiPaiLe-Windows-Portable-${version}.exe
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  shortcutName: 棋牌乐
+  artifactName: QiPaiLe-Windows-Setup-${version}.exe
