@@ -1,0 +1,1415 @@
+import type { GameDefinition } from './types.ts';
+
+export const GAMES: GameDefinition[] = [
+  {
+    id: 'gomoku',
+    name: '五子棋',
+    ready: true,
+    seats: 2,
+    min_players: 2,
+    desc: '15×15 棋盘，黑白轮流落子，横、竖、斜任意方向先连成五子者获胜（无禁手）。',
+    match_desc: '默认三局两胜（先赢2盘算赢一完整局），可选单盘定胜负',
+    rules: [
+      {
+        key: 'match_format',
+        label: '赛制',
+        default: 'bo3',
+        options: [
+          ['bo3', '三局两胜（先赢2盘算一局）'],
+          ['1', '单盘定胜负'],
+        ],
+      },
+      {
+        key: 'first',
+        label: '执黑先手',
+        default: 'alternate',
+        options: [
+          ['alternate', '每局轮换'],
+          ['seat0', '座位1执黑'],
+          ['random', '随机'],
+        ],
+      },
+    ],
+  },
+  {
+    id: 'ludo',
+    name: '飞行棋',
+    ready: true,
+    seats: 4,
+    min_players: 2,
+    desc: '2～4人，红黄蓝绿四色飞机。掷出6起飞，掷6可再掷一次；落在同色格可跳4格；踩到别人的飞机会把它撞回老家。四架飞机全部到达终点获胜。',
+    match_desc: '四架飞机全部安全飞抵终点即算打完一完整局',
+    rules: [
+      {
+        key: 'takeoff',
+        label: '起飞点数',
+        default: '6',
+        options: [
+          ['6', '只有6能起飞'],
+          ['56', '5或6都能起飞'],
+        ],
+      },
+      {
+        key: 'jump',
+        label: '同色跳跃',
+        default: 'on',
+        options: [
+          ['on', '开启（同色格前进4格）'],
+          ['off', '关闭'],
+        ],
+      },
+      {
+        key: 'over',
+        label: '终点规则',
+        default: 'bounce',
+        options: [
+          ['bounce', '超出终点要回弹'],
+          ['free', '超出也算到达'],
+        ],
+      },
+    ],
+  },
+  {
+    id: 'doudizhu',
+    name: '斗地主',
+    ready: true,
+    seats: 3,
+    min_players: 3,
+    desc: '3人，一副牌。叫地主/抢地主或叫分，地主多拿3张底牌，一打二。可选明牌、加倍、记牌器、出牌倒计时；经典洗牌、不洗牌（炸弹多）、癞子玩法。炸弹、王炸、春天翻倍；人不够自动补电脑。',
+    match_desc: '默认3盘一完整局（打满3盘按累计净分决出胜者结算），可选6盘或单盘',
+    fixed: { players: '3' },
+    rules: [
+      {
+        key: 'match_len',
+        label: '完整局盘数',
+        default: '3',
+        options: [
+          ['3', '3盘一局（推荐完整局）'],
+          ['6', '6盘一局'],
+          ['1', '单盘快玩'],
+        ],
+      },
+      {
+        key: 'deal',
+        label: '发牌方式',
+        default: 'shuffle',
+        options: [
+          ['shuffle', '经典（洗牌）'],
+          ['noshuffle', '不洗牌（炸弹多）'],
+        ],
+      },
+      {
+        key: 'laizi',
+        label: '癞子',
+        default: 'off',
+        options: [
+          ['off', '不用癞子'],
+          ['on', '癞子玩法（随机一个点数当万能牌）'],
+        ],
+      },
+      {
+        key: 'bidmode',
+        label: '叫地主方式',
+        default: 'rob',
+        options: [
+          ['rob', '叫地主 / 抢地主（每抢×2）'],
+          ['score', '叫分（1~3分）'],
+        ],
+      },
+      {
+        key: 'double',
+        label: '加倍',
+        default: 'on',
+        options: [
+          ['on', '开启（农民×2，地主可超级加倍×4）'],
+          ['off', '关闭'],
+        ],
+      },
+      {
+        key: 'mingpai',
+        label: '明牌',
+        default: 'on',
+        options: [
+          ['on', '开启（明牌开始×5，地主明牌×2）'],
+          ['off', '关闭'],
+        ],
+      },
+      {
+        key: 'counter',
+        label: '记牌器',
+        default: 'on',
+        options: [
+          ['on', '开启'],
+          ['off', '关闭'],
+        ],
+      },
+      {
+        key: 'timer',
+        label: '出牌倒计时',
+        default: '20',
+        options: [
+          ['20', '20秒'],
+          ['15', '15秒'],
+          ['30', '30秒'],
+          ['off', '不限时'],
+        ],
+      },
+      {
+        key: 'cap',
+        label: '封顶倍数',
+        default: 'none',
+        options: [
+          ['none', '不封顶'],
+          ['16', '16倍'],
+          ['32', '32倍'],
+          ['64', '64倍'],
+        ],
+      },
+    ],
+  },
+  {
+    id: 'doudizhu4',
+    name: '四人斗地主',
+    ready: true,
+    seats: 4,
+    min_players: 4,
+    desc: '4人，两副牌（108张），每人25张，地主多拿8张底牌，一个地主打三个农民。炸弹4~8张，张数多的大；四张王是天王炸最大；两张同样的王算对子。人不够自动补电脑。',
+    match_desc: '默认4盘一完整局（累计净分结算），可选8盘或单盘',
+    fixed: { players: '4', laizi: 'off' },
+    rules: [
+      {
+        key: 'match_len',
+        label: '完整局盘数',
+        default: '4',
+        options: [
+          ['4', '4盘一局（推荐完整局）'],
+          ['8', '8盘一局'],
+          ['1', '单盘快玩'],
+        ],
+      },
+      {
+        key: 'deal',
+        label: '发牌方式',
+        default: 'shuffle',
+        options: [
+          ['shuffle', '经典（洗牌）'],
+          ['noshuffle', '不洗牌（炸弹多）'],
+        ],
+      },
+      {
+        key: 'bidmode',
+        label: '叫地主方式',
+        default: 'rob',
+        options: [
+          ['rob', '叫地主 / 抢地主（每抢×2）'],
+          ['score', '叫分（1~3分）'],
+        ],
+      },
+      {
+        key: 'double',
+        label: '加倍',
+        default: 'on',
+        options: [
+          ['on', '开启（农民×2，地主可超级加倍×4）'],
+          ['off', '关闭'],
+        ],
+      },
+      {
+        key: 'mingpai',
+        label: '明牌',
+        default: 'on',
+        options: [
+          ['on', '开启（明牌开始×5，地主明牌×2）'],
+          ['off', '关闭'],
+        ],
+      },
+      {
+        key: 'counter',
+        label: '记牌器',
+        default: 'on',
+        options: [
+          ['on', '开启'],
+          ['off', '关闭'],
+        ],
+      },
+      {
+        key: 'timer',
+        label: '出牌倒计时',
+        default: '20',
+        options: [
+          ['20', '20秒'],
+          ['15', '15秒'],
+          ['30', '30秒'],
+          ['off', '不限时'],
+        ],
+      },
+      {
+        key: 'cap',
+        label: '封顶倍数',
+        default: '64',
+        options: [
+          ['none', '不封顶'],
+          ['16', '16倍'],
+          ['32', '32倍'],
+          ['64', '64倍'],
+        ],
+      },
+    ],
+  },
+  {
+    id: 'tuolaji',
+    name: '升级拖拉机',
+    ready: true,
+    seats: 4,
+    min_players: 4,
+    desc: '4人两副牌，对家一伙（座位1、3 对 座位2、4）。亮级牌定主（一对可以反主，一对王是无主），庄家拿8张底牌再扣底；跟牌要跟花色、跟对子、跟拖拉机；可以甩牌。闲家抓够80分上台，抠底翻倍；从2打起，赢了继续打3直到先打过A才算打完一局。',
+    match_desc: '从 2 打到过 A 才算打完一完整局（中间每副自动升级继续，不重回2）',
+    rules: [
+      {
+        key: 'match_end',
+        label: '升级终点',
+        default: 'A',
+        options: [
+          ['A', '从2打过A（标准完整局）'],
+          ['10', '从2打过10（半局快速）'],
+          ['6', '从2打过6（短局体验）'],
+        ],
+      },
+      {
+        key: 'throw',
+        label: '甩牌',
+        default: 'on',
+        options: [
+          ['on', '允许甩牌（甩不成要退回最小的一手）'],
+          ['off', '不允许甩牌'],
+        ],
+      },
+      {
+        key: 'bottom',
+        label: '抠底翻倍',
+        default: 'size',
+        options: [
+          ['size', '按最后一手牌型（单×2、对×4、拖拉机更多）'],
+          ['2', '固定×2'],
+        ],
+      },
+      {
+        key: 'timer',
+        label: '出牌倒计时',
+        default: '30',
+        options: [
+          ['30', '30秒'],
+          ['20', '20秒'],
+          ['off', '不限时'],
+        ],
+      },
+    ],
+  },
+  {
+    id: 'jx27king',
+    name: '江西27王升级',
+    ready: true,
+    seats: 4,
+    min_players: 3,
+    counts: [3, 4],
+    offline_seats: 3,
+    desc: '江西特色2、7、王固定基本主升级（支持3人一打二叫分抢庄，或4人对家配合）。大王、小王、所有7、所有2均为固定常主（大王>小王>主7>副7>主2>副2>主花色A..3）；两副牌（3人去掉3和4共92张，4人全108张）；按胜负升战绩级数，从2升过A才算打完一完整局！',
+    match_desc: '从 2 打到过 A 才算打完一完整局（支持3人叫分一打二 / 4人对家2v2）',
+    rules: [
+      {
+        key: 'player_count',
+        label: '游戏人数',
+        default: '3',
+        options: [
+          ['3', '3人局（去3、4，叫分一打二）'],
+          ['4', '4人局（两副全牌，对家2v2）'],
+        ],
+      },
+      {
+        key: 'match_end',
+        label: '升级终点',
+        default: 'A',
+        options: [
+          ['A', '从2打过A（标准完整局）'],
+          ['10', '从2打过10（半局快速）'],
+          ['6', '从2打过6（短局体验）'],
+        ],
+      },
+      {
+        key: 'throw',
+        label: '甩牌',
+        default: 'on',
+        options: [
+          ['on', '允许甩牌'],
+          ['off', '不允许甩牌'],
+        ],
+      },
+      {
+        key: 'bottom',
+        label: '抠底翻倍',
+        default: 'size',
+        options: [
+          ['size', '按最后一手牌型（单×2、对×4、拖拉机更多）'],
+          ['2', '固定×2'],
+        ],
+      },
+      {
+        key: 'timer',
+        label: '出牌倒计时',
+        default: '30',
+        options: [
+          ['30', '30秒'],
+          ['20', '20秒'],
+          ['off', '不限时'],
+        ],
+      },
+    ],
+  },
+  {
+    id: 'xuezhan',
+    name: '血战到底',
+    ready: true,
+    seats: 4,
+    min_players: 4,
+    desc: '四川麻将。108张（只有万条筒），不能吃，可以碰杠。开局换三张、定缺（缺的那门要先打完才能胡）。一家胡了不结束，其他人接着打，直到三家胡牌或牌摸完；摸完时查花猪、查大叫。番型：对对胡、清一色、七对、龙七对、金钩钓、根、杠上花、杠上炮、抢杠胡、海底、自摸。杠分立即结算（刮风下雨）。',
+    match_desc: '默认一圈4盘为一完整局（累计4盘净分决出胜者），可选两圈8盘或单盘',
+    fixed: { mode: 'xuezhan' },
+    rules: [
+      {
+        key: 'match_len',
+        label: '完整局盘数',
+        default: '4',
+        options: [
+          ['4', '一圈4盘（推荐完整局）'],
+          ['8', '两圈8盘'],
+          ['1', '单盘快玩'],
+        ],
+      },
+      {
+        key: 'huan',
+        label: '换三张',
+        default: 'on',
+        options: [
+          ['on', '开启'],
+          ['off', '关闭'],
+        ],
+      },
+      {
+        key: 'cap',
+        label: '封顶',
+        default: '4',
+        options: [
+          ['3', '3番（8倍）'],
+          ['4', '4番（16倍）'],
+          ['5', '5番（32倍）'],
+          ['none', '不封顶'],
+        ],
+      },
+      {
+        key: 'timer',
+        label: '出牌倒计时',
+        default: '20',
+        options: [
+          ['20', '20秒'],
+          ['15', '15秒'],
+          ['30', '30秒'],
+          ['off', '不限时'],
+        ],
+      },
+    ],
+  },
+  {
+    id: 'tuidao',
+    name: '广东推倒胡',
+    ready: true,
+    seats: 4,
+    min_players: 4,
+    desc: '广东麻将。136张，不能吃，可以碰杠。可选只能自摸或可以点炮（抢杠胡都可以），可选买马（摸到1、5、9、东、中算中马，每中一匹多赢一份）。有人胡就结束。番型：鸡胡、对对胡、混一色、清一色、字一色、七对、十三幺、杠上开花、抢杠胡、海底。',
+    match_desc: '默认一圈4盘为一完整局（累计4盘净分决出胜者），可选两圈8盘或单盘',
+    fixed: { mode: 'tuidao' },
+    rules: [
+      {
+        key: 'match_len',
+        label: '完整局盘数',
+        default: '4',
+        options: [
+          ['4', '一圈4盘（推荐完整局）'],
+          ['8', '两圈8盘'],
+          ['1', '单盘快玩'],
+        ],
+      },
+      {
+        key: 'pao',
+        label: '胡牌方式',
+        default: 'zimo',
+        options: [
+          ['zimo', '只能自摸（抢杠胡除外）'],
+          ['pao', '可以点炮'],
+        ],
+      },
+      {
+        key: 'ma',
+        label: '买马',
+        default: '4',
+        options: [
+          ['0', '不买马'],
+          ['2', '买2匹'],
+          ['4', '买4匹'],
+          ['6', '买6匹'],
+        ],
+      },
+      {
+        key: 'cap',
+        label: '封顶',
+        default: '5',
+        options: [
+          ['3', '3番（8倍）'],
+          ['4', '4番（16倍）'],
+          ['5', '5番（32倍）'],
+          ['none', '不封顶'],
+        ],
+      },
+      {
+        key: 'timer',
+        label: '出牌倒计时',
+        default: '20',
+        options: [
+          ['20', '20秒'],
+          ['15', '15秒'],
+          ['30', '30秒'],
+          ['off', '不限时'],
+        ],
+      },
+    ],
+  },
+  {
+    id: 'dazhong',
+    name: '大众麻将',
+    ready: true,
+    seats: 4,
+    min_players: 4,
+    desc: '最常见的打法。136张，能吃（只能吃上家）、碰、杠，可以点炮，有人胡就结束。番型：平胡、门清、对对胡、混一色、清一色、字一色、七对、十三幺、杠上开花、杠上炮、抢杠胡、海底、自摸。',
+    match_desc: '默认一圈4盘为一完整局（累计4盘净分决出胜者），可选两圈8盘或单盘',
+    fixed: { mode: 'dazhong' },
+    rules: [
+      {
+        key: 'match_len',
+        label: '完整局盘数',
+        default: '4',
+        options: [
+          ['4', '一圈4盘（推荐完整局）'],
+          ['8', '两圈8盘'],
+          ['1', '单盘快玩'],
+        ],
+      },
+      {
+        key: 'cap',
+        label: '封顶',
+        default: '4',
+        options: [
+          ['3', '3番（8倍）'],
+          ['4', '4番（16倍）'],
+          ['5', '5番（32倍）'],
+          ['none', '不封顶'],
+        ],
+      },
+      {
+        key: 'timer',
+        label: '出牌倒计时',
+        default: '20',
+        options: [
+          ['20', '20秒'],
+          ['15', '15秒'],
+          ['30', '30秒'],
+          ['off', '不限时'],
+        ],
+      },
+    ],
+  },
+  {
+    id: 'jiangxi',
+    name: '江西麻将（南昌）',
+    ready: true,
+    seats: 4,
+    min_players: 4,
+    desc: '江西南昌打法。136张，翻牌定正精（万能牌，可作任意牌使用）；没有精牌硬胡算「德国」+2番，有精每张+1番。可吃（上家）、碰、杠、点炮和抢杠胡；支持十三烂、七星十三烂、七对、碰碰胡、清一色、门清、杠上开花。',
+    match_desc: '默认一圈4盘为一完整局（累计4盘净分决出胜者），可选两圈8盘或单盘',
+    fixed: { mode: 'jiangxi' },
+    rules: [
+      {
+        key: 'match_len',
+        label: '完整局盘数',
+        default: '4',
+        options: [
+          ['4', '一圈4盘（推荐完整局）'],
+          ['8', '两圈8盘'],
+          ['1', '单盘快玩'],
+        ],
+      },
+      {
+        key: 'jing',
+        label: '正精万能牌',
+        default: 'on',
+        options: [
+          ['on', '开启（翻牌顺位定正精）'],
+          ['off', '关闭'],
+        ],
+      },
+      {
+        key: 'cap',
+        label: '封顶',
+        default: '5',
+        options: [
+          ['4', '4番（16倍）'],
+          ['5', '5番（32倍）'],
+          ['none', '不封顶'],
+        ],
+      },
+      {
+        key: 'timer',
+        label: '出牌倒计时',
+        default: '20',
+        options: [
+          ['20', '20秒'],
+          ['15', '15秒'],
+          ['30', '30秒'],
+          ['off', '不限时'],
+        ],
+      },
+    ],
+  },
+  {
+    id: 'fuzhou',
+    name: '抚州麻将',
+    ready: true,
+    seats: 4,
+    min_players: 4,
+    desc: '最新抚州麻将打法！136张，不能吃牌，只能碰和杠；开局翻牌定宝牌（万能牌）；打出宝牌计「飞宝」每张+1番且他家不可吃碰杠胡；无宝硬胡「德国」+2番、宝吊将「精吊」+1番；支持一炮多响、庄家胡牌/流局连庄加番、十三烂/七星十三烂、七对、对对胡、清一色、买码（1、5、9、东、中）。',
+    match_desc: '默认一圈4盘为一完整局（含连庄，打完4盘累计结算），可选两圈8盘或单盘',
+    fixed: { mode: 'fuzhou', chi: 'off' },
+    rules: [
+      {
+        key: 'match_len',
+        label: '完整局盘数',
+        default: '4',
+        options: [
+          ['4', '一圈4盘（推荐完整局）'],
+          ['8', '两圈8盘'],
+          ['1', '单盘快玩'],
+        ],
+      },
+      {
+        key: 'bao',
+        label: '宝牌（万能牌）',
+        default: 'on',
+        options: [
+          ['on', '开启（翻牌顺位定宝）'],
+          ['off', '关闭'],
+        ],
+      },
+      {
+        key: 'feibao',
+        label: '飞宝规则',
+        default: 'on',
+        options: [
+          ['on', '开启（打出宝牌记飞宝+1番）'],
+          ['off', '关闭'],
+        ],
+      },
+      {
+        key: 'ma',
+        label: '买码',
+        default: '2',
+        options: [
+          ['0', '不买码'],
+          ['2', '买2码'],
+          ['4', '买4码'],
+          ['6', '买6码'],
+        ],
+      },
+      {
+        key: 'cap',
+        label: '封顶',
+        default: '5',
+        options: [
+          ['4', '4番（16倍）'],
+          ['5', '5番（32倍）'],
+          ['none', '不封顶'],
+        ],
+      },
+      {
+        key: 'timer',
+        label: '出牌倒计时',
+        default: '20',
+        options: [
+          ['20', '20秒'],
+          ['15', '15秒'],
+          ['30', '30秒'],
+          ['off', '不限时'],
+        ],
+      },
+    ],
+  },
+  {
+    id: 'ganzhou',
+    name: '赣州冲关麻将',
+    ready: true,
+    seats: 4,
+    min_players: 4,
+    desc: '江西赣州流行打法。136张，翻牌定精（万能牌），不可吃牌只能碰和杠。支持十三烂、七星十三烂、七对、碰碰胡、德国硬胡（+2番）、有精加番、杠上开花与抢杠胡。',
+    match_desc: '默认一圈4盘为一完整局（累计4盘净分决出胜者），可选两圈8盘或单盘',
+    fixed: { mode: 'ganzhou' },
+    rules: [
+      {
+        key: 'match_len',
+        label: '完整局盘数',
+        default: '4',
+        options: [
+          ['4', '一圈4盘（推荐完整局）'],
+          ['8', '两圈8盘'],
+          ['1', '单盘快玩'],
+        ],
+      },
+      {
+        key: 'jing',
+        label: '正精万能牌',
+        default: 'on',
+        options: [
+          ['on', '开启（翻牌顺位定正精）'],
+          ['off', '关闭'],
+        ],
+      },
+      {
+        key: 'cap',
+        label: '封顶',
+        default: '5',
+        options: [
+          ['4', '4番（16倍）'],
+          ['5', '5番（32倍）'],
+          ['none', '不封顶'],
+        ],
+      },
+      {
+        key: 'timer',
+        label: '出牌倒计时',
+        default: '20',
+        options: [
+          ['20', '20秒'],
+          ['15', '15秒'],
+          ['30', '30秒'],
+          ['off', '不限时'],
+        ],
+      },
+    ],
+  },
+  {
+    id: 'checkers',
+    name: '中国跳棋',
+    ready: true,
+    seats: 6,
+    min_players: 2,
+    counts: [2, 3, 4, 6],
+    offline_seats: 2,
+    desc: '2、3、4、6人（5人时自动补一个电脑）。六角星棋盘，把自己的棋子全部移到正对面的角。可以走一步到相邻空位，也可以跳过一颗棋子，能连续跳。进了终点的棋子不能再出来；自己的棋子全部进入终点就算到达（如果终点被别人的棋子堵住，60轮后终点填满且有自己的棋子也算到达）。单机默认和1个电脑下，想多人在房间里把空位设为电脑。',
+    match_desc: '默认三局两胜（先赢2盘算赢一完整局），可选单盘或全员排完名次',
+    rules: [
+      {
+        key: 'match_format',
+        label: '赛制',
+        default: 'bo3',
+        options: [
+          ['bo3', '三局两胜（先赢2盘算一局）'],
+          ['1', '单盘定胜负'],
+        ],
+      },
+      {
+        key: 'jump',
+        label: '跳法',
+        default: 'adjacent',
+        options: [
+          ['adjacent', '相邻跳（只能跳过紧挨着的棋子）'],
+          ['far', '隔空跳（棋子在正中间就能远跳）'],
+        ],
+      },
+      {
+        key: 'pieces',
+        label: '棋子数',
+        default: '10',
+        options: [
+          ['10', '每人10颗（标准）'],
+          ['6', '每人6颗（快速）'],
+        ],
+      },
+      {
+        key: 'end',
+        label: '结束方式',
+        default: 'first',
+        options: [
+          ['first', '有人全部到达就结束'],
+          ['all', '排出全部名次'],
+        ],
+      },
+      {
+        key: 'timer',
+        label: '走棋倒计时',
+        default: 'off',
+        options: [
+          ['off', '不限时'],
+          ['30', '30秒'],
+          ['60', '60秒'],
+        ],
+      },
+    ],
+  },
+  {
+    id: 'xiangqi',
+    name: '中国象棋',
+    ready: true,
+    seats: 2,
+    min_players: 2,
+    desc: '2人，红先黑后。马蹩腿、象塞眼、象不过河、炮隔一子吃、将帅不能照面、兵过河才能横走，都按标准规则判断；送将的棋走不了。把对方将死或困毙就赢，可以认输；走满150回合判和。电脑有三档难度。',
+    match_desc: '默认三局两胜（先赢2盘算赢一完整局，每盘互换红黑），可选单盘定胜负',
+    rules: [
+      {
+        key: 'match_format',
+        label: '赛制',
+        default: 'bo3',
+        options: [
+          ['bo3', '三局两胜（先赢2盘算一局）'],
+          ['1', '单盘定胜负'],
+        ],
+      },
+      {
+        key: 'first',
+        label: '执红先走',
+        default: 'alternate',
+        options: [
+          ['alternate', '每局轮换'],
+          ['seat0', '座位1执红'],
+          ['random', '随机'],
+        ],
+      },
+      {
+        key: 'level',
+        label: '电脑难度',
+        default: 'normal',
+        options: [
+          ['easy', '简单'],
+          ['normal', '普通'],
+          ['hard', '困难（想得久）'],
+        ],
+      },
+      {
+        key: 'timer',
+        label: '走棋倒计时',
+        default: 'off',
+        options: [
+          ['off', '不限时'],
+          ['60', '60秒'],
+          ['120', '120秒'],
+        ],
+      },
+    ],
+  },
+  {
+    id: 'junqi',
+    name: '四国军棋',
+    ready: true,
+    seats: 4,
+    min_players: 4,
+    desc: '4人，对家一伙（座位1、3 对 座位2、4），中间有九宫兵站和弧形铁路。大子吃小子（司令>军长>师长>旅长>团长>营长>连长>排长>工兵），同级同归于尽；炸弹碰谁都同归于尽；工兵能挖地雷，其他棋子碰到地雷阵亡；行营里的棋子打不到；军旗放大本营，地雷放最后两排，炸弹不能放第一排；铁路上可以一直直走，只有工兵能在铁路上拐弯；司令阵亡亮军旗；扛走军旗或对方无棋可走就赢。开局可以交换自己棋子的位置布阵。 一方两家都出局就输。人不够自动补电脑。',
+    match_desc: '扛走对方军旗或对方全军出局即分胜负，完成一完整战役',
+    fixed: { board: '4' },
+    rules: [
+      {
+        key: 'view',
+        label: '棋子显示',
+        default: 'dark',
+        options: [
+          ['dark', '暗棋（只看得到自己的）'],
+          ['team', '暗棋（看得到队友的）'],
+          ['open', '明棋（全部翻开）'],
+        ],
+      },
+      {
+        key: 'timer',
+        label: '走棋倒计时',
+        default: '30',
+        options: [
+          ['30', '30秒'],
+          ['60', '60秒'],
+          ['off', '不限时'],
+        ],
+      },
+    ],
+  },
+  {
+    id: 'junqi2',
+    name: '两国军棋',
+    ready: true,
+    seats: 2,
+    min_players: 2,
+    desc: '2人陆战棋，两军隔着山界，只有三处能过（左右两条铁路和中间一条公路）。大子吃小子（司令>军长>师长>旅长>团长>营长>连长>排长>工兵），同级同归于尽；炸弹碰谁都同归于尽；工兵能挖地雷，其他棋子碰到地雷阵亡；行营里的棋子打不到；军旗放大本营，地雷放最后两排，炸弹不能放第一排；铁路上可以一直直走，只有工兵能在铁路上拐弯；司令阵亡亮军旗；扛走军旗或对方无棋可走就赢。开局可以交换自己棋子的位置布阵。',
+    match_desc: '扛走对方军旗或对方全军出局即算打完一完整局',
+    fixed: { board: '2' },
+    rules: [
+      {
+        key: 'view',
+        label: '棋子显示',
+        default: 'dark',
+        options: [
+          ['dark', '暗棋'],
+          ['open', '明棋（全部翻开）'],
+        ],
+      },
+      {
+        key: 'timer',
+        label: '走棋倒计时',
+        default: 'off',
+        options: [
+          ['off', '不限时'],
+          ['30', '30秒'],
+          ['60', '60秒'],
+        ],
+      },
+    ],
+  },
+  {
+    id: 'paodekuai',
+    name: '跑得快',
+    ready: true,
+    seats: 3,
+    min_players: 3,
+    desc: '3人，一副牌去掉大小王（16张玩法每人16张，15张玩法每人15张），谁先出完谁赢。牌型：单张、对子、连对、三带二、顺子、飞机、炸弹；最后一手可以少带。第一局拿♠3的人先出；有大必压；下家报单时出单张必须出最大的。没出完的人每剩一张输1分（剩1张不输），一张没出过的输双倍；炸弹另外每家给10分。人不够自动补电脑。',
+    match_desc: '默认3盘一完整局（累计3盘净分决出胜者结算），可选6盘或单盘',
+    rules: [
+      {
+        key: 'match_len',
+        label: '完整局盘数',
+        default: '3',
+        options: [
+          ['3', '3盘一局（推荐完整局）'],
+          ['6', '6盘一局'],
+          ['1', '单盘快玩'],
+        ],
+      },
+      {
+        key: 'deck',
+        label: '牌数',
+        default: '16',
+        options: [
+          ['16', '每人16张'],
+          ['15', '每人15张'],
+        ],
+      },
+      {
+        key: 'must',
+        label: '有大必压',
+        default: 'on',
+        options: [
+          ['on', '能管上就必须管'],
+          ['off', '可以不出'],
+        ],
+      },
+      {
+        key: 'spade3',
+        label: '♠3先出',
+        default: 'on',
+        options: [
+          ['on', '第一局拿♠3的先出，第一手要带♠3'],
+          ['off', '轮流先出'],
+        ],
+      },
+      {
+        key: 'timer',
+        label: '出牌倒计时',
+        default: '20',
+        options: [
+          ['20', '20秒'],
+          ['15', '15秒'],
+          ['30', '30秒'],
+          ['off', '不限时'],
+        ],
+      },
+    ],
+  },
+  {
+    id: 'zhajinhua',
+    name: '炸金花',
+    ready: true,
+    seats: 6,
+    min_players: 2,
+    offline_seats: 4,
+    desc: '2~6人，每人3张牌。先下底注，可以闷着打（不看牌），看过牌的人下注要付双倍。轮到你可以跟注、加注、比牌（输的出局）或弃牌；筹码不够时可以孤注一掷和所有人比。牌型：豹子 > 顺金 > 金花 > 顺子 > 对子 > 单张，可选235吃豹子。',
+    match_desc: '默认打满5手或淘汰所有对手筹码才算打完一完整局，按最终净赢筹码计分',
+    rules: [
+      {
+        key: 'match_hands',
+        label: '完整局手数',
+        default: '5',
+        options: [
+          ['5', '5手一局或清光筹码（推荐）'],
+          ['10', '10手一局或清光筹码'],
+          ['1', '单手快玩'],
+        ],
+      },
+      {
+        key: 'base',
+        label: '底注',
+        default: '10',
+        options: [
+          ['10', '10（封顶100）'],
+          ['20', '20（封顶200）'],
+          ['50', '50（封顶500）'],
+        ],
+      },
+      {
+        key: 'stack',
+        label: '起始筹码',
+        default: '1000',
+        options: [
+          ['1000', '1000'],
+          ['2000', '2000'],
+          ['5000', '5000'],
+        ],
+      },
+      {
+        key: 'rounds',
+        label: '最多轮数',
+        default: '10',
+        options: [
+          ['10', '10轮后开牌'],
+          ['15', '15轮后开牌'],
+          ['20', '20轮后开牌'],
+        ],
+      },
+      {
+        key: 'first',
+        label: '首轮比牌',
+        default: 'on',
+        options: [
+          ['on', '第一轮不能比牌'],
+          ['off', '随时可以比牌'],
+        ],
+      },
+      {
+        key: 's235',
+        label: '235吃豹子',
+        default: 'on',
+        options: [
+          ['on', '杂色235能赢豹子'],
+          ['off', '不算'],
+        ],
+      },
+      {
+        key: 'timer',
+        label: '操作倒计时',
+        default: '20',
+        options: [
+          ['20', '20秒（超时弃牌）'],
+          ['30', '30秒（超时弃牌）'],
+          ['off', '不限时'],
+        ],
+      },
+    ],
+  },
+  {
+    id: 'blackjack',
+    name: '21点',
+    ready: true,
+    seats: 5,
+    min_players: 1,
+    offline_seats: 1,
+    desc: '1~5个玩家一起对电脑庄家，比谁的点数更接近21点又不超过。A算1点或11点，J、Q、K算10点。先下注，再轮流要牌、停牌、加倍或分牌。庄家补牌到17点以上。赢了1赔1，黑杰克1赔1.5，平局退回。',
+    match_desc: '默认打满5手或筹码归零才算打完一完整局，按最终净赢筹码计分',
+    rules: [
+      {
+        key: 'match_hands',
+        label: '完整局手数',
+        default: '5',
+        options: [
+          ['5', '5手一局（推荐完整局）'],
+          ['10', '10手一局'],
+          ['1', '单手快玩'],
+        ],
+      },
+      {
+        key: 'stack',
+        label: '起始筹码',
+        default: '1000',
+        options: [
+          ['1000', '1000'],
+          ['2000', '2000'],
+          ['500', '500'],
+        ],
+      },
+      {
+        key: 'dealer',
+        label: '庄家规则',
+        default: 's17',
+        options: [
+          ['s17', '软17点停牌'],
+          ['h17', '软17点继续要牌'],
+        ],
+      },
+      {
+        key: 'timer',
+        label: '操作倒计时',
+        default: '30',
+        options: [
+          ['30', '30秒'],
+          ['20', '20秒'],
+          ['off', '不限时'],
+        ],
+      },
+    ],
+  },
+  {
+    id: 'texas',
+    name: '德州扑克',
+    ready: true,
+    seats: 6,
+    min_players: 2,
+    offline_seats: 4,
+    desc: '2~6人，每人两张底牌，加上五张公共牌，比谁凑出的5张牌最大。翻牌前、翻牌、转牌、河牌四轮下注：弃牌、过牌、跟注、加注、全下；有人全下时自动分边池。牌型从大到小：同花顺、四条、葫芦、同花、顺子、三条、两对、一对、高牌。',
+    match_desc: '默认打满5手或将对手筹码全部赢光才算打完一完整局，按净赢筹码计分',
+    rules: [
+      {
+        key: 'match_hands',
+        label: '完整局手数',
+        default: '5',
+        options: [
+          ['5', '5手一局或赢光筹码（推荐）'],
+          ['10', '10手一局或赢光筹码'],
+          ['1', '单手快玩'],
+        ],
+      },
+      {
+        key: 'stack',
+        label: '起始筹码',
+        default: '1000',
+        options: [
+          ['1000', '1000'],
+          ['2000', '2000'],
+          ['500', '500'],
+        ],
+      },
+      {
+        key: 'blinds',
+        label: '盲注',
+        default: '10',
+        options: [
+          ['10', '10/20'],
+          ['25', '25/50'],
+          ['50', '50/100'],
+        ],
+      },
+      {
+        key: 'timer',
+        label: '操作倒计时',
+        default: '30',
+        options: [
+          ['30', '30秒'],
+          ['20', '20秒'],
+          ['off', '不限时'],
+        ],
+      },
+    ],
+  },
+  {
+    id: 'lianliankan',
+    name: '连连看',
+    ready: true,
+    seats: 4,
+    min_players: 1,
+    offline_seats: 1,
+    desc: '点两张一样的牌，能用不超过两个拐弯的线连起来就消掉（线可以绕到棋盘外面）。单人限时挑战；多人时每人一盘一样的牌同时开始，比谁先消完。没有能消的牌会自动重排；每人有3次提示、2次重排。想和电脑比赛，在房间里把空位设为电脑。',
+    match_desc: '消除全部牌面或倒计时结束分出胜负即算打完一完整局',
+    rules: [
+      {
+        key: 'size',
+        label: '牌数',
+        default: 'normal',
+        options: [
+          ['small', '60张（10×6）'],
+          ['normal', '112张（14×8）'],
+          ['large', '144张（16×9）'],
+        ],
+      },
+      {
+        key: 'time',
+        label: '时间',
+        default: '300',
+        options: [
+          ['180', '3分钟'],
+          ['300', '5分钟'],
+          ['600', '10分钟'],
+        ],
+      },
+      {
+        key: 'level',
+        label: '电脑速度',
+        default: 'normal',
+        options: [
+          ['easy', '慢'],
+          ['normal', '中等'],
+          ['hard', '快'],
+        ],
+      },
+    ],
+  },
+  {
+    id: 'solitaire',
+    name: '纸牌接龙',
+    ready: true,
+    seats: 1,
+    min_players: 1,
+    offline_seats: 1,
+    desc: '经典 Windows 单机纸牌（Klondike）。7列红黑交替从K往下接龙，4种花色按 A→K 收到右上角回收区即可通关。支持翻1张/翻3张、双击自动收牌、撤销、提示与一键全收。',
+    match_desc: '4种花色全部按 A→K 收回右上角回收区即通关算一完整局',
+    rules: [
+      {
+        key: 'draw',
+        label: '翻牌张数',
+        default: '1',
+        options: [
+          ['1', '每次翻1张（简单）'],
+          ['3', '每次翻3张（经典）'],
+        ],
+      },
+    ],
+  },
+  {
+    id: 'spider',
+    name: '蜘蛛纸牌',
+    ready: true,
+    seats: 1,
+    min_players: 1,
+    offline_seats: 1,
+    desc: '经典 Windows 单机蜘蛛纸牌。两副牌（104张）分成10列，同花色连续递减的牌可一起拖动，凑齐一组同花色 K→A 自动收起；填满所有列后点击发牌，收齐全部8组获胜。可选单花色、双花色或四花色。',
+    match_desc: '收齐全部8组同花色 K→A 即通关算一完整局',
+    rules: [
+      {
+        key: 'suits',
+        label: '难度花色',
+        default: '1',
+        options: [
+          ['1', '单花色（入门）'],
+          ['2', '双花色（中等）'],
+          ['4', '四花色（经典）'],
+        ],
+      },
+    ],
+  },
+  {
+    id: 'freecell',
+    name: '空当接龙',
+    ready: true,
+    seats: 1,
+    min_players: 1,
+    offline_seats: 1,
+    desc: '经典 Windows 单机空当接龙。52张牌全部明牌分成8列，左上角有4个临时空当可暂存单张牌，右上角按同花色 A→K 收齐全部牌即可获胜；支持按空当/空列数自动计算批量移动。',
+    match_desc: '4种花色全部按 A→K 收到右上角回收区即通关算一完整局',
+    rules: [],
+  },
+  {
+    id: 'minesweeper',
+    name: '扫雷',
+    ready: true,
+    seats: 1,
+    min_players: 1,
+    offline_seats: 1,
+    desc: '原汁原味 Windows 98/XP 经典扫雷。三维立体灰框、红字七段数码管计时与雷数、中间经典笑脸按钮（点击重开）。左键翻开（首击必不踩雷）、右键插旗/问号、点击数字自动扫开周围安全格；支持初级(9×9)、中级(16×16)、高级(30×16)。',
+    match_desc: '翻开全部安全格（或踩雷结束）即算一完整局',
+    rules: [
+      {
+        key: 'diff',
+        label: '难度等级',
+        default: 'easy',
+        options: [
+          ['easy', '初级（9×9 · 10颗雷）'],
+          ['medium', '中级（16×16 · 40颗雷）'],
+          ['hard', '高级（30×16 · 99颗雷）'],
+        ],
+      },
+      {
+        key: 'qmark',
+        label: '问号标记',
+        default: 'on',
+        options: [
+          ['on', '开启（旗子 → ? → 空）'],
+          ['off', '关闭（只插旗）'],
+        ],
+      },
+    ],
+  },
+  {
+    id: 'hearts',
+    name: '红心大战',
+    ready: true,
+    seats: 4,
+    min_players: 4,
+    desc: '经典 Windows XP/7 红心大战（Hearts）。每轮按“左传→右传→对传→不传”循环传3张牌；持♣2者首出，红心每张1分、♠Q记13分，分数越低越好；支持红心破心与猪羊全收（26分全收让其余三家+26分），人不够自动补电脑。',
+    match_desc: '持续打多轮直至有人总分达到目标分（默认100分）才算打完一完整局，最低分者胜',
+    rules: [
+      {
+        key: 'target',
+        label: '结束分数',
+        default: '100',
+        options: [
+          ['100', '100分结束（经典）'],
+          ['50', '50分结束（快速）'],
+          ['26', '单局决胜（26分）'],
+        ],
+      },
+      {
+        key: 'moon',
+        label: '全收规则',
+        default: 'opp',
+        options: [
+          ['opp', '猪羊全收：对手各 +26 分'],
+          ['self', '猪羊全收：自己 -26 分'],
+        ],
+      },
+    ],
+  },
+  {
+    id: 'wintractor',
+    name: '拖拉机升级',
+    ready: true,
+    seats: 4,
+    min_players: 4,
+    desc: '经典 Windows 单机拖拉机升级（拖拉机图标）。两副牌4人对家配合（你与对家对左右两家），亮主反主、庄家扣8张底牌、甩牌、拖拉机、抠底翻倍，从2打起赢了继续打3直到先打过A才算打完一局；还原经典绿桌面、白底锐角纸牌与蓝格牌背。',
+    match_desc: '从 2 打到过 A 才算打完一完整局（每副赢后自动升级继续下一副）',
+    rules: [
+      {
+        key: 'match_end',
+        label: '升级终点',
+        default: 'A',
+        options: [
+          ['A', '从2打过A（标准完整局）'],
+          ['10', '从2打过10（半局快速）'],
+          ['6', '从2打过6（短局体验）'],
+        ],
+      },
+      {
+        key: 'throw',
+        label: '甩牌',
+        default: 'on',
+        options: [
+          ['on', '允许甩牌（甩不成要退回最小的一手）'],
+          ['off', '不允许甩牌'],
+        ],
+      },
+      {
+        key: 'bottom',
+        label: '抠底翻倍',
+        default: 'size',
+        options: [
+          ['size', '按最后一手牌型（单×2、对×4、拖拉机更多）'],
+          ['2', '固定×2'],
+        ],
+      },
+      {
+        key: 'timer',
+        label: '出牌倒计时',
+        default: 'off',
+        options: [
+          ['off', '不限时（单机推荐）'],
+          ['30', '30秒'],
+          ['20', '20秒'],
+        ],
+      },
+    ],
+  },
+  { id: 'heibai', name: '黑白棋', ready: false, desc: '后续上线。' },
+  { id: 'weiqi', name: '围棋', ready: false, desc: '后续上线。' },
+  { id: 'guandan', name: '掼蛋', ready: false, desc: '后续上线。' },
+];
+
+export const CATS = ['全部', 'Windows经典', '扑克', '麻将', '棋类', '休闲'] as const;
+
+export const ICONS: Record<string, [string, string, string]> = {
+  doudizhu: ['斗', '扑克', '#c0392b'],
+  doudizhu4: ['斗', '扑克', '#8e44ad'],
+  tuolaji: ['🚜', '扑克', '#d35400'],
+  jx27king: ['27', '扑克', '#b03a2e'],
+  paodekuai: ['跑', '扑克', '#cb4335'],
+  zhajinhua: ['金', '扑克', '#b7950b'],
+  blackjack: ['21', '扑克', '#1f618d'],
+  texas: ['德', '扑克', '#196f3d'],
+  guandan: ['掼', '扑克', '#7b241c'],
+  xuezhan: ['血', '麻将', '#a93226'],
+  tuidao: ['粤', '麻将', '#1e8449'],
+  dazhong: ['麻', '麻将', '#117a65'],
+  jiangxi: ['赣', '麻将', '#b03a2e'],
+  fuzhou: ['抚', '麻将', '#148f77'],
+  ganzhou: ['虔', '麻将', '#9a7d0a'],
+  solitaire: ['纸', 'Windows经典', '#0b6623'],
+  spider: ['蛛', 'Windows经典', '#1f618d'],
+  freecell: ['空', 'Windows经典', '#117864'],
+  minesweeper: ['雷', 'Windows经典', '#4a5568'],
+  hearts: ['♥', 'Windows经典', '#b71c1c'],
+  wintractor: ['🚜', 'Windows经典', '#c0392b'],
+  gomoku: ['五', '棋类', '#2c3e50'],
+  xiangqi: ['帅', '棋类', '#a04000'],
+  checkers: ['跳', '棋类', '#2471a3'],
+  junqi: ['军', '棋类', '#5d6d7e'],
+  junqi2: ['陆', '棋类', '#7d6608'],
+  heibai: ['黑', '棋类', '#212f3d'],
+  weiqi: ['围', '棋类', '#4a235a'],
+  ludo: ['飞', '休闲', '#e67e22'],
+  lianliankan: ['连', '休闲', '#c2185b'],
+};
+
+const MULTIPLIER_SCORE_GAMES = new Set([
+  'doudizhu',
+  'doudizhu4',
+  'paodekuai',
+  'zhajinhua',
+  'blackjack',
+  'texas',
+  'xuezhan',
+  'tuidao',
+  'dazhong',
+  'jiangxi',
+  'fuzhou',
+  'ganzhou',
+]);
+
+export function isMultiplierScoreGame(id: string): boolean {
+  return MULTIPLIER_SCORE_GAMES.has(id);
+}
+
+export function defaultRoundPoints(id: string): string {
+  return MULTIPLIER_SCORE_GAMES.has(id) ? '1' : '10';
+}
+
+export function gameIcon(id: string): [string, string, string] {
+  return ICONS[id] ?? ['?', '休闲', '#555555'];
+}
+
+export function readyCount(): number {
+  return GAMES.filter((g) => g.ready).length;
+}
+
+export function getGame(id: string): GameDefinition | undefined {
+  return GAMES.find((g) => g.id === id);
+}
+
+export function defaultRules(id: string): Record<string, string> {
+  const out: Record<string, string> = {
+    round_points: defaultRoundPoints(id),
+  };
+  const g = getGame(id);
+  if (!g) return out;
+  for (const r of g.rules ?? []) {
+    out[r.key] = r.default;
+  }
+  if (g.fixed) {
+    for (const [k, v] of Object.entries(g.fixed)) {
+      out[k] = v;
+    }
+  }
+  return out;
+}

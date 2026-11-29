@@ -1,0 +1,1562 @@
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Music } from './audio/Music';
+import { Sfx } from './audio/Sfx';
+import { FxLayer, type FxLayerHandle } from './components/FxLayer';
+import { GameCard } from './components/GameCard';
+import { GameViewSwitch, getStatusText } from './games/GameViewSwitch';
+import { getFourColorCards, setFourColorCards } from './games/pokerCardCanvas';
+import { CHAT_PHRASES, Net } from './net/NetClient';
+import {
+  CATS,
+  GAMES,
+  defaultRoundPoints,
+  defaultRules,
+  gameIcon,
+  getGame,
+  isMultiplierScoreGame,
+  readyCount,
+} from './shared/GameRegistry';
+
+const SETTINGS_KEY = 'qipaile_settings';
+const STATS_KEY = 'qipaile_stats';
+const ROUND_PTS_KEY = 'qipaile_round_pts';
+
+interface StoredSettings {
+  name: string;
+  game: string;
+  sfx: boolean;
+  music: boolean;
+}
+
+type GameStatsMap = Record<string, [number, number, number]>;
+
+function loadSettings(): StoredSettings {
+  const randomName = `玩家${100 + Math.floor(Math.random() * 900)}`;
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<StoredSettings>;
+      const gInfo = parsed.game ? getGame(parsed.game) : undefined;
+      return {
+        name: typeof parsed.name === 'string' && parsed.name.trim() ? parsed.name.trim().slice(0, 12) : randomName,
+        game: gInfo && gInfo.ready ? gInfo.id : 'gomoku',
+        sfx: typeof parsed.sfx === 'boolean' ? parsed.sfx : true,
+        music: typeof parsed.music === 'boolean' ? parsed.music : true,
+      };
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return { name: randomName, game: 'gomoku', sfx: true, music: true };
+}
+
+function saveSettings(s: StoredSettings): void {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function loadStats(): GameStatsMap {
+  try {
+    const raw = localStorage.getItem(STATS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const out: GameStatsMap = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (Array.isArray(v) && v.length >= 2) {
+        out[k] = [Number(v[0]) || 0, Number(v[1]) || 0, Number(v[2]) || 0];
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function saveStats(stats: GameStatsMap): void {
+  try {
+    localStorage.setItem(STATS_KEY, JSON.stringify(stats));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function loadRoundPtsMap(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(ROUND_PTS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      const n = Math.trunc(Number(v));
+      if (Number.isFinite(n) && n >= 1 && n <= 9999) out[k] = String(n);
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function saveRoundPtsMap(map: Record<string, string>): void {
+  try {
+    localStorage.setItem(ROUND_PTS_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+const SCORE_PRESETS = ['1', '5', '10', '20', '50', '100'];
+
+function formatRankLabel(r: number): string {
+  if (r > 14) return '过A';
+  if (r === 14) return 'A';
+  if (r === 13) return 'K';
+  if (r === 12) return 'Q';
+  if (r === 11) return 'J';
+  return String(r);
+}
+
+function matchProgressLabel(gid: string, st: Record<string, unknown>): string {
+  const mr = Number(st.round ?? 1);
+  if (gid === 'tuolaji' || gid === 'wintractor') {
+    const lvs = (st.levels as number[]) ?? [2, 2];
+    const tgt = formatRankLabel(Number(st.target_lv ?? 14));
+    return `第${mr}局 · 第${Number(st.rounds ?? 0) + 1}副（${formatRankLabel(Number(lvs[0] ?? 2))} vs ${formatRankLabel(Number(lvs[1] ?? 2))}，过${tgt}结束）`;
+  }
+  if (gid === 'jx27king') {
+    const lvs = (st.levels as number[]) ?? [2, 2, 2];
+    const tgt = formatRankLabel(Number(st.target_lv ?? 14));
+    const lvStr = lvs.map((v) => formatRankLabel(Number(v ?? 2))).join('/');
+    return `第${mr}局 · 第${Number(st.rounds ?? 0) + 1}副（级别 ${lvStr}，过${tgt}结束）`;
+  }
+  const matchLen = Number(st.match_len ?? 0);
+  if (matchLen > 1) {
+    return `第${mr}局 · 第${Number(st.match_round ?? 1)}/${matchLen}盘`;
+  }
+  const matchHands = Number(st.match_hands ?? 0);
+  if (matchHands > 1) {
+    return `第${mr}局 · 第${Number(st.match_hand ?? 1)}/${matchHands}手`;
+  }
+  const targetWins = Number(st.target_wins ?? 0);
+  if (targetWins > 1) {
+    return `第${mr}局 · 第${Number(st.sub_round ?? 1)}盘（先赢${targetWins}盘）`;
+  }
+  if (gid === 'hearts' && Number(st.target_score ?? 0) > 0) {
+    return `第${mr}局 · 第${Number(st.sub_round ?? 1)}副（满${Number(st.target_score)}分结束）`;
+  }
+  return `第 ${mr} 局`;
+}
+
+export function App() {
+  const snap = useSyncExternalStore(Net.subscribe, Net.getSnapshot);
+  const initialSettings = useMemo(() => loadSettings(), []);
+
+  const [selectedGame, setSelectedGame] = useState<string>(initialSettings.game);
+  const [nameInput, setNameInput] = useState<string>(initialSettings.name);
+  const [sfxEnabled, setSfxEnabled] = useState<boolean>(initialSettings.sfx);
+  const [musicEnabled, setMusicEnabled] = useState<boolean>(initialSettings.music);
+  const [currentCat, setCurrentCat] = useState<string>('全部');
+  const [roomCodeInput, setRoomCodeInput] = useState<string>('');
+  const [stats, setStats] = useState<GameStatsMap>(() => loadStats());
+  const [roundPtsMap, setRoundPtsMap] = useState<Record<string, string>>(() => loadRoundPtsMap());
+  const [statsOpen, setStatsOpen] = useState<boolean>(false);
+  const [scoreBoardOpen, setScoreBoardOpen] = useState<boolean>(false);
+  const [chatOpen, setChatOpen] = useState<boolean>(false);
+  const [chatInput, setChatInput] = useState<string>('');
+  const [countdownLeft, setCountdownLeft] = useState<number | null>(null);
+  const [countdownRed, setCountdownRed] = useState<boolean>(false);
+  const [fourColorCards, setFourColorState] = useState<boolean>(() => getFourColorCards());
+
+  const fxRef = useRef<FxLayerHandle | null>(null);
+  const lastRoundRef = useRef<number>(-1);
+  const lastOverRef = useRef<boolean>(false);
+  const lastSubOverRef = useRef<boolean>(false);
+  const lastCurRef = useRef<number>(-2);
+  const lastEventRef = useRef<string>('');
+  const lastCalloutSeqRef = useRef<number>(0);
+  const bannerLastRef = useRef<number>(0);
+  const turnStartRef = useRef<number>(Date.now());
+  const lastTickRef = useRef<number>(-1);
+  const prevScreenRef = useRef<string>('hall');
+
+  const screen: 'hall' | 'room' | 'game' = snap.room
+    ? snap.room.playing
+      ? 'game'
+      : 'room'
+    : 'hall';
+
+  // Sync initial audio & nickname once on mount and connect lobby WebSocket
+  useEffect(() => {
+    Sfx.enabled = initialSettings.sfx;
+    Music.setEnabled(initialSettings.music);
+    Net.setPlayerName(initialSettings.name);
+    Net.connectLobby();
+
+    const unlock = () => {
+      Sfx.unlock();
+      Music.unlock();
+    };
+    window.addEventListener('pointerdown', unlock, { passive: true });
+    window.addEventListener('keydown', unlock, { passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, [initialSettings]);
+
+  // Persist settings on changes
+  useEffect(() => {
+    saveSettings({
+      name: nameInput.trim() || '玩家',
+      game: selectedGame,
+      sfx: sfxEnabled,
+      music: musicEnabled,
+    });
+  }, [nameInput, selectedGame, sfxEnabled, musicEnabled]);
+
+  // Screen transition music & reset refs when leaving room
+  useEffect(() => {
+    Music.playTrack(screen === 'game' ? 'game' : 'hall');
+    if (prevScreenRef.current !== screen && screen === 'hall') {
+      lastRoundRef.current = -1;
+      lastOverRef.current = false;
+      lastSubOverRef.current = false;
+      lastCurRef.current = -2;
+      lastEventRef.current = '';
+      lastCalloutSeqRef.current = 0;
+      setChatOpen(false);
+      setScoreBoardOpen(false);
+    }
+    prevScreenRef.current = screen;
+  }, [screen]);
+
+  // Auto-hide toast after 3s
+  useEffect(() => {
+    if (!snap.toast) return;
+    const id = snap.toast.id;
+    const timer = setTimeout(() => Net.clearToast(id), 3000);
+    return () => clearTimeout(timer);
+  }, [snap.toast]);
+
+  // Auto-expire chat banners after 5.6s
+  useEffect(() => {
+    if (snap.chats.length === 0) return;
+    const timers = snap.chats
+      .filter((c) => c.id !== undefined)
+      .map((c) => setTimeout(() => Net.removeChat(c.id!), 5800));
+    return () => {
+      for (const t of timers) clearTimeout(t);
+    };
+  }, [snap.chats]);
+
+  // Game state SFX, FX animations, stats update, and turn timer reset
+  useEffect(() => {
+    const st = snap.state;
+    if (!st) return;
+    turnStartRef.current = Date.now();
+    lastTickRef.current = -1;
+
+    const rd = Number(st.round ?? 0);
+    const over = Boolean(st.over ?? false);
+    const subOver = Boolean(st.sub_over ?? false);
+    const cur = Number(st.current_seat ?? -1);
+    const ev = String(st.event ?? '');
+    const me = Net.mySeat();
+
+    const maybeTurnBanner = () => {
+      const now = Date.now();
+      if (now - bannerLastRef.current < 2500) return;
+      bannerLastRef.current = now;
+      const seats = snap.room?.seats ?? [];
+      const active = seats.filter((s) => s.kind !== 'empty').length;
+      if (active >= 2) {
+        fxRef.current?.banner('轮到你了！');
+      }
+    };
+
+    const co = st.callout as { seq?: number; kind?: string } | null | undefined;
+    const coSeq = co && typeof co.seq === 'number' ? co.seq : 0;
+
+    if (rd !== lastRoundRef.current) {
+      lastRoundRef.current = rd;
+      lastOverRef.current = over;
+      lastSubOverRef.current = subOver;
+      lastCurRef.current = cur;
+      lastEventRef.current = ev;
+      lastCalloutSeqRef.current = coSeq;
+      Sfx.play(cur === me && me >= 0 ? 'turn' : 'start');
+      if (cur === me && me >= 0 && !over && !subOver) {
+        maybeTurnBanner();
+      }
+      return;
+    }
+
+    let playedCalloutSfx = false;
+    if (coSeq > lastCalloutSeqRef.current) {
+      lastCalloutSeqRef.current = coSeq;
+      const ck = String(co?.kind ?? 'info');
+      if (ck === 'bomb') {
+        Sfx.play('bomb');
+        playedCalloutSfx = true;
+      } else if (ck === 'hu') {
+        Sfx.play('hu');
+        playedCalloutSfx = true;
+      } else if (ck === 'alert') {
+        Sfx.play('alert');
+        playedCalloutSfx = true;
+      } else if (ck === 'trump') {
+        Sfx.play('turn');
+        playedCalloutSfx = true;
+      }
+    }
+
+    if (over && !lastOverRef.current) {
+      const winners = Array.isArray(st.winners) ? (st.winners as number[]) : [];
+      if (me >= 0 && winners.includes(me)) {
+        Sfx.play('win');
+        fxRef.current?.celebrate(true, '整局胜利！');
+      } else if (me >= 0 && winners.length > 0) {
+        Sfx.play('lose');
+        fxRef.current?.celebrate(false, '再接再厉');
+      } else {
+        Sfx.play('end');
+        fxRef.current?.celebrate(false, '游戏结束');
+      }
+
+      const gid = String(st.game_id ?? '');
+      if (me >= 0 && gid) {
+        const hist = snap.room?.round_history ?? [];
+        const latest = hist.length > 0 ? hist[hist.length - 1] : undefined;
+        const delta = latest && latest.round === rd ? Number(latest.deltas[String(me)] ?? 0) : 0;
+        setStats((prev) => {
+          const curStat = prev[gid] ?? [0, 0, 0];
+          const next: GameStatsMap = {
+            ...prev,
+            [gid]: [
+              curStat[0] + 1,
+              curStat[1] + (winners.includes(me) ? 1 : 0),
+              (curStat[2] ?? 0) + delta,
+            ],
+          };
+          saveStats(next);
+          return next;
+        });
+      }
+    } else if (subOver && !lastSubOverRef.current) {
+      const hw = Array.isArray(st.hand_winners)
+        ? (st.hand_winners as number[])
+        : typeof st.hand_winner === 'number' && st.hand_winner >= 0
+          ? [st.hand_winner]
+          : [];
+      Sfx.play(me >= 0 && hw.includes(me) ? 'win' : 'end');
+    } else if (!over && !subOver && cur === me && me >= 0 && (lastCurRef.current !== me || lastSubOverRef.current)) {
+      Sfx.play('turn');
+      maybeTurnBanner();
+    } else if (ev !== lastEventRef.current && !playedCalloutSfx) {
+      Sfx.play('card');
+    }
+
+    lastOverRef.current = over;
+    lastSubOverRef.current = subOver;
+    lastCurRef.current = cur;
+    lastEventRef.current = ev;
+  }, [snap.state, snap.room]);
+
+  // Turn countdown display & low-time tick sound
+  useEffect(() => {
+    if (screen !== 'game' || !snap.state || !snap.room) {
+      setCountdownLeft(null);
+      setCountdownRed(false);
+      return;
+    }
+
+    const updateTimer = () => {
+      const st = snap.state;
+      const room = snap.room;
+      if (!st || !room) {
+        setCountdownLeft(null);
+        return;
+      }
+      const tt = Number(st.turn_time ?? 0);
+      const cur = Number(st.current_seat ?? -1);
+      const over = Boolean(st.over ?? false);
+      const subOver = Boolean(st.sub_over ?? false);
+      const activeSeat = cur >= 0 && cur < room.seats.length ? room.seats[cur] : null;
+      const vis =
+        tt > 0 &&
+        cur >= 0 &&
+        !over &&
+        !subOver &&
+        activeSeat !== null &&
+        activeSeat.kind === 'human' &&
+        !activeSeat.auto;
+
+      if (!vis) {
+        setCountdownLeft(null);
+        setCountdownRed(false);
+        return;
+      }
+
+      const left = Math.max(0, Math.ceil(tt - (Date.now() - turnStartRef.current) / 1000));
+      const me = Net.mySeat();
+      const isRed = cur === me && left <= 5;
+      if (isRed && left > 0 && left !== lastTickRef.current) {
+        Sfx.play('tick');
+      }
+      lastTickRef.current = left;
+      setCountdownLeft(left);
+      setCountdownRed(isRed);
+    };
+
+    updateTimer();
+    const timer = setInterval(updateTimer, 200);
+    return () => clearInterval(timer);
+  }, [screen, snap.state, snap.room]);
+
+  const clickSfx = () => Sfx.play('click');
+
+  const statText = (gid: string): string => {
+    const v = stats[gid];
+    if (!v || v[0] === 0) return '还没玩过';
+    const pts = v[2] ?? 0;
+    const ptsTag = pts >= 0 ? `+${pts}` : `${pts}`;
+    return `玩${v[0]}局 赢${v[1]} · ${ptsTag}分`;
+  };
+
+  const totalStats = useMemo(() => {
+    let played = 0;
+    let won = 0;
+    let points = 0;
+    for (const [p, w, pts] of Object.values(stats)) {
+      played += p;
+      won += w;
+      points += pts ?? 0;
+    }
+    return { played, won, points };
+  }, [stats]);
+
+  const selectedDef = getGame(selectedGame);
+  const selectedStat = stats[selectedGame] ?? [0, 0, 0];
+  const selectedRoundPts = roundPtsMap[selectedGame] ?? defaultRoundPoints(selectedGame);
+  const updateSelectedRoundPts = (val: string) => {
+    const clean = val.replace(/[^0-9]/g, '');
+    const num = clean === '' ? '' : String(Math.max(1, Math.min(9999, Number(clean))));
+    setRoundPtsMap((prev) => {
+      const next = { ...prev, [selectedGame]: num || defaultRoundPoints(selectedGame) };
+      saveRoundPtsMap(next);
+      return next;
+    });
+  };
+  const selectedStatLine =
+    selectedStat[0] > 0
+      ? `战绩：${selectedStat[0]}局 胜${selectedStat[1]}局（胜率${Math.round((100 * selectedStat[1]) / Math.max(1, selectedStat[0]))}%）· 累计 ${(selectedStat[2] ?? 0) >= 0 ? '+' : ''}${selectedStat[2] ?? 0}分`
+      : '还没玩过，来一局吧';
+
+  const visibleGames = useMemo(
+    () =>
+      GAMES.filter((g) => {
+        if (currentCat === '全部') return true;
+        return gameIcon(g.id)[1] === currentCat;
+      }),
+    [currentCat],
+  );
+
+  const handleNameChange = (val: string) => {
+    setNameInput(val);
+    Net.setPlayerName(val);
+  };
+
+  const handleSendChat = (text: string) => {
+    const clean = text.trim();
+    if (!clean) return;
+    Net.sendChat(clean);
+    setChatInput('');
+    setChatOpen(false);
+  };
+
+  const roomGameDef = snap.room ? getGame(snap.room.game_id) : undefined;
+  const gameDef = snap.state ? getGame(String(snap.state.game_id ?? '')) : roomGameDef;
+  const mySeat = Net.mySeat();
+  const seatNames = Net.seatNames();
+  const isAuto = Net.seatAuto(mySeat);
+  const isHost = Net.isHost();
+  const gameOver = Boolean(snap.state?.over);
+
+  return (
+    <div className="relative w-full h-full overflow-hidden text-white flex flex-col">
+      {/* ======================= HALL SCREEN ======================= */}
+      {screen === 'hall' && (
+        <div className="flex-1 min-h-0 flex flex-col gap-3 p-3 md:p-4">
+          {/* Header */}
+          <header className="flex flex-wrap items-center gap-3 rounded-2xl bg-black/25 border border-white/10 px-4 py-2.5 shrink-0">
+            <div className="flex items-center gap-3 min-w-0">
+              <img
+                src="/icon.svg"
+                alt="棋牌乐"
+                className="w-12 h-12 md:w-14 md:h-14 rounded-xl shrink-0"
+              />
+              <div className="min-w-0">
+                <h1 className="text-2xl md:text-4xl font-bold text-[#ffe066] drop-shadow-[0_3px_2px_rgba(0,0,0,0.5)] leading-tight">
+                  棋牌乐
+                </h1>
+                <p className="text-xs md:text-sm text-white/80 truncate">
+                  单机 + 在线房间 · {readyCount()} 款游戏 · Web 经典版
+                </p>
+              </div>
+            </div>
+
+            <div className="flex-1" />
+
+            <div className="flex flex-wrap items-center gap-2.5 md:gap-3">
+              <span className="text-sm md:text-base text-white/85 hidden sm:inline">
+                {totalStats.played > 0
+                  ? `总战绩：${totalStats.played}局 胜${totalStats.won}局 · 积分 ${totalStats.points >= 0 ? '+' : ''}${totalStats.points}`
+                  : '还没有战绩'}
+              </span>
+
+              <button
+                type="button"
+                onClick={() => {
+                  clickSfx();
+                  setStatsOpen(true);
+                }}
+                className="px-4 py-2 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] text-sm md:text-base font-medium cursor-pointer transition-colors"
+              >
+                我的战绩
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !sfxEnabled;
+                  setSfxEnabled(next);
+                  Sfx.enabled = next;
+                  if (next) Sfx.play('start');
+                }}
+                className={`px-3.5 py-2 rounded-xl text-sm md:text-base font-medium cursor-pointer transition-colors border ${
+                  sfxEnabled
+                    ? 'bg-[#2b7a4f] border-[#ffe066]/60 text-white'
+                    : 'bg-black/30 border-white/15 text-white/55'
+                }`}
+              >
+                音效 {sfxEnabled ? '开' : '关'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  clickSfx();
+                  const next = !musicEnabled;
+                  setMusicEnabled(next);
+                  Music.setEnabled(next);
+                }}
+                className={`px-3.5 py-2 rounded-xl text-sm md:text-base font-medium cursor-pointer transition-colors border ${
+                  musicEnabled
+                    ? 'bg-[#2b7a4f] border-[#ffe066]/60 text-white'
+                    : 'bg-black/30 border-white/15 text-white/55'
+                }`}
+              >
+                音乐 {musicEnabled ? '开' : '关'}
+              </button>
+
+              <label className="flex items-center gap-2 text-sm md:text-base">
+                <span className="text-white/90">昵称</span>
+                <input
+                  type="text"
+                  maxLength={12}
+                  value={nameInput}
+                  onChange={(e) => handleNameChange(e.target.value)}
+                  className="w-32 md:w-40 px-3 py-1.5 rounded-lg bg-black/35 border border-white/25 focus:border-[#ffe066] focus:outline-none text-white text-sm md:text-base"
+                />
+              </label>
+            </div>
+          </header>
+
+          {/* Body: Left (Games + Detail) + Right (Rooms) */}
+          <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-3.5">
+            {/* Left column */}
+            <section className="flex-[1.8] min-h-0 flex flex-col gap-2.5 min-w-0">
+              {/* Category tabs */}
+              <div className="flex flex-wrap gap-2 shrink-0">
+                {CATS.map((cat) => {
+                  const active = currentCat === cat;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => {
+                        clickSfx();
+                        setCurrentCat(cat);
+                      }}
+                      className={`px-5 py-2 rounded-xl text-base md:text-lg font-medium cursor-pointer transition-colors ${
+                        active
+                          ? 'bg-[#d9a521] text-[#2b1d00] font-bold shadow'
+                          : 'bg-[#2b7a4f] hover:bg-[#35935f] text-white'
+                      }`}
+                    >
+                      {cat}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Game card grid */}
+              <div className="flex-1 min-h-0 overflow-y-auto pr-1">
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-2.5">
+                  {visibleGames.map((g) => (
+                    <GameCard
+                      key={g.id}
+                      game={g}
+                      statText={statText(g.id)}
+                      selected={selectedGame === g.id}
+                      onSelect={() => {
+                        clickSfx();
+                        setSelectedGame(g.id);
+                      }}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              {/* Selected game detail & action buttons */}
+              {selectedDef && (
+                <div className="rounded-2xl bg-black/25 border border-white/10 p-3.5 flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5 shrink-0">
+                  <div className="flex-1 min-w-0">
+                    <div className="flex flex-wrap items-baseline gap-3">
+                      <h2 className="text-xl md:text-2xl font-bold text-[#ffe066]">
+                        {selectedDef.name} ·{' '}
+                        {(() => {
+                          const n = selectedDef.seats ?? 0;
+                          const mn = selectedDef.min_players ?? n;
+                          return mn === n ? `${n}人` : `${mn}~${n}人`;
+                        })()}
+                      </h2>
+                      <span className="text-sm text-white/85">{selectedStatLine}</span>
+                    </div>
+                    <p className="text-sm text-white/90 mt-1.5 leading-relaxed line-clamp-3">
+                      {selectedDef.desc}
+                    </p>
+                    {selectedDef.match_desc && (
+                      <p className="text-xs md:text-sm text-[#ffe066]/95 mt-1 font-medium">
+                        完整一局：{selectedDef.match_desc}
+                      </p>
+                    )}
+                    <div className="mt-2.5 flex flex-wrap items-center gap-2 text-sm">
+                      <span className="text-[#ffe066] font-semibold">
+                        {isMultiplierScoreGame(selectedGame) ? '每盘底分倍率：' : '每盘计分：'}
+                      </span>
+                      {SCORE_PRESETS.map((pv) => (
+                        <button
+                          key={pv}
+                          type="button"
+                          onClick={() => {
+                            clickSfx();
+                            updateSelectedRoundPts(pv);
+                          }}
+                          className={`px-2.5 py-0.5 rounded-lg border text-xs font-bold cursor-pointer transition-colors ${
+                            selectedRoundPts === pv
+                              ? 'bg-[#d9a521] border-[#ffe066] text-[#2b1d00]'
+                              : 'bg-black/35 border-white/20 text-white/85 hover:bg-white/15'
+                          }`}
+                        >
+                          {pv}
+                          {isMultiplierScoreGame(selectedGame) ? '倍' : '分'}
+                        </button>
+                      ))}
+                      <label className="flex items-center gap-1 text-xs text-white/80 ml-1">
+                        自定义
+                        <input
+                          type="number"
+                          min={1}
+                          max={9999}
+                          value={selectedRoundPts}
+                          onChange={(e) => updateSelectedRoundPts(e.target.value)}
+                          className="w-16 px-2 py-0.5 rounded-lg bg-black/40 border border-white/25 focus:border-[#ffe066] focus:outline-none text-white text-xs text-center font-bold"
+                        />
+                      </label>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-row sm:flex-col gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        clickSfx();
+                        Net.hostRoom(
+                          selectedGame,
+                          { ...defaultRules(selectedGame), round_points: selectedRoundPts },
+                          true,
+                        );
+                      }}
+                      className="flex-1 sm:w-56 py-3 px-4 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] font-semibold text-base cursor-pointer transition-colors"
+                    >
+                      {selectedDef.seats === 1 ? '开始单机游戏' : '单机游戏（和电脑玩）'}
+                    </button>
+                    {selectedDef.seats !== 1 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          clickSfx();
+                          Net.hostRoom(
+                            selectedGame,
+                            { ...defaultRules(selectedGame), round_points: selectedRoundPts },
+                            false,
+                          );
+                        }}
+                        className="flex-1 sm:w-56 py-3 px-4 rounded-xl bg-[#c27c0e] hover:bg-[#d98e1a] font-semibold text-base cursor-pointer transition-colors"
+                      >
+                        创建联机房间
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </section>
+
+            {/* Right column: Online rooms */}
+            <aside className="flex-1 min-h-0 rounded-2xl bg-black/25 border border-white/10 p-4 flex flex-col gap-3 min-w-[280px]">
+              <div className="flex items-center justify-between gap-2 shrink-0">
+                <h2 className="text-xl md:text-2xl font-bold text-[#ffe066]">在线联机房间</h2>
+                <span className="text-xs text-white/75">
+                  {snap.connected ? '大厅已连接' : '连接大厅中…'}
+                </span>
+              </div>
+
+              <div className="flex-1 min-h-0 overflow-y-auto space-y-2 pr-1">
+                {snap.rooms.length === 0 ? (
+                  <p className="text-base text-white/70 leading-relaxed pt-2">
+                    当前暂无公开房间…
+                    <br />
+                    （点击左侧「创建联机房间」，或让好友发给你 6 位房间号）
+                  </p>
+                ) : (
+                  snap.rooms.map((r) => (
+                    <div
+                      key={r.id}
+                      className="flex items-center gap-2 rounded-xl bg-black/25 border border-white/10 px-3 py-2.5"
+                    >
+                      <div className="flex-1 min-w-0">
+                        <div className="font-semibold text-base truncate">{r.room}</div>
+                        <div className="text-xs md:text-sm text-white/80 truncate mt-0.5">
+                          {r.game_name} · {r.players}/{r.seats} 人
+                          {r.playing ? '（游戏中）' : ''} · 房号 {r.id}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          clickSfx();
+                          Net.joinRoom(r.id);
+                        }}
+                        className="px-4 py-2 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] font-semibold text-sm md:text-base cursor-pointer shrink-0"
+                      >
+                        加入
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <div className="flex gap-2 shrink-0">
+                <input
+                  type="text"
+                  maxLength={8}
+                  value={roomCodeInput}
+                  onChange={(e) => setRoomCodeInput(e.target.value.toUpperCase())}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      clickSfx();
+                      Net.joinRoom(roomCodeInput);
+                    }
+                  }}
+                  placeholder="输入房间号，如 A1B2C3"
+                  className="flex-1 min-w-0 px-3 py-2.5 rounded-lg bg-black/35 border border-white/25 focus:border-[#ffe066] focus:outline-none text-white text-base"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    clickSfx();
+                    Net.joinRoom(roomCodeInput);
+                  }}
+                  className="px-4 py-2.5 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] font-semibold text-base cursor-pointer shrink-0"
+                >
+                  按号加入
+                </button>
+              </div>
+
+              <p className="text-xs text-white/70 leading-relaxed shrink-0">
+                提示：桌面和手机浏览器均可直接打开本页面游玩；把房间号发给好友即可同桌联机。
+              </p>
+            </aside>
+          </div>
+        </div>
+      )}
+
+      {/* ======================= ROOM SCREEN ======================= */}
+      {screen === 'room' && snap.room && (
+        <div className="flex-1 min-h-0 flex flex-col gap-3 p-4 md:p-5">
+          <div className="shrink-0">
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="text-2xl md:text-3xl font-bold text-[#ffe066]">
+                {snap.room.title}
+              </h1>
+              {snap.mode !== 'offline' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    clickSfx();
+                    if (navigator.clipboard && snap.room) {
+                      navigator.clipboard.writeText(snap.room.id).catch(() => {});
+                    }
+                    Net.showToast(`房间号 ${snap.room?.id} 已复制`);
+                  }}
+                  className="px-3 py-1 rounded-lg bg-[#d9a521]/20 border border-[#ffe066] text-[#ffe066] text-sm md:text-base font-bold cursor-pointer hover:bg-[#d9a521]/30"
+                >
+                  房间号：{snap.room.id}（点击复制）
+                </button>
+              )}
+            </div>
+            <p className="text-base md:text-lg text-white/90 mt-1.5">
+              {snap.mode === 'offline'
+                ? snap.room.seats.length === 1
+                  ? '单人纸牌模式：选好玩法规则后点「开始游戏」。'
+                  : '单机模式：空位可以设为电脑，选好玩法后点「开始游戏」。'
+                : isHost
+                  ? `你是房主。好友打开大厅可直接看到本房间，或输入房间号 ${snap.room.id} 加入。`
+                  : '已加入房间，等待房主开始游戏…'}
+            </p>
+          </div>
+
+          <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-2 gap-5">
+            {/* Seats */}
+            <div className="rounded-2xl bg-black/25 border border-white/10 p-4 flex flex-col gap-3 min-h-0 overflow-y-auto">
+              <h2 className="text-2xl font-bold">座位</h2>
+              <div className="space-y-2.5">
+                {snap.room.seats.map((s, idx) => {
+                  let label = '';
+                  if (s.kind === 'human') {
+                    label = s.name;
+                    if (idx === 0) label += '（房主）';
+                    if (idx === mySeat) label += '（你）';
+                  } else if (s.kind === 'bot') {
+                    label = `[电脑] ${s.name}`;
+                  } else {
+                    label = '空位（等待加入）';
+                  }
+
+                  return (
+                    <div
+                      key={idx}
+                      className="flex flex-wrap items-center gap-2.5 rounded-xl bg-black/20 px-3 py-2"
+                    >
+                      <span className="w-20 text-lg font-medium text-white/90">
+                        座位{idx + 1}
+                      </span>
+                      <span
+                        className={`flex-1 min-w-[140px] text-lg ${
+                          s.kind === 'empty' ? 'text-white/55' : 'text-white'
+                        }`}
+                      >
+                        {label}
+                      </span>
+                      {isHost && idx > 0 && (
+                        <div className="flex gap-2">
+                          {s.kind !== 'bot' && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                clickSfx();
+                                Net.setSeatKind(idx, 'bot');
+                              }}
+                              className="px-3.5 py-2 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] text-sm md:text-base font-medium cursor-pointer"
+                            >
+                              设为电脑
+                            </button>
+                          )}
+                          {s.kind !== 'empty' && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                clickSfx();
+                                Net.setSeatKind(idx, 'empty');
+                              }}
+                              className="px-3.5 py-2 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] text-sm md:text-base font-medium cursor-pointer"
+                            >
+                              {s.kind === 'human' ? '移出' : '设为空位'}
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Rules */}
+            <div className="rounded-2xl bg-black/25 border border-white/10 p-4 flex flex-col gap-3 min-h-0">
+              <h2 className="text-2xl font-bold shrink-0">玩法规则与计分设置</h2>
+              <div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 pr-1">
+                {/* Universal per-round score configuration */}
+                <div className="flex flex-wrap items-center gap-2.5 pb-2 border-b border-white/10">
+                  <label className="w-32 text-lg text-[#ffe066] font-semibold shrink-0">
+                    {isMultiplierScoreGame(snap.room.game_id) ? '底分倍率：' : '每盘计分：'}
+                  </label>
+                  <div className="flex-1 min-w-[200px] flex flex-wrap items-center gap-1.5">
+                    {SCORE_PRESETS.map((pv) => {
+                      const active =
+                        (snap.room?.rules.round_points ?? defaultRoundPoints(snap.room?.game_id ?? '')) === pv;
+                      return (
+                        <button
+                          key={pv}
+                          type="button"
+                          disabled={!isHost}
+                          onClick={() => {
+                            clickSfx();
+                            Net.setRule('round_points', pv);
+                          }}
+                          className={`px-3 py-1.5 rounded-lg text-sm font-bold border cursor-pointer disabled:cursor-not-allowed disabled:opacity-65 ${
+                            active
+                              ? 'bg-[#d9a521] border-[#ffe066] text-[#2b1d00]'
+                              : 'bg-[#103a27] border-white/25 text-white hover:bg-white/15'
+                          }`}
+                        >
+                          {pv}
+                          {isMultiplierScoreGame(snap.room?.game_id ?? '') ? '倍' : '分'}
+                        </button>
+                      );
+                    })}
+                    <input
+                      type="number"
+                      min={1}
+                      max={9999}
+                      disabled={!isHost}
+                      value={snap.room.rules.round_points ?? defaultRoundPoints(snap.room.game_id)}
+                      onChange={(e) => {
+                        const raw = Math.max(1, Math.min(9999, Math.trunc(Number(e.target.value)) || 1));
+                        Net.setRule('round_points', String(raw));
+                      }}
+                      className="w-20 px-2.5 py-1.5 rounded-lg bg-[#103a27] border border-white/25 focus:border-[#ffe066] focus:outline-none text-white text-sm text-center font-bold disabled:opacity-65"
+                    />
+                  </div>
+                </div>
+
+                {(roomGameDef?.rules ?? []).map((rule) => {
+                  const currentVal = snap.room?.rules[rule.key] ?? rule.default;
+                  return (
+                    <div key={rule.key} className="flex flex-wrap items-center gap-2.5">
+                      <label className="w-32 text-lg text-white/90 shrink-0">
+                        {rule.label}：
+                      </label>
+                      <select
+                        disabled={!isHost}
+                        value={currentVal}
+                        onChange={(e) => {
+                          clickSfx();
+                          Net.setRule(rule.key, e.target.value);
+                        }}
+                        className="flex-1 min-w-[200px] px-3 py-2.5 rounded-lg bg-[#103a27] border border-white/25 focus:border-[#ffe066] focus:outline-none text-white text-base disabled:opacity-65 cursor-pointer disabled:cursor-not-allowed"
+                      >
+                        {rule.options.map(([val, optLabel]) => (
+                          <option key={val} value={val}>
+                            {optLabel}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  );
+                })}
+              </div>
+              {(snap.room.round_history?.length ?? 0) > 0 && (
+                <div className="rounded-xl bg-black/30 border border-white/10 px-3 py-2 text-sm text-white/90 flex flex-wrap items-center gap-3 shrink-0">
+                  <span className="text-[#ffe066] font-bold">
+                    已赛 {snap.room.round_history?.length ?? 0} 盘累计：
+                  </span>
+                  {snap.room.seats.map((s, idx) => {
+                    if (s.kind === 'empty') return null;
+                    const tot = Number(snap.room?.scores[String(idx)] ?? 0);
+                    return (
+                      <span key={idx}>
+                        {s.name}:{' '}
+                        <strong className={tot >= 0 ? 'text-[#7bed9f]' : 'text-[#ff7675]'}>
+                          {tot >= 0 ? `+${tot}` : tot}分
+                        </strong>
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+              {roomGameDef?.desc && (
+                <div className="text-sm md:text-base text-white/80 leading-relaxed shrink-0 pt-2 border-t border-white/10 space-y-1">
+                  <p>{roomGameDef.desc}</p>
+                  {roomGameDef.match_desc && (
+                    <p className="text-xs md:text-sm text-[#ffe066]">
+                      完整一局结束条件：{roomGameDef.match_desc}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-3 shrink-0">
+            {isHost && (
+              <button
+                type="button"
+                onClick={() => {
+                  clickSfx();
+                  Net.startGame();
+                }}
+                className="min-w-[200px] py-3.5 px-6 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] text-xl font-bold cursor-pointer transition-colors"
+              >
+                开始游戏
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                clickSfx();
+                Net.leaveRoom();
+              }}
+              className="min-w-[160px] py-3.5 px-6 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] text-xl font-semibold cursor-pointer transition-colors"
+            >
+              离开房间
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                clickSfx();
+                setChatOpen(true);
+              }}
+              className="min-w-[150px] py-3.5 px-6 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] text-xl font-semibold cursor-pointer transition-colors"
+            >
+              快捷聊天
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ======================= GAME SCREEN ======================= */}
+      {screen === 'game' && snap.state && (
+        <div className="flex-1 min-h-0 flex flex-col gap-2 p-2.5 md:p-3.5">
+          {/* Top game bar */}
+          <div className="rounded-xl bg-black/35 border border-white/10 px-3 py-2 flex flex-wrap items-center gap-2.5 shrink-0">
+            <span className="text-xl md:text-2xl font-bold text-[#ffe066] shrink-0">
+              {gameDef?.name ?? ''}
+            </span>
+            <span className="flex-1 min-w-[160px] text-sm md:text-lg text-white/95 leading-snug">
+              {(isAuto ? '[托管中] ' : '') +
+                getStatusText(
+                  String(snap.state.game_id ?? snap.room?.game_id ?? ''),
+                  snap.state,
+                  mySeat,
+                  seatNames,
+                )}
+            </span>
+
+            {countdownLeft !== null && (
+              <span
+                className={`text-lg md:text-2xl font-bold min-w-[92px] text-center ${
+                  countdownRed ? 'text-[#ff6b6b]' : 'text-white'
+                }`}
+              >
+                倒计时{countdownLeft}
+              </span>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {new Set([
+                'doudizhu',
+                'doudizhu4',
+                'tuolaji',
+                'wintractor',
+                'jx27king',
+                'paodekuai',
+                'zhajinhua',
+                'blackjack',
+                'texas',
+                'solitaire',
+                'spider',
+                'freecell',
+                'hearts',
+              ]).has(String(snap.state.game_id ?? snap.room?.game_id ?? '')) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    clickSfx();
+                    const next = !fourColorCards;
+                    setFourColorCards(next);
+                    setFourColorState(next);
+                  }}
+                  title="切换四色牌面（♠黑 ♥红 ♣绿 ♦蓝）与经典双色"
+                  className={`px-3 py-2 rounded-xl text-sm md:text-base font-semibold cursor-pointer border transition-colors ${
+                    fourColorCards
+                      ? 'bg-[#1a5638] hover:bg-[#226e48] text-[#ffe066] border-[#d9a521]/50'
+                      : 'bg-[#2b7a4f] hover:bg-[#35935f] text-white border-white/15'
+                  }`}
+                >
+                  {fourColorCards ? '四色牌面' : '经典双色'}
+                </button>
+              )}
+
+              {mySeat >= 0 && !gameOver && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    clickSfx();
+                    Net.setAuto(!isAuto);
+                  }}
+                  className={`px-3.5 py-2 rounded-xl text-sm md:text-base font-semibold cursor-pointer transition-colors ${
+                    isAuto
+                      ? 'bg-[#d9a521] text-[#2b1d00]'
+                      : 'bg-[#2b7a4f] hover:bg-[#35935f] text-white'
+                  }`}
+                >
+                  {isAuto ? '取消托管' : '托管'}
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  clickSfx();
+                  setScoreBoardOpen(true);
+                }}
+                className="px-3.5 py-2 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] text-sm md:text-base font-semibold cursor-pointer"
+              >
+                每盘计分
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  clickSfx();
+                  setChatOpen(true);
+                }}
+                className="px-3.5 py-2 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] text-sm md:text-base font-semibold cursor-pointer"
+              >
+                聊天
+              </button>
+
+              {isHost && gameOver && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clickSfx();
+                      Net.startGame();
+                    }}
+                    className="px-4 py-2 rounded-xl bg-[#d9a521] hover:bg-[#e8b632] text-[#2b1d00] text-sm md:text-base font-bold cursor-pointer"
+                  >
+                    再来一局
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clickSfx();
+                      Net.backToRoom();
+                    }}
+                    className="px-3.5 py-2 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] text-sm md:text-base font-semibold cursor-pointer"
+                  >
+                    返回房间
+                  </button>
+                </>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  clickSfx();
+                  Net.leaveRoom();
+                }}
+                className="px-3.5 py-2 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] text-sm md:text-base font-semibold cursor-pointer"
+              >
+                离开
+              </button>
+            </div>
+          </div>
+
+          {/* Live Match Scoreboard Strip (Always visible as soon as game starts) */}
+          {snap.room && (
+            <div className="rounded-xl bg-black/30 border border-white/10 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs md:text-sm shrink-0">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="px-2.5 py-0.5 rounded bg-[#d9a521]/20 border border-[#d9a521]/50 text-[#ffe066] font-bold">
+                  {matchProgressLabel(
+                    String(snap.state.game_id ?? snap.room.game_id),
+                    snap.state,
+                  )}
+                </span>
+                <span className="text-white/80">
+                  {isMultiplierScoreGame(snap.room.game_id) ? '底分倍率' : '每盘分值'}：
+                  <strong className="text-[#ffe066]">
+                    {snap.room.rules.round_points ?? defaultRoundPoints(snap.room.game_id)}
+                    {isMultiplierScoreGame(snap.room.game_id) ? '倍' : '分'}
+                  </strong>
+                </span>
+                <span className="text-white/30">|</span>
+                <div className="flex flex-wrap items-center gap-3">
+                  {snap.room.seats.map((s, idx) => {
+                    if (s.kind === 'empty') return null;
+                    const tot = Number(snap.room?.scores[String(idx)] ?? 0);
+                    const hist = snap.room?.round_history ?? [];
+                    const lastEntry = hist.length > 0 ? hist[hist.length - 1] : undefined;
+                    const lastDelta =
+                      lastEntry && lastEntry.round === Number(snap.state?.round ?? 0)
+                        ? Number(lastEntry.deltas[String(idx)] ?? 0)
+                        : null;
+                    return (
+                      <span
+                        key={idx}
+                        className={`flex items-center gap-1 ${
+                          idx === mySeat ? 'text-[#ffe066] font-bold' : 'text-white/90'
+                        }`}
+                      >
+                        <span>{s.name}:</span>
+                        <span className={tot > 0 ? 'text-[#7bed9f]' : tot < 0 ? 'text-[#ff7675]' : 'text-white'}>
+                          {tot > 0 ? `+${tot}` : tot}分
+                        </span>
+                        {lastDelta !== null && (
+                          <span className="text-[11px] text-white/65">
+                            ({lastDelta >= 0 ? `+${lastDelta}` : lastDelta})
+                          </span>
+                        )}
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  clickSfx();
+                  setScoreBoardOpen(true);
+                }}
+                className="text-xs text-[#ffe066] hover:underline cursor-pointer shrink-0"
+              >
+                {(snap.room.round_history?.length ?? 0) > 0
+                  ? `查看 ${snap.room.round_history?.length} 盘记录 ▸`
+                  : '计分规则 / 记录 ▸'}
+              </button>
+            </div>
+          )}
+
+          {/* Game board / table viewport */}
+          {snap.room && (
+            <div className="flex-1 min-h-0 relative">
+              <GameViewSwitch
+                gameId={String(snap.state.game_id ?? snap.room.game_id)}
+                state={snap.state}
+                room={snap.room}
+                mySeat={mySeat}
+                names={seatNames}
+              />
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ======================= CHAT FLOATING STACK ======================= */}
+      {snap.chats.length > 0 && (
+        <div className="fixed top-20 right-4 w-[min(420px,calc(100vw-2rem))] flex flex-col gap-1.5 pointer-events-none z-30">
+          {snap.chats.map((c) => (
+            <div
+              key={c.id}
+              className="rounded-xl bg-[#0d1a14]/85 border-l-4 border-[#ffe066] px-3.5 py-2 text-base md:text-lg shadow-lg"
+            >
+              <span className="font-semibold text-[#ffe066]">{c.name}：</span>
+              <span>{c.text}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* ======================= CENTER BOTTOM TOAST ======================= */}
+      {snap.toast && (
+        <div className="fixed bottom-10 left-1/2 -translate-x-1/2 max-w-[min(780px,calc(100vw-2rem))] rounded-xl bg-black/80 px-5 py-3 text-lg md:text-xl text-center shadow-xl pointer-events-none z-50 border border-white/15">
+          {snap.toast.text}
+        </div>
+      )}
+
+      {/* ======================= STATS MODAL ======================= */}
+      {statsOpen && (
+        <div
+          className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50"
+          onClick={() => setStatsOpen(false)}
+        >
+          <div
+            className="w-full max-w-[660px] rounded-2xl bg-[#103a27] border-2 border-[#d9a521] p-5 flex flex-col gap-3 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 className="text-2xl font-bold text-[#ffe066]">我的战绩与积分</h2>
+            <div className="max-h-[380px] overflow-y-auto pr-1">
+              <div className="grid grid-cols-5 gap-x-3 gap-y-2 text-base md:text-lg">
+                <div className="text-[#ffe066] font-semibold">游戏</div>
+                <div className="text-[#ffe066] font-semibold">局数</div>
+                <div className="text-[#ffe066] font-semibold">胜</div>
+                <div className="text-[#ffe066] font-semibold">胜率</div>
+                <div className="text-[#ffe066] font-semibold">累计积分</div>
+                {(() => {
+                  const rows = GAMES.filter((g) => (stats[g.id]?.[0] ?? 0) > 0);
+                  if (rows.length === 0) {
+                    return (
+                      <div className="col-span-5 text-white/80 py-4">
+                        还没有战绩，去玩一局吧
+                      </div>
+                    );
+                  }
+                  return rows.map((g) => {
+                    const [played, won, pts = 0] = stats[g.id];
+                    const rate = Math.round((100 * won) / Math.max(1, played));
+                    return (
+                      <div key={g.id} className="contents">
+                        <div className="truncate">{g.name}</div>
+                        <div>{played}</div>
+                        <div>{won}</div>
+                        <div>{rate}%</div>
+                        <div className={pts >= 0 ? 'text-[#7bed9f] font-semibold' : 'text-[#ff7675] font-semibold'}>
+                          {pts >= 0 ? `+${pts}` : pts}
+                        </div>
+                      </div>
+                    );
+                  });
+                })()}
+              </div>
+            </div>
+            <div className="flex gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  clickSfx();
+                  setStats({});
+                  saveStats({});
+                  setStatsOpen(false);
+                  Net.showToast('战绩已清空');
+                }}
+                className="px-5 py-2.5 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] text-base font-semibold cursor-pointer"
+              >
+                清空战绩
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  clickSfx();
+                  setStatsOpen(false);
+                }}
+                className="px-5 py-2.5 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] text-base font-semibold cursor-pointer"
+              >
+                关闭
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ======================= ROUND SCOREBOARD MODAL ======================= */}
+      {scoreBoardOpen && snap.room && (
+        <div
+          className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50"
+          onClick={() => setScoreBoardOpen(false)}
+        >
+          <div
+            className="w-full max-w-[720px] rounded-2xl bg-[#103a27] border-2 border-[#d9a521] p-5 flex flex-col gap-3 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-2xl font-bold text-[#ffe066]">
+                每盘计分记录 · {gameDef?.name ?? ''}
+              </h2>
+              <span className="text-sm text-white/80">
+                当前每盘计分：
+                <strong className="text-[#ffe066]">
+                  {snap.room.rules.round_points ?? defaultRoundPoints(snap.room.game_id)}
+                  {isMultiplierScoreGame(snap.room.game_id) ? '倍' : '分'}
+                </strong>
+              </span>
+            </div>
+
+            {isHost && gameOver && (
+              <div className="flex flex-wrap items-center gap-2 rounded-xl bg-black/30 border border-white/10 px-3 py-2 text-sm">
+                <span className="text-[#ffe066] font-semibold">调整下一盘计分：</span>
+                {SCORE_PRESETS.map((pv) => (
+                  <button
+                    key={pv}
+                    type="button"
+                    onClick={() => {
+                      clickSfx();
+                      Net.setRule('round_points', pv);
+                    }}
+                    className={`px-2.5 py-1 rounded-lg border text-xs font-bold cursor-pointer ${
+                      (snap.room?.rules.round_points ?? defaultRoundPoints(snap.room?.game_id ?? '')) === pv
+                        ? 'bg-[#d9a521] border-[#ffe066] text-[#2b1d00]'
+                        : 'bg-black/35 border-white/20 text-white hover:bg-white/15'
+                    }`}
+                  >
+                    {pv}
+                    {isMultiplierScoreGame(snap.room?.game_id ?? '') ? '倍' : '分'}
+                  </button>
+                ))}
+                <input
+                  type="number"
+                  min={1}
+                  max={9999}
+                  value={snap.room.rules.round_points ?? defaultRoundPoints(snap.room.game_id)}
+                  onChange={(e) => {
+                    const raw = Math.max(1, Math.min(9999, Math.trunc(Number(e.target.value)) || 1));
+                    Net.setRule('round_points', String(raw));
+                  }}
+                  className="w-20 px-2 py-1 rounded-lg bg-black/40 border border-white/25 focus:border-[#ffe066] text-white text-xs text-center font-bold"
+                />
+              </div>
+            )}
+
+            <div className="max-h-[340px] overflow-auto rounded-xl bg-black/25 border border-white/10 p-3">
+              {(() => {
+                const activeSeats = snap.room.seats
+                  .map((s, idx) => ({ s, idx }))
+                  .filter((x) => x.s.kind !== 'empty');
+                const hist = snap.room.round_history ?? [];
+                return (
+                  <table className="w-full text-sm md:text-base text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-white/15 text-[#ffe066]">
+                        <th className="py-1.5 pr-3">盘次</th>
+                        {activeSeats.map(({ s, idx }) => (
+                          <th key={idx} className="py-1.5 px-2">
+                            {s.name}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {hist.map((entry) => (
+                        <tr key={entry.round} className="border-b border-white/10">
+                          <td className="py-1.5 pr-3 text-white/85 font-semibold">第{entry.round}盘</td>
+                          {activeSeats.map(({ idx }) => {
+                            const d = Number(entry.deltas[String(idx)] ?? 0);
+                            return (
+                              <td
+                                key={idx}
+                                className={`py-1.5 px-2 font-semibold ${
+                                  d > 0 ? 'text-[#7bed9f]' : d < 0 ? 'text-[#ff7675]' : 'text-white/75'
+                                }`}
+                              >
+                                {d > 0 ? `+${d}` : d}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      ))}
+                      {!gameOver && (
+                        <tr className="border-b border-white/10 bg-white/5">
+                          <td className="py-1.5 pr-3 text-[#ffe066] font-semibold">
+                            第{Number(snap.state?.round ?? hist.length + 1)}盘
+                          </td>
+                          {activeSeats.map(({ idx }) => (
+                            <td key={idx} className="py-1.5 px-2 text-white/60 text-xs">
+                              进行中…
+                            </td>
+                          ))}
+                        </tr>
+                      )}
+                    </tbody>
+                    <tfoot>
+                      <tr className="font-bold text-white bg-black/25">
+                        <td className="py-2 pr-3 text-[#ffe066]">累计总分</td>
+                        {activeSeats.map(({ idx }) => {
+                          const tot = Number(snap.room?.scores[String(idx)] ?? 0);
+                          return (
+                            <td
+                              key={idx}
+                              className={`py-2 px-2 ${
+                                tot > 0 ? 'text-[#7bed9f]' : tot < 0 ? 'text-[#ff7675]' : 'text-white'
+                              }`}
+                            >
+                              {tot > 0 ? `+${tot}` : tot}分
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    </tfoot>
+                  </table>
+                );
+              })()}
+            </div>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  clickSfx();
+                  setScoreBoardOpen(false);
+                }}
+                className="px-5 py-2 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] text-base font-semibold cursor-pointer"
+              >
+                关闭
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ======================= QUICK CHAT MODAL ======================= */}
+      {chatOpen && snap.mode !== 'none' && (
+        <div
+          className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50"
+          onClick={() => setChatOpen(false)}
+        >
+          <div
+            className="w-full max-w-[680px] rounded-2xl bg-[#103a27] border-2 border-[#d9a521] p-5 flex flex-col gap-3 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 className="text-2xl font-bold text-[#ffe066]">快捷聊天</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {CHAT_PHRASES.map((phrase) => (
+                <button
+                  key={phrase}
+                  type="button"
+                  onClick={() => {
+                    clickSfx();
+                    handleSendChat(phrase);
+                  }}
+                  className="px-4 py-2.5 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] text-left text-base cursor-pointer transition-colors"
+                >
+                  {phrase}
+                </button>
+              ))}
+            </div>
+            <div className="flex gap-2 pt-1">
+              <input
+                type="text"
+                maxLength={30}
+                value={chatInput}
+                onChange={(e) => setChatInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') handleSendChat(chatInput);
+                }}
+                placeholder="自己输入（最多30个字）"
+                className="flex-1 min-w-0 px-3 py-2.5 rounded-lg bg-black/35 border border-white/25 focus:border-[#ffe066] focus:outline-none text-white text-base"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  clickSfx();
+                  handleSendChat(chatInput);
+                }}
+                className="px-5 py-2.5 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] text-base font-semibold cursor-pointer"
+              >
+                发送
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ======================= FX CANVAS OVERLAY ======================= */}
+      <FxLayer ref={fxRef} />
+    </div>
+  );
+}
+
+export default App;
