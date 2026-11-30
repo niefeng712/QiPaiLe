@@ -1,6 +1,6 @@
 {
   "name": "qipaile",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "棋牌乐（QiPaiLe）经典棋牌、麻将与单机休闲游戏合集",
   "author": "niefeng712",
   "main": "electron/main.cjs",

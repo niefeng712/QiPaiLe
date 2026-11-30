@@ -16,8 +16,66 @@ permissions:
   contents: write
 
 jobs:
+  prepare-version:
+    name: Compute Release Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      tag: ${{ steps.ver.outputs.tag }}
+      version_code: ${{ steps.ver.outputs.version_code }}
+    steps:
+      - name: Checkout repository with tags
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Determine semantic version (v1.0.1, v1.0.2, ...)
+        id: ver
+        run: |
+          git fetch --tags --force || true
+          node -e '
+            const fs = require("fs");
+            const { execSync } = require("child_process");
+            const pkgVer = String(JSON.parse(fs.readFileSync("package.json", "utf8")).version || "1.0.1").trim();
+            const parse = (s) => {
+              const m = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(String(s).trim());
+              return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+            };
+            const cmp = (a, b) => (a[0] - b[0]) || (a[1] - b[1]) || (a[2] - b[2]);
+
+            let version = pkgVer;
+            const refType = "${{ github.ref_type }}";
+            const refName = "${{ github.ref_name }}";
+
+            if (refType === "tag" && parse(refName)) {
+              version = refName.replace(/^v/, "");
+            } else {
+              const rawTags = execSync("git tag -l", { encoding: "utf8" }).split(/\r?\n/);
+              let maxTag = null;
+              for (const t of rawTags) {
+                const p = parse(t);
+                if (p && (!maxTag || cmp(p, maxTag) > 0)) maxTag = p;
+              }
+              const pkgTuple = parse(pkgVer) || [1, 0, 1];
+              let chosen = pkgTuple;
+              if (maxTag && cmp(pkgTuple, maxTag) <= 0) {
+                chosen = [maxTag[0], maxTag[1], maxTag[2] + 1];
+              }
+              version = chosen.join(".");
+            }
+
+            const t = parse(version) || [1, 0, 1];
+            const versionCode = t[0] * 10000 + t[1] * 100 + t[2];
+            const out = process.env.GITHUB_OUTPUT;
+            fs.appendFileSync(out, `version=${version}\n`);
+            fs.appendFileSync(out, `tag=v${version}\n`);
+            fs.appendFileSync(out, `version_code=${versionCode}\n`);
+            console.log(`Computed release version: v${version} (versionCode=${versionCode})`);
+          '
+
   build-windows:
     name: Build Windows EXE
+    needs: prepare-version
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -30,6 +88,9 @@ jobs:
 
       - name: Install dependencies
         run: npm install
+
+      - name: Set build version
+        run: npm version "${{ needs.prepare-version.outputs.version }}" --no-git-tag-version --allow-same-version
 
       - name: Build web bundle
         run: npm run build
@@ -50,6 +111,7 @@ jobs:
 
   build-android:
     name: Build Android APK
+    needs: prepare-version
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -78,8 +140,14 @@ jobs:
       - name: Add Android platform
         run: npx cap add android
 
-      - name: Apply app launcher icons
+      - name: Apply app launcher icons & version
         run: |
+          VER="${{ needs.prepare-version.outputs.version }}"
+          VCODE="${{ needs.prepare-version.outputs.version_code }}"
+          if [ -f android/app/build.gradle ]; then
+            sed -i -E "s/versionCode [0-9]+/versionCode ${VCODE}/" android/app/build.gradle
+            sed -i -E "s/versionName \"[^\"]+\"/versionName \"${VER}\"/" android/app/build.gradle
+          fi
           if command -v convert >/dev/null 2>&1 && [ -f build-assets/icon.png ]; then
             for pair in "mdpi:48" "hdpi:72" "xhdpi:96" "xxhdpi:144" "xxxhdpi:192"; do
               dir="${pair%%:*}"
@@ -111,7 +179,7 @@ jobs:
 
       - name: Collect APK artifact
         run: |
-          VER=$(node -p "require('./package.json').version")
+          VER="${{ needs.prepare-version.outputs.version }}"
           mkdir -p release-android
           cp android/app/build/outputs/apk/debug/app-debug.apk "release-android/QiPaiLe-Android-${VER}.apk"
 
@@ -124,6 +192,7 @@ jobs:
   publish-release:
     name: Publish GitHub Release
     needs:
+      - prepare-version
       - build-windows
       - build-android
     runs-on: ubuntu-latest
@@ -137,25 +206,11 @@ jobs:
           path: release-files
           merge-multiple: true
 
-      - name: Prepare release metadata
-        id: meta
-        run: |
-          VER=$(node -p "require('./package.json').version")
-          if [ "${{ github.ref_type }}" = "tag" ]; then
-            TAG="${{ github.ref_name }}"
-            TITLE="棋牌乐 ${TAG}"
-          else
-            TAG="v${VER}-build.${{ github.run_number }}"
-            TITLE="棋牌乐 v${VER} (Build #${{ github.run_number }})"
-          fi
-          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          echo "title=${TITLE}" >> "$GITHUB_OUTPUT"
-
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.meta.outputs.tag }}
-          name: ${{ steps.meta.outputs.title }}
+          tag_name: ${{ needs.prepare-version.outputs.tag }}
+          name: 棋牌乐 ${{ needs.prepare-version.outputs.tag }}
           make_latest: true
           generate_release_notes: true
           files: release-files/*

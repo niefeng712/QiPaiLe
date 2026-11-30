@@ -1090,14 +1090,14 @@ export function App() {
                     setFourColorCards(next);
                     setFourColorState(next);
                   }}
-                  title="切换四色牌面（♠黑 ♥红 ♣绿 ♦蓝）与经典双色"
+                  title="切换真实红黑扑克（♠♣黑 ♥♦红）与四色牌面（♠黑 ♥红 ♣绿 ♦蓝）"
                   className={`px-3 py-2 rounded-xl text-sm md:text-base font-semibold cursor-pointer border transition-colors ${
                     fourColorCards
                       ? 'bg-[#1a5638] hover:bg-[#226e48] text-[#ffe066] border-[#d9a521]/50'
                       : 'bg-[#2b7a4f] hover:bg-[#35935f] text-white border-white/15'
                   }`}
                 >
-                  {fourColorCards ? '四色牌面' : '经典双色'}
+                  {fourColorCards ? '四色牌面' : '真实红黑'}
                 </button>
               )}
 

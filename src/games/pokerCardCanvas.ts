@@ -7,15 +7,15 @@ export function getFourColorCards(): boolean {
   if (_fourColorCached !== null) return _fourColorCached;
   try {
     const raw = localStorage.getItem(FOUR_COLOR_KEY);
-    if (raw === '0' || raw === 'false') {
-      _fourColorCached = false;
-      return false;
+    if (raw === '1' || raw === 'true') {
+      _fourColorCached = true;
+      return true;
     }
   } catch {
     // ignore storage errors
   }
-  _fourColorCached = true;
-  return true;
+  _fourColorCached = false;
+  return false;
 }
 
 export function setFourColorCards(enabled: boolean): void {
@@ -33,14 +33,14 @@ export function setFourColorCards(enabled: boolean): void {
 export function getSuitColor(suit: SuitIndex, isRed?: boolean, classic?: boolean): string {
   const fourColor = getFourColorCards();
   if (fourColor) {
-    if (suit === 1) return classic ? '#ef0018' : '#e6192e'; // 红桃 ♥ 鲜亮正红
-    if (suit === 3) return classic ? '#0044cc' : '#1d4ed8'; // 方块 ♦ 亮宝蓝
-    if (suit === 2) return classic ? '#007a2f' : '#15803d'; // 梅花 ♣ 翠绿
-    if (suit === 0) return classic ? '#000000' : '#0b0f17'; // 黑桃 ♠ 纯漆黑
+    if (suit === 1) return classic ? '#ef0018' : '#e01627'; // 红桃 ♥ 鲜亮正红
+    if (suit === 3) return classic ? '#0044cc' : '#1d56e0'; // 方块 ♦ 亮宝蓝
+    if (suit === 2) return classic ? '#008a36' : '#0f9d47'; // 梅花 ♣ 鲜翠绿
+    if (suit === 0) return classic ? '#000000' : '#0b0e14'; // 黑桃 ♠ 纯漆黑
   }
   const red = isRed ?? (suit === 1 || suit === 3);
-  if (red) return classic ? '#ef0018' : '#e6192e';
-  return classic ? '#000000' : '#0b0f17';
+  if (red) return classic ? '#ef0018' : '#d91424'; // 真实扑克红桃/方块正红
+  return classic ? '#000000' : '#0b0e14'; // 真实扑克黑桃/梅花纯黑
 }
 
 export function getSuitTintRgba(suit: SuitIndex, isRed?: boolean): { bg: string; border: string; wash: string } {
@@ -121,13 +121,13 @@ export function drawSuitSymbol(
     ctx.closePath();
     ctx.fill();
   } else if (suit === 3) {
-    // Diamond ♦
+    // Diamond ♦ (crisp fuller real-poker diamond)
     ctx.beginPath();
-    ctx.moveTo(0, -s * 1.0);
-    ctx.quadraticCurveTo(s * 0.34, -s * 0.34, s * 0.88, 0);
-    ctx.quadraticCurveTo(s * 0.34, s * 0.34, 0, s * 1.0);
-    ctx.quadraticCurveTo(-s * 0.34, s * 0.34, -s * 0.88, 0);
-    ctx.quadraticCurveTo(-s * 0.34, -s * 0.34, 0, -s * 1.0);
+    ctx.moveTo(0, -s * 1.02);
+    ctx.quadraticCurveTo(s * 0.36, -s * 0.34, s * 0.92, 0);
+    ctx.quadraticCurveTo(s * 0.36, s * 0.34, 0, s * 1.02);
+    ctx.quadraticCurveTo(-s * 0.36, s * 0.34, -s * 0.92, 0);
+    ctx.quadraticCurveTo(-s * 0.36, -s * 0.34, 0, -s * 1.02);
     ctx.closePath();
     ctx.fill();
   } else if (suit === 0) {
@@ -144,19 +144,19 @@ export function drawSuitSymbol(
     ctx.closePath();
     ctx.fill();
   } else {
-    // Club ♣
-    const r = s * 0.43;
+    // Club ♣ (distinct 3-lobe clover + clean tapered stem)
+    const r = s * 0.40;
     ctx.beginPath();
-    ctx.arc(0, -s * 0.43, r, 0, Math.PI * 2);
-    ctx.arc(-s * 0.47, s * 0.14, r, 0, Math.PI * 2);
-    ctx.arc(s * 0.47, s * 0.14, r, 0, Math.PI * 2);
+    ctx.arc(0, -s * 0.48, r, 0, Math.PI * 2);
+    ctx.arc(-s * 0.49, s * 0.14, r, 0, Math.PI * 2);
+    ctx.arc(s * 0.49, s * 0.14, r, 0, Math.PI * 2);
     ctx.fill();
     ctx.beginPath();
-    ctx.moveTo(-s * 0.1, s * 0.05);
-    ctx.lineTo(s * 0.1, s * 0.05);
-    ctx.quadraticCurveTo(s * 0.14, s * 0.74, s * 0.38, s * 0.96);
-    ctx.lineTo(-s * 0.38, s * 0.96);
-    ctx.quadraticCurveTo(-s * 0.14, s * 0.74, -s * 0.1, s * 0.05);
+    ctx.moveTo(-s * 0.11, s * 0.02);
+    ctx.lineTo(s * 0.11, s * 0.02);
+    ctx.quadraticCurveTo(s * 0.15, s * 0.74, s * 0.40, s * 0.96);
+    ctx.lineTo(-s * 0.40, s * 0.96);
+    ctx.quadraticCurveTo(-s * 0.15, s * 0.74, -s * 0.11, s * 0.02);
     ctx.closePath();
     ctx.fill();
   }
@@ -251,10 +251,10 @@ function drawCornerIndex(
   h: number,
   rotated: boolean,
 ): void {
-  const rankFontSize = Math.max(12, Math.min(w * 0.30, h * 0.215, 29));
-  const pipSize = Math.max(10, Math.min(w * 0.23, h * 0.165, 22));
-  const padX = Math.max(3.5, w * 0.065);
-  const padY = Math.max(3, h * 0.045);
+  const rankFontSize = Math.max(13, Math.min(w * 0.275, h * 0.205, 28));
+  const pipSize = Math.max(9.5, Math.min(w * 0.195, h * 0.145, 19));
+  const cornerColW = Math.max(14, w * 0.24);
+  const padY = Math.max(3, h * 0.042);
 
   ctx.save();
   if (rotated) {
@@ -263,19 +263,16 @@ function drawCornerIndex(
     ctx.translate(-x, -y);
   }
 
-  const cx = x + padX + rankFontSize * 0.44;
-  if (suit >= 0 && w >= 36) {
+  const cx = x + cornerColW * 0.54;
+  if (getFourColorCards() && suit >= 0 && w >= 42) {
     const tint = getSuitTintRgba(suit, isRed);
-    const badgeW = Math.max(rankFontSize * 0.96, pipSize * 1.18);
-    const badgeH = rankFontSize * 1.0 + pipSize + 3;
+    const badgeW = Math.min(cornerColW - 3, Math.max(rankFontSize * 0.88, pipSize * 1.12));
+    const badgeH = rankFontSize * 0.96 + pipSize + 3;
     const bx = cx - badgeW / 2;
     const by = y + padY - 1.5;
     roundRectPath(ctx, bx, by, badgeW, badgeH, Math.max(3, badgeW * 0.22));
     ctx.fillStyle = tint.bg;
     ctx.fill();
-    ctx.strokeStyle = tint.border;
-    ctx.lineWidth = 0.8;
-    ctx.stroke();
   }
 
   ctx.fillStyle = color;
@@ -283,10 +280,10 @@ function drawCornerIndex(
   ctx.textAlign = 'center';
 
   ctx.save();
-  ctx.font = `900 ${rankFontSize}px "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif`;
+  ctx.font = `800 ${rankFontSize}px "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif`;
   if (rankLabel === '10') {
     ctx.translate(cx, y + padY);
-    ctx.scale(0.80, 1);
+    ctx.scale(0.72, 1);
     ctx.fillText(rankLabel, 0, 0);
   } else {
     ctx.fillText(rankLabel, cx, y + padY);
@@ -298,7 +295,7 @@ function drawCornerIndex(
       ctx,
       suit,
       cx,
-      y + padY + rankFontSize * 1.02 + pipSize * 0.46,
+      y + padY + rankFontSize * 0.96 + pipSize * 0.5,
       pipSize,
       color,
     );
@@ -352,39 +349,38 @@ function drawCenterArtwork(
   const cy = y + h / 2;
 
   if (isJoker) {
-    const jColor = jokerKind === 'big' ? '#c62828' : '#1f3b73';
+    const jColor = jokerKind === 'big' ? '#d91424' : '#183668';
     const accent = jokerKind === 'big' ? '#e6a817' : '#4e73be';
-    const r = Math.min(w, h) * 0.27;
+    const r = Math.min(w, h) * 0.23;
     ctx.save();
     ctx.beginPath();
-    ctx.arc(cx, cy, r * 1.18, 0, Math.PI * 2);
-    ctx.fillStyle = jokerKind === 'big' ? 'rgba(198, 40, 40, 0.09)' : 'rgba(31, 59, 115, 0.09)';
+    ctx.arc(cx, cy, r * 1.15, 0, Math.PI * 2);
+    ctx.fillStyle = jokerKind === 'big' ? 'rgba(217, 20, 36, 0.08)' : 'rgba(24, 54, 104, 0.08)';
     ctx.fill();
     ctx.lineWidth = 1.5;
     ctx.strokeStyle = accent;
     ctx.stroke();
-    drawCrown(ctx, cx, cy - r * 0.28, r * 0.96, accent, jColor);
+    drawCrown(ctx, cx, cy - r * 0.28, r * 0.94, accent, jColor);
     ctx.fillStyle = jColor;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = `900 ${Math.max(12, Math.min(w * 0.26, 22))}px "PingFang SC", "Microsoft YaHei", sans-serif`;
+    ctx.font = `900 ${Math.max(11.5, Math.min(w * 0.23, 21))}px "PingFang SC", "Microsoft YaHei", sans-serif`;
     ctx.fillText(jokerKind === 'big' ? '大王' : '小王', cx, cy + r * 0.46);
     ctx.restore();
     return;
   }
 
-  // Very compact cards: large bold central suit + crisp corner already visible
-  if (w < 44 || h < 62) {
-    const bigSuit = Math.max(14, Math.min(w * 0.52, h * 0.38));
-    drawSuitSymbol(ctx, suit, cx, cy + h * 0.09, bigSuit, color);
+  // Very compact cards: large central suit shifted cleanly out of the corner rank
+  if (w < 46 || h < 64) {
+    const bigSuit = Math.max(13, Math.min(w * 0.44, h * 0.34));
+    drawSuitSymbol(ctx, suit, cx + w * 0.04, cy + h * 0.12, bigSuit, color);
     return;
   }
 
   // Ace (rank 14 or 1)
   if (rankLabel === 'A' || rankNum === 1 || rankNum === 14) {
-    const aceSize = Math.min(w * 0.64, h * 0.48);
+    const aceSize = Math.min(w * 0.48, h * 0.38);
     if (opts.classic && suit === 0 && w >= 48) {
-      // Classic Windows Ace of Spades ornate center
       ctx.save();
       ctx.strokeStyle = '#000000';
       ctx.lineWidth = 1.2;
@@ -405,10 +401,10 @@ function drawCenterArtwork(
     return;
   }
 
-  // Face / Court cards: J, Q, K
+  // Face / Court cards: J, Q, K (contained inside center safe box x+0.26w .. x+0.74w)
   if (rankLabel === 'J' || rankLabel === 'Q' || rankLabel === 'K') {
-    const fw = opts.classic ? w * 0.62 : w * 0.58;
-    const fh = opts.classic ? h * 0.66 : h * 0.62;
+    const fw = w * 0.48;
+    const fh = h * 0.64;
     const fx = cx - fw / 2;
     const fy = cy - fh / 2;
     const gold = opts.classic ? '#d4a017' : '#d49d27';
@@ -421,17 +417,16 @@ function drawCenterArtwork(
       ctx.strokeStyle = '#1b479e';
       ctx.strokeRect(fx, fy, fw, fh);
 
-      // Classic two-tone royal tunic bands inside portrait box
       ctx.fillStyle = color;
       ctx.fillRect(fx + 2, fy + fh * 0.54, fw - 4, fh * 0.43);
       ctx.fillStyle = '#f5c724';
       ctx.fillRect(fx + 2, fy + fh * 0.47, fw - 4, fh * 0.09);
 
-      const miniPip = Math.max(7, fw * 0.24);
+      const miniPip = Math.max(6.5, fw * 0.24);
       drawSuitSymbol(ctx, suit, fx + miniPip * 0.72, fy + miniPip * 0.75, miniPip, color);
       drawSuitSymbol(ctx, suit, fx + fw - miniPip * 0.72, fy + fh - miniPip * 0.75, miniPip, color, true);
 
-      const crownSize = Math.max(11, fw * 0.44);
+      const crownSize = Math.max(10, fw * 0.42);
       if (rankLabel === 'K') {
         drawCrown(ctx, cx, cy - fh * 0.22, crownSize, '#f7cf2c', '#8a5a00');
       } else if (rankLabel === 'Q') {
@@ -442,10 +437,10 @@ function drawCenterArtwork(
 
       ctx.fillStyle = '#ffffff';
       ctx.strokeStyle = '#000000';
-      ctx.lineWidth = 2.4;
+      ctx.lineWidth = 2.2;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = `900 ${Math.max(15, Math.min(fw * 0.58, fh * 0.38))}px "Times New Roman", Georgia, serif`;
+      ctx.font = `900 ${Math.max(14, Math.min(fw * 0.58, fh * 0.34))}px "Times New Roman", Georgia, serif`;
       ctx.strokeText(rankLabel, cx, cy + fh * 0.23);
       ctx.fillText(rankLabel, cx, cy + fh * 0.23);
       ctx.restore();
@@ -456,43 +451,43 @@ function drawCenterArtwork(
     roundRectPath(ctx, fx, fy, fw, fh, Math.max(4, w * 0.055));
     ctx.fillStyle = tint.wash;
     ctx.fill();
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = 1.5;
     ctx.strokeStyle = gold;
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(212, 157, 39, 0.4)';
+    ctx.strokeStyle = 'rgba(212, 157, 39, 0.35)';
     ctx.lineWidth = 1;
     ctx.strokeRect(fx + 2.5, fy + 2.5, fw - 5, fh - 5);
 
-    const miniPip = Math.max(8, fw * 0.25);
+    const miniPip = Math.max(7, fw * 0.25);
     drawSuitSymbol(ctx, suit, fx + miniPip * 0.82, fy + miniPip * 0.88, miniPip, color);
     drawSuitSymbol(ctx, suit, fx + fw - miniPip * 0.82, fy + fh - miniPip * 0.88, miniPip, color, true);
 
-    const crownSize = Math.max(12, fw * 0.45);
+    const crownSize = Math.max(11, fw * 0.44);
     if (rankLabel === 'K') {
       drawCrown(ctx, cx, cy - fh * 0.22, crownSize, '#f3c64f', '#9c6a0d');
     } else if (rankLabel === 'Q') {
       drawCrown(ctx, cx, cy - fh * 0.22, crownSize * 0.92, '#f9d876', '#a83e6d');
     } else {
-      drawSuitSymbol(ctx, suit, cx, cy - fh * 0.22, crownSize * 0.9, color);
+      drawSuitSymbol(ctx, suit, cx, cy - fh * 0.22, crownSize * 0.88, color);
     }
 
     ctx.fillStyle = color;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = `900 ${Math.max(16, Math.min(fw * 0.64, fh * 0.42))}px Georgia, "Times New Roman", serif`;
+    ctx.font = `900 ${Math.max(15, Math.min(fw * 0.62, fh * 0.38))}px Georgia, "Times New Roman", serif`;
     ctx.fillText(rankLabel, cx, cy + fh * 0.16);
     ctx.restore();
     return;
   }
 
-  // Number cards 2..10 (including rankNum 15 = '2' in DDZ/PDK)
+  // Number cards 2..10 (contained cleanly within center safe box so corner indices never overlap)
   const pipCount = rankLabel === '2' || rankNum === 15 ? 2 : Number.parseInt(rankLabel, 10);
   const layout = PIP_LAYOUTS[pipCount];
-  if (layout && w >= 44 && h >= 62) {
-    const areaW = w * 0.56;
+  if (layout && w >= 46 && h >= 64) {
+    const areaW = w * 0.44;
     const areaH = h * 0.64;
-    const pipSize = Math.max(9, Math.min(w * 0.23, h * 0.165, pipCount >= 8 ? 17.5 : 22));
+    const pipSize = Math.max(8, Math.min(w * 0.185, h * 0.135, pipCount >= 8 ? 14.5 : 17.5));
     for (const [nx, ny, flip] of layout) {
       drawSuitSymbol(
         ctx,
@@ -507,7 +502,7 @@ function drawCenterArtwork(
     return;
   }
 
-  drawSuitSymbol(ctx, suit, cx, cy + h * 0.06, Math.min(w * 0.5, h * 0.34), color);
+  drawSuitSymbol(ctx, suit, cx, cy + h * 0.08, Math.min(w * 0.44, h * 0.32), color);
 }
 
 export function drawPokerCard(ctx: CanvasRenderingContext2D, opts: PokerCardDrawOptions): void {
@@ -583,23 +578,23 @@ export function drawPokerCard(ctx: CanvasRenderingContext2D, opts: PokerCardDraw
   drawCenterArtwork(ctx, opts, color);
 
   if (isJoker) {
-    const jFs = Math.max(10.5, Math.min(w * 0.22, h * 0.155, 18));
+    const jFs = Math.max(11, Math.min(w * 0.19, h * 0.14, 18));
     const chars = jokerKind === 'big' ? ['大', '王'] : ['小', '王'];
     ctx.fillStyle = color;
     ctx.font = `900 ${jFs}px "PingFang SC", "Microsoft YaHei", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    const padX = Math.max(5, w * 0.125);
-    const padY = Math.max(4, h * 0.055);
+    const padX = Math.max(6, w * 0.13);
+    const padY = Math.max(4, h * 0.05);
     ctx.fillText(chars[0], x + padX, y + padY);
-    ctx.fillText(chars[1], x + padX, y + padY + jFs * 1.04);
+    ctx.fillText(chars[1], x + padX, y + padY + jFs * 1.06);
 
     if (w >= 38 && h >= 54) {
       ctx.save();
       ctx.translate(x + w, y + h);
       ctx.rotate(Math.PI);
       ctx.fillText(chars[0], padX, padY);
-      ctx.fillText(chars[1], padX, padY + jFs * 1.04);
+      ctx.fillText(chars[1], padX, padY + jFs * 1.06);
       ctx.restore();
     }
   } else {
