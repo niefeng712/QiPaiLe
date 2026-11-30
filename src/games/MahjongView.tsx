@@ -10,6 +10,7 @@ import {
   suggestQue,
   tname,
   tsuit,
+  type HonorSeqMode,
 } from '../shared/games/mahjong/MjRules';
 import type { PokerViewProps } from './DoudizhuView';
 import { drawMahjongBack, drawMahjongTile } from './mahjongTileCanvas';
@@ -579,7 +580,10 @@ export const MahjongView: React.FC<PokerViewProps> = ({ state, room, mySeat, nam
           e.preventDefault();
           const ex = ((state.melds as MeldItem[][]) ?? [[], [], [], []])[me]?.length ?? 0;
           const modeStr = String(state.mode ?? '');
-          const allowLan13 = modeStr === 'jiangxi' || modeStr === 'fuzhou' || modeStr === 'ganzhou';
+          const allowLan13 = Boolean(
+            state.allow_lan13 ?? (modeStr === 'jiangxi' || modeStr === 'fuzhou' || modeStr === 'ganzhou'),
+          );
+          const honorSeq = (String(state.honor_seq ?? 'off') as HonorSeqMode) || 'off';
           const id = suggestDiscard(
             allHand,
             ex,
@@ -587,6 +591,7 @@ export const MahjongView: React.FC<PokerViewProps> = ({ state, room, mySeat, nam
             modeStr === 'xuezhan' ? 27 : 34,
             Number(state.wild_tile ?? -1),
             allowLan13,
+            honorSeq,
           );
           if (id >= 0) setSelected(new Set([id]));
         } else if (e.key === 'Escape') {
@@ -653,7 +658,10 @@ export const MahjongView: React.FC<PokerViewProps> = ({ state, room, mySeat, nam
         onClick: () => {
           const ex = ((state.melds as MeldItem[][]) ?? [[], [], [], []])[me]?.length ?? 0;
           const modeStr = String(state.mode ?? '');
-          const allowLan13 = modeStr === 'jiangxi' || modeStr === 'fuzhou' || modeStr === 'ganzhou';
+          const allowLan13 = Boolean(
+            state.allow_lan13 ?? (modeStr === 'jiangxi' || modeStr === 'fuzhou' || modeStr === 'ganzhou'),
+          );
+          const honorSeq = (String(state.honor_seq ?? 'off') as HonorSeqMode) || 'off';
           const id = suggestDiscard(
             allHand,
             ex,
@@ -661,6 +669,7 @@ export const MahjongView: React.FC<PokerViewProps> = ({ state, room, mySeat, nam
             modeStr === 'xuezhan' ? 27 : 34,
             Number(state.wild_tile ?? -1),
             allowLan13,
+            honorSeq,
           );
           if (id >= 0) setSelected(new Set([id]));
         },
@@ -687,9 +696,12 @@ export const MahjongView: React.FC<PokerViewProps> = ({ state, room, mySeat, nam
         } else if (act === 'chi') {
           const u = (o.use as number[]) ?? [0, 0];
           const seq = [Number(u[0]), Number(u[1]), t].sort((a, b) => a - b);
-          const txt = seq.map((x) => NUMS[x % 9]).join('');
+          const label =
+            t >= 27
+              ? `吃 ${seq.map((x) => tname(x)).join('')}`
+              : `吃 ${seq.map((x) => NUMS[x % 9]).join('')}${SUIT_CH[Math.floor(t / 9)]}`;
           out.push({
-            label: `吃 ${txt}${SUIT_CH[Math.floor(t / 9)]}`,
+            label,
             onClick: () => Net.sendAction({ type: 'claim', act: 'chi', use: [Number(u[0]), Number(u[1])] }),
           });
         }
@@ -736,20 +748,23 @@ export const MahjongView: React.FC<PokerViewProps> = ({ state, room, mySeat, nam
     const exMelds = (((state.melds as MeldItem[][]) ?? [[], [], [], []])[me] ?? []).length;
     const wildTile = Number(state.wild_tile ?? -1);
     const nTypes = modeStr === 'xuezhan' ? 27 : 34;
-    const allowLan13 = modeStr === 'jiangxi' || modeStr === 'fuzhou' || modeStr === 'ganzhou';
+    const allowLan13 = Boolean(
+      state.allow_lan13 ?? (modeStr === 'jiangxi' || modeStr === 'fuzhou' || modeStr === 'ganzhou'),
+    );
+    const honorSeq = (String(state.honor_seq ?? 'off') as HonorSeqMode) || 'off';
     const cnt = countsOf(remHand);
     const out: number[] = [];
     for (let t = 0; t < nTypes; t++) {
       if (modeStr === 'xuezhan' && myQue >= 0 && tsuit(t) === myQue) continue;
       if (cnt[t] >= 4) continue;
       cnt[t]++;
-      if (isWinWild(cnt, exMelds, wildTile, true, modeStr !== 'xuezhan', allowLan13)) {
+      if (isWinWild(cnt, exMelds, wildTile, true, modeStr !== 'xuezhan', allowLan13, honorSeq)) {
         out.push(t);
       }
       cnt[t]--;
     }
     return out;
-  }, [myTurn, state.phase, state.mode, state.melds, state.wild_tile, selected, allHand, myQue, me]);
+  }, [myTurn, state.phase, state.mode, state.melds, state.wild_tile, state.honor_seq, state.allow_lan13, selected, allHand, myQue, me]);
 
   const activeTing = useMemo(() => ((state.ting as number[]) ?? []).map((x) => Number(x)), [state.ting]);
   const showTingList = discardTing.length > 0 ? discardTing : activeTing;

@@ -3,7 +3,11 @@ export const SUIT_CH = ['万', '条', '筒'];
 export const HONORS = ['东', '南', '西', '北', '中', '发', '白'];
 export const TERMINALS = [0, 8, 9, 17, 18, 26, 27, 28, 29, 30, 31, 32, 33];
 
+export type HonorSeqMode = 'off' | 'grouped' | 'all7';
+
 const _memo = new Map<string, Array<[number, number, number]>>();
+const _symSubMemo = new Map<string, Array<[number, number, number]>>();
+const _symWildMemo = new Map<string, [number, number]>();
 
 export function ttype(id: number): number {
   return Math.floor(id / 4);
@@ -51,6 +55,89 @@ function merge(
     const t = r[1] + dt;
     acc.set(m * 100 + t * 10 + p, [m, t, p]);
   }
+}
+
+function subSymCounts(counts: number[]): Array<[number, number, number]> {
+  const nz = counts.filter((x) => x > 0).sort((a, b) => b - a);
+  if (nz.length === 0) return [[0, 0, 0]];
+  const key = nz.join(',');
+  const cached = _symSubMemo.get(key);
+  if (cached) return cached;
+
+  const acc = new Map<number, [number, number, number]>();
+  const n = nz.length;
+
+  // 1. Triplet on slot 0
+  if (nz[0] >= 3) {
+    const next = [...nz];
+    next[0] -= 3;
+    merge(acc, subSymCounts(next), 1, 0, 0);
+  }
+  // 2. Honor straight using slot 0 and 2 distinct slots j < k
+  if (n >= 3) {
+    const seenPairs = new Set<string>();
+    for (let j = 1; j < n; j++) {
+      for (let k = j + 1; k < n; k++) {
+        const pk = `${nz[j]},${nz[k]}`;
+        if (seenPairs.has(pk)) continue;
+        seenPairs.add(pk);
+        const next = [...nz];
+        next[0]--;
+        next[j]--;
+        next[k]--;
+        merge(acc, subSymCounts(next), 1, 0, 0);
+      }
+    }
+  }
+  // 3. Pair on slot 0 (as head pair OR taatsu)
+  if (nz[0] >= 2) {
+    const next = [...nz];
+    next[0] -= 2;
+    const r = subSymCounts(next);
+    merge(acc, r, 0, 0, 1);
+    merge(acc, r, 0, 1, 0);
+  }
+  // 4. Two-honor proto-straight (0, j)
+  if (n >= 2) {
+    const seenJ = new Set<number>();
+    for (let j = 1; j < n; j++) {
+      if (seenJ.has(nz[j])) continue;
+      seenJ.add(nz[j]);
+      const next = [...nz];
+      next[0]--;
+      next[j]--;
+      merge(acc, subSymCounts(next), 0, 1, 0);
+    }
+  }
+  // 5. Discard single from slot 0
+  {
+    const next = [...nz];
+    next[0]--;
+    merge(acc, subSymCounts(next), 0, 0, 0);
+  }
+
+  const out = [...acc.values()];
+  _symSubMemo.set(key, out);
+  return out;
+}
+
+function subHonors(h: number[], honorSeq: HonorSeqMode): Array<[number, number, number]> {
+  if (honorSeq === 'off') return sub(h, 0, true);
+  if (honorSeq === 'all7') return subSymCounts(h);
+  // grouped: winds (0..3) and dragons (4..6) independently
+  const wOpts = subSymCounts(h.slice(0, 4));
+  const dOpts = subSymCounts(h.slice(4, 7));
+  const acc = new Map<number, [number, number, number]>();
+  for (const w of wOpts) {
+    for (const d of dOpts) {
+      const p = w[2] + d[2];
+      if (p > 1) continue;
+      const m = w[0] + d[0];
+      const t = w[1] + d[1];
+      acc.set(m * 100 + t * 10 + p, [m, t, p]);
+    }
+  }
+  return [...acc.values()];
 }
 
 function sub(c: number[], i: number, honors: boolean): Array<[number, number, number]> {
@@ -106,12 +193,18 @@ function sub(c: number[], i: number, honors: boolean): Array<[number, number, nu
   return out;
 }
 
-export function shanten(c: number[], ex: number, allow7: boolean): number {
+export function shanten(
+  c: number[],
+  ex: number,
+  allow7: boolean,
+  honorSeq: HonorSeqMode = 'off',
+): number {
   if (_memo.size > 80000) _memo.clear();
+  if (_symSubMemo.size > 20000) _symSubMemo.clear();
   let best = new Map<number, number>([[0, 0]]);
   for (let g = 0; g < 4; g++) {
     const part = g < 3 ? c.slice(g * 9, g * 9 + 9) : c.slice(27, 34);
-    const opts = sub(part, 0, g === 3);
+    const opts = g === 3 ? subHonors(part, honorSeq) : sub(part, 0, false);
     const nb = new Map<number, number>();
     for (const [k, t0] of best.entries()) {
       const m0 = Math.floor(k / 10);
@@ -164,6 +257,80 @@ export function nextWildTile(t: number): number {
 }
 
 const _wildMemo = new Map<string, [number, number]>();
+
+function minWildSymCounts(counts: number[]): [number, number] {
+  const nz = counts.filter((x) => x > 0).sort((a, b) => b - a);
+  if (nz.length === 0) return [0, 99];
+  const key = nz.join(',');
+  const cached = _symWildMemo.get(key);
+  if (cached) return cached;
+
+  let best0 = 99;
+  let best1 = 99;
+  const mergeRes = (r: [number, number], cost: number, addPair: boolean) => {
+    if (!addPair) {
+      if (r[0] + cost < best0) best0 = r[0] + cost;
+      if (r[1] + cost < best1) best1 = r[1] + cost;
+    } else {
+      if (r[0] + cost < best1) best1 = r[0] + cost;
+    }
+  };
+
+  // Pair on slot 0
+  {
+    const next = [...nz];
+    const u = Math.min(2, next[0]);
+    next[0] -= u;
+    mergeRes(minWildSymCounts(next), 2 - u, true);
+  }
+  // Triplet on slot 0
+  {
+    const next = [...nz];
+    const u = Math.min(3, next[0]);
+    next[0] -= u;
+    mergeRes(minWildSymCounts(next), 3 - u, false);
+  }
+  // Honor straight [0, j, k]
+  if (nz.length >= 3) {
+    const seenPairs = new Set<string>();
+    for (let j = 1; j < nz.length; j++) {
+      for (let k = j + 1; k < nz.length; k++) {
+        const pk = `${nz[j]},${nz[k]}`;
+        if (seenPairs.has(pk)) continue;
+        seenPairs.add(pk);
+        const next = [...nz];
+        next[0]--;
+        next[j]--;
+        next[k]--;
+        mergeRes(minWildSymCounts(next), 0, false);
+      }
+    }
+  }
+  // Honor straight with 1 wild: [0, j] + wild
+  if (nz.length >= 2) {
+    const seenJ = new Set<number>();
+    for (let j = 1; j < nz.length; j++) {
+      if (seenJ.has(nz[j])) continue;
+      seenJ.add(nz[j]);
+      const next = [...nz];
+      next[0]--;
+      next[j]--;
+      mergeRes(minWildSymCounts(next), 1, false);
+    }
+  }
+
+  const res: [number, number] = [best0, best1];
+  _symWildMemo.set(key, res);
+  return res;
+}
+
+function minWildHonors(h: number[], honorSeq: HonorSeqMode): [number, number] {
+  if (honorSeq === 'off') return minWildGroup(h, 0, true);
+  if (honorSeq === 'all7') return minWildSymCounts(h);
+  const [w0, w1] = minWildSymCounts(h.slice(0, 4));
+  const [d0, d1] = minWildSymCounts(h.slice(4, 7));
+  return [w0 + d0, Math.min(w1 + d0, w0 + d1)];
+}
 
 function minWildGroup(arr: number[], i: number, honors: boolean): [number, number] {
   const n = arr.length;
@@ -326,9 +493,15 @@ export function isAllTripletsWild(c: number[], wild = -1): boolean {
   return best1 <= w || best0 + 2 <= w;
 }
 
-export function isWin(c: number[], ex: number, allow7: boolean, allow13: boolean): boolean {
+export function isWin(
+  c: number[],
+  ex: number,
+  allow7: boolean,
+  allow13: boolean,
+  honorSeq: HonorSeqMode = 'off',
+): boolean {
   if (total(c) % 3 !== 2) return false;
-  if (shanten(c, ex, false) === -1) return true;
+  if (shanten(c, ex, false, honorSeq) === -1) return true;
   if (ex === 0 && allow7 && isSevenPairs(c)) return true;
   if (ex === 0 && allow13 && isKokushi(c)) return true;
   return false;
@@ -341,14 +514,16 @@ export function isWinWild(
   allow7: boolean,
   allow13: boolean,
   allowLan13 = false,
+  honorSeq: HonorSeqMode = 'off',
 ): boolean {
   if (total(c) % 3 !== 2) return false;
   if (ex === 0 && allowLan13 && isShisanlan(c, wild).ok) return true;
   if (wild < 0 || c[wild] === 0) {
-    return isWin(c, ex, allow7, allow13);
+    return isWin(c, ex, allow7, allow13, honorSeq);
   }
   if (ex === 0 && allow7 && isSevenPairsWild(c, wild)) return true;
   if (_wildMemo.size > 80000) _wildMemo.clear();
+  if (_symWildMemo.size > 20000) _symWildMemo.clear();
   const base = [...c];
   const w = base[wild];
   base[wild] = 0;
@@ -356,7 +531,7 @@ export function isWinWild(
   let dp1 = 99;
   for (let g = 0; g < 4; g++) {
     const part = g < 3 ? base.slice(g * 9, g * 9 + 9) : base.slice(27, 34);
-    const [g0, g1] = minWildGroup(part, 0, g === 3);
+    const [g0, g1] = g === 3 ? minWildHonors(part, honorSeq) : minWildGroup(part, 0, false);
     const next0 = dp0 + g0;
     const next1 = Math.min(dp1 + g0, dp0 + g1);
     dp0 = next0;
@@ -367,7 +542,12 @@ export function isWinWild(
   return false;
 }
 
-export function isJingDiao(c: number[], wild: number, winTile: number): boolean {
+export function isJingDiao(
+  c: number[],
+  wild: number,
+  winTile: number,
+  honorSeq: HonorSeqMode = 'off',
+): boolean {
   if (wild < 0 || c[wild] <= 0 || winTile < 0 || c[winTile] <= 0) return false;
   if (winTile === wild && c[wild] < 2) return false;
   const base = [...c];
@@ -378,15 +558,117 @@ export function isJingDiao(c: number[], wild: number, winTile: number): boolean 
   let dp0 = 0;
   for (let g = 0; g < 4; g++) {
     const part = g < 3 ? base.slice(g * 9, g * 9 + 9) : base.slice(27, 34);
-    const [g0] = minWildGroup(part, 0, g === 3);
+    const [g0] = g === 3 ? minWildHonors(part, honorSeq) : minWildGroup(part, 0, false);
     dp0 += g0;
   }
   return dp0 <= w;
 }
 
-export function iso(c: number[], t: number): number {
+export function hasPureStraight(
+  c: number[],
+  ex: number,
+  wild: number,
+  honorSeq: HonorSeqMode = 'off',
+): boolean {
+  if (ex > 1) return false;
+  for (let s = 0; s < 3; s++) {
+    const rem = [...c];
+    let needWild = 0;
+    for (let i = 0; i < 9; i++) {
+      const t = s * 9 + i;
+      if (t !== wild && rem[t] > 0) rem[t]--;
+      else needWild++;
+    }
+    const availWild = wild >= 0 ? rem[wild] : 0;
+    if (needWild > availWild) continue;
+    if (wild >= 0) rem[wild] -= needWild;
+    if (total(rem) % 3 !== 2) continue;
+    if (isWinWild(rem, ex + 3, wild, false, false, false, honorSeq)) return true;
+  }
+  return false;
+}
+
+export function hasHonorStraightMeld(
+  c: number[],
+  melds: Array<{ k: string; tiles: number[] }>,
+  wild: number,
+  honorSeq: HonorSeqMode,
+): boolean {
+  if (honorSeq === 'off') return false;
+  for (const m of melds) {
+    if (m.k === 'chi' && Math.floor(m.tiles[0] / 4) >= 27) return true;
+  }
+  const h = c.slice(27, 34);
+  if (wild >= 27) {
+    // check if removing any valid 3-honor straight leaves a valid winning hand
+    for (let a = 27; a < 34; a++) {
+      for (let b = a + 1; b < 34; b++) {
+        for (let d = b + 1; d < 34; d++) {
+          if (honorSeq === 'grouped' && !((d <= 30) || (a >= 31))) continue;
+          const copy = [...c];
+          let wUsed = 0;
+          for (const t of [a, b, d]) {
+            if (t !== wild && copy[t] > 0) copy[t]--;
+            else wUsed++;
+          }
+          if (copy[wild] < wUsed) continue;
+          copy[wild] -= wUsed;
+          if (isWinWild(copy, melds.length + 1, wild, false, false, false, honorSeq)) return true;
+        }
+      }
+    }
+    return false;
+  }
+  for (let a = 0; a < 7; a++) {
+    if (h[a] <= 0) continue;
+    for (let b = a + 1; b < 7; b++) {
+      if (h[b] <= 0) continue;
+      for (let d = b + 1; d < 7; d++) {
+        if (h[d] <= 0) continue;
+        if (honorSeq === 'grouped' && !((d <= 3) || (a >= 4))) continue;
+        const copy = [...c];
+        copy[27 + a]--;
+        copy[27 + b]--;
+        copy[27 + d]--;
+        if (isWinWild(copy, melds.length + 1, wild, false, false, false, honorSeq)) return true;
+      }
+    }
+  }
+  return false;
+}
+
+export function canHonorChi(
+  t: number,
+  c: number[],
+  wildTile: number,
+  honorSeq: HonorSeqMode,
+): Array<[number, number]> {
+  if (t < 27 || honorSeq === 'off') return [];
+  const lo = honorSeq === 'grouped' ? (t <= 30 ? 27 : 31) : 27;
+  const hi = honorSeq === 'grouped' ? (t <= 30 ? 30 : 33) : 33;
+  const combos: Array<[number, number]> = [];
+  for (let a = lo; a <= hi; a++) {
+    if (a === t || a === wildTile || c[a] <= 0) continue;
+    for (let b = a + 1; b <= hi; b++) {
+      if (b === t || b === wildTile || c[b] <= 0) continue;
+      combos.push([a, b]);
+    }
+  }
+  return combos;
+}
+
+export function iso(c: number[], t: number, honorSeq: HonorSeqMode = 'off'): number {
   let v = c[t] * 4;
-  if (t >= 27) return v;
+  if (t >= 27) {
+    if (honorSeq === 'off') return v;
+    const lo = honorSeq === 'grouped' ? (t <= 30 ? 27 : 31) : 27;
+    const hi = honorSeq === 'grouped' ? (t <= 30 ? 30 : 33) : 33;
+    let partners = 0;
+    for (let u = lo; u <= hi; u++) {
+      if (u !== t && c[u] > 0) partners++;
+    }
+    return v + partners * 2.5;
+  }
   const s = Math.floor(t / 9);
   for (const d of [-2, -1, 1, 2]) {
     const u = t + d;
@@ -399,9 +681,17 @@ export function iso(c: number[], t: number): number {
   return v;
 }
 
-function near(c: number[], u: number): boolean {
+function near(c: number[], u: number, honorSeq: HonorSeqMode = 'off'): boolean {
   if (c[u] > 0) return true;
-  if (u >= 27) return false;
+  if (u >= 27) {
+    if (honorSeq === 'off') return false;
+    const lo = honorSeq === 'grouped' ? (u <= 30 ? 27 : 31) : 27;
+    const hi = honorSeq === 'grouped' ? (u <= 30 ? 30 : 33) : 33;
+    for (let v = lo; v <= hi; v++) {
+      if (v !== u && c[v] > 0) return true;
+    }
+    return false;
+  }
   for (const d of [-2, -1, 1, 2]) {
     const v = u + d;
     if (v >= 0 && v < 27 && Math.floor(v / 9) === Math.floor(u / 9) && c[v] > 0) {
@@ -411,13 +701,20 @@ function near(c: number[], u: number): boolean {
   return false;
 }
 
-export function ukeire(c: number[], ex: number, base: number, queS: number, nTypes: number): number {
+export function ukeire(
+  c: number[],
+  ex: number,
+  base: number,
+  queS: number,
+  nTypes: number,
+  honorSeq: HonorSeqMode = 'off',
+): number {
   let tot = 0;
   for (let u = 0; u < nTypes; u++) {
     if (queS >= 0 && tsuit(u) === queS) continue;
-    if (c[u] >= 4 || !near(c, u)) continue;
+    if (c[u] >= 4 || !near(c, u, honorSeq)) continue;
     c[u]++;
-    if (shanten(c, ex, ex === 0) < base) tot += 5 - c[u];
+    if (shanten(c, ex, ex === 0, honorSeq) < base) tot += 5 - c[u];
     c[u]--;
   }
   return tot;
@@ -437,6 +734,7 @@ export function suggestDiscard(
   nTypes: number,
   wild = -1,
   allowLan13 = false,
+  honorSeq: HonorSeqMode = 'off',
 ): number {
   if (ids.length === 0) return -1;
   const c = countsOf(ids);
@@ -471,14 +769,14 @@ export function suggestDiscard(
       for (let u = 0; u < nTypes; u++) {
         if (c[u] >= 4) continue;
         c[u]++;
-        if (isWinWild(c, ex, wild, ex === 0, true, allowLan13)) waits += 4 - c[u] + 1;
+        if (isWinWild(c, ex, wild, ex === 0, true, allowLan13, honorSeq)) waits += 4 - c[u] + 1;
         c[u]--;
       }
       if (waits > bestWaits) {
         bestWaits = waits;
         bestTenpaiTile = t;
       }
-      const s = shanten(base, ex, ex === 0) - wCount;
+      const s = shanten(base, ex, ex === 0, honorSeq) - wCount;
       c[t]++;
       base[t]++;
       if (s < best) {
@@ -493,7 +791,7 @@ export function suggestDiscard(
     if (cands.length > 1) {
       let bk = -999999;
       for (const t of cands) {
-        const k = -iso(base, t);
+        const k = -iso(base, t, honorSeq);
         if (k > bk) {
           bk = k;
           pick = t;
@@ -508,7 +806,7 @@ export function suggestDiscard(
   for (let t = 0; t < 34; t++) {
     if (c[t] === 0) continue;
     c[t]--;
-    const s = shanten(c, ex, ex === 0);
+    const s = shanten(c, ex, ex === 0, honorSeq);
     c[t]++;
     if (s < best) {
       best = s;
@@ -521,10 +819,10 @@ export function suggestDiscard(
   if (cands.length > 1) {
     let bk = -999999;
     for (const t of cands) {
-      let k = -iso(c, t);
+      let k = -iso(c, t, honorSeq);
       if (best <= 2) {
         c[t]--;
-        k += ukeire(c, ex, best, queS, nTypes) * 100;
+        k += ukeire(c, ex, best, queS, nTypes, honorSeq) * 100;
         c[t]++;
       }
       if (k > bk) {

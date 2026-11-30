@@ -455,6 +455,112 @@ function drawSuitTong(
   }
 }
 
+function drawFlowerTile(
+  ctx: CanvasRenderingContext2D,
+  idx: number, // 0..7 => 春夏秋冬 梅兰竹菊
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): void {
+  const cx = x + w / 2;
+  const cy = y + h * 0.54;
+  const r = Math.min(w, h) * 0.27;
+  const isSeason = idx < 4;
+  const sealChar = ['春', '夏', '秋', '冬', '梅', '兰', '竹', '菊'][idx] ?? '花';
+  const badgeCol = isSeason ? CRIMSON : NAVY;
+
+  ctx.save();
+  // Corner carved traditional seal (top-left)
+  if (w >= 24) {
+    const bw = Math.max(10, Math.min(16, w * 0.34));
+    roundRectPath(ctx, x + 3, y + 3, bw, bw, 2.5);
+    ctx.fillStyle = badgeCol;
+    ctx.fill();
+    ctx.fillStyle = '#fff9e6';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `800 ${Math.max(8, Math.round(bw * 0.72))}px "STKaiti", "KaiTi", "PingFang SC", serif`;
+    ctx.fillText(sealChar, x + 3 + bw / 2, y + 3 + bw * 0.54);
+  }
+
+  // Botanical / seasonal emblem
+  if (idx === 0 || idx === 4) {
+    // 春 (Peach blossom) / 梅 (Plum blossom): 5-petal pink/crimson blossom
+    const petalCol = idx === 0 ? '#f06292' : CRIMSON;
+    for (let i = 0; i < 5; i++) {
+      const a = (Math.PI * 2 * i) / 5 - Math.PI / 2;
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(a) * r * 0.62, cy + Math.sin(a) * r * 0.62, r * 0.44, 0, Math.PI * 2);
+      ctx.fillStyle = petalCol;
+      ctx.fill();
+    }
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.34, 0, Math.PI * 2);
+    ctx.fillStyle = GOLD;
+    ctx.fill();
+  } else if (idx === 1 || idx === 5) {
+    // 夏 (Lotus) / 兰 (Orchid): layered jade & rose/violet petals
+    const col = idx === 1 ? '#ec407a' : '#7e57c2';
+    for (let i = -2; i <= 2; i++) {
+      ctx.save();
+      ctx.translate(cx, cy + r * 0.25);
+      ctx.rotate(i * 0.32);
+      ctx.beginPath();
+      ctx.ellipse(0, -r * 0.45, r * 0.26, r * 0.62, 0, 0, Math.PI * 2);
+      ctx.fillStyle = i % 2 === 0 ? col : '#f48fb1';
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + r * 0.55, r * 0.75, r * 0.22, 0, 0, Math.PI * 2);
+    ctx.fillStyle = JADE;
+    ctx.fill();
+  } else if (idx === 2 || idx === 7) {
+    // 秋 (Maple/Amber Sun) / 菊 (Golden Chrysanthemum): 10-petal radial bloom
+    const col = idx === 2 ? '#e65100' : '#f9a825';
+    const inner = idx === 2 ? '#ffb300' : '#fff176';
+    for (let i = 0; i < 10; i++) {
+      const a = (Math.PI * 2 * i) / 10;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(a);
+      ctx.beginPath();
+      ctx.ellipse(0, -r * 0.56, r * 0.18, r * 0.48, 0, 0, Math.PI * 2);
+      ctx.fillStyle = col;
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.34, 0, Math.PI * 2);
+    ctx.fillStyle = inner;
+    ctx.fill();
+  } else if (idx === 3) {
+    // 冬 (Snowflake crystal)
+    ctx.strokeStyle = '#1565c0';
+    ctx.lineWidth = Math.max(1.6, r * 0.16);
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 3; i++) {
+      const a = (Math.PI * i) / 3;
+      const dx = Math.cos(a) * r * 0.9;
+      const dy = Math.sin(a) * r * 0.9;
+      ctx.beginPath();
+      ctx.moveTo(cx - dx, cy - dy);
+      ctx.lineTo(cx + dx, cy + dy);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.26, 0, Math.PI * 2);
+    ctx.fillStyle = '#90caf9';
+    ctx.fill();
+  } else {
+    // 竹 (Twin jade bamboo sprigs)
+    drawBambooStalk(ctx, cx - r * 0.35, cy, r * 1.65, Math.max(2.2, r * 0.28), JADE, -0.15);
+    drawBambooStalk(ctx, cx + r * 0.35, cy + r * 0.1, r * 1.4, Math.max(2.0, r * 0.25), JADE_LIGHT, 0.18);
+  }
+  ctx.restore();
+}
+
 export function drawMahjongTile(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -525,6 +631,8 @@ export function drawMahjongTile(
         ctx.lineWidth = Math.max(1, w * 0.025);
         ctx.stroke();
       }
+    } else if (tileType >= 34 && tileType <= 41) {
+      drawFlowerTile(ctx, tileType - 34, x, y, w, h);
     } else {
       // Winds & Dragons (東 南 西 北 中 發)
       const cx = x + w / 2;

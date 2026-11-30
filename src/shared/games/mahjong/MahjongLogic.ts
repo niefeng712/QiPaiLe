@@ -62,6 +62,10 @@ export class MahjongLogic implements GameLogic {
   useFeiBao = false;
   feiBao: number[] = [0, 0, 0, 0];
   lianZhuang = 0;
+  honorSeq: M.HonorSeqMode = 'off';
+  allowLan13 = false;
+  bangYiPao = false;
+  minFanRule = '0';
   checks: string[] = [];
   event = '';
   private _noHaidi = false;
@@ -92,7 +96,9 @@ export class MahjongLogic implements GameLogic {
   }
 
   private _canChiMode(): boolean {
-    return this.mode === 'dazhong' || this.mode === 'jiangxi';
+    if (this.mode === 'dazhong' || this.mode === 'jiangxi') return true;
+    if (this.mode === 'fuzhou') return String(this.rules.chi ?? 'off') === 'on';
+    return false;
   }
 
   private _four<T>(v: T): T[] {
@@ -110,10 +116,30 @@ export class MahjongLogic implements GameLogic {
     this.matchScores = this._four(0);
     const cp = String(this.rules.cap ?? '4');
     this.capFan = /^\d+$/.test(cp) ? Number(cp) : 99;
-    this.allowPao = this.mode !== 'tuidao' || String(this.rules.pao ?? 'zimo') === 'pao';
+    if (this.mode === 'tuidao') {
+      this.allowPao = String(this.rules.pao ?? 'zimo') === 'pao';
+    } else if (this.mode === 'fuzhou') {
+      this.allowPao = String(this.rules.pao ?? 'pao') === 'pao';
+    } else {
+      this.allowPao = true;
+    }
     this.useHuan = this.mode === 'xuezhan' && String(this.rules.huan ?? 'on') === 'on';
     const mv = String(this.rules.ma ?? '0');
     this.maN = (this.mode === 'tuidao' || this.mode === 'fuzhou') && /^\d+$/.test(mv) ? Number(mv) : 0;
+
+    if (this.mode === 'fuzhou') {
+      const hs = String(this.rules.honor_seq ?? 'all7');
+      this.honorSeq = hs === 'off' || hs === 'grouped' || hs === 'all7' ? hs : 'all7';
+      this.allowLan13 = String(this.rules.lan13 ?? 'on') === 'on';
+      this.bangYiPao = String(this.rules.bangyipao ?? 'on') === 'on';
+      this.minFanRule = String(this.rules.min_fan ?? '0');
+    } else {
+      this.honorSeq = 'off';
+      this.allowLan13 = this.mode === 'jiangxi' || this.mode === 'ganzhou';
+      this.bangYiPao = false;
+      this.minFanRule = '0';
+    }
+
     this.roundNo = Math.max(rn, 1);
     this.dealer = (this.roundNo - 1) % 4;
     this.lianZhuang = 0;
@@ -226,7 +252,11 @@ export class MahjongLogic implements GameLogic {
     return this.hands[s].some((i) => M.tsuit(Math.floor(i / 4)) === this.que[s]);
   }
 
-  private _canWinWith(s: number, t: number): boolean {
+  private _canWinWith(
+    s: number,
+    t: number,
+    winCtx?: { zimo?: boolean; rob?: boolean; gangPao?: boolean },
+  ): boolean {
     if (this.won[s]) return false;
     if (this.mode === 'xuezhan') {
       if (t >= 0 && this._isQueT(s, t)) return false;
@@ -234,7 +264,39 @@ export class MahjongLogic implements GameLogic {
     }
     const c = this._cnt(s);
     if (t >= 0) c[t]++;
-    return M.isWinWild(c, this.melds[s].length, this.wildTile, true, this.mode !== 'xuezhan', this._isJxMode());
+    const ok = M.isWinWild(
+      c,
+      this.melds[s].length,
+      this.wildTile,
+      true,
+      this.mode !== 'xuezhan',
+      this.allowLan13,
+      this.honorSeq,
+    );
+    if (!ok) return false;
+    if (this.mode === 'fuzhou' && this.minFanRule !== '0' && winCtx) {
+      const wt =
+        t >= 0
+          ? t
+          : Math.floor(
+              (this.drawn >= 0 && this.hands[s].includes(this.drawn)
+                ? this.drawn
+                : this.hands[s][this.hands[s].length - 1]) / 4,
+            );
+      const fans = this._fans(
+        s,
+        c,
+        wt,
+        Boolean(winCtx.zimo),
+        Boolean(winCtx.rob),
+        Boolean(winCtx.gangPao),
+        Boolean(winCtx.zimo && this.afterGang),
+      );
+      const patternFan = fans.some(([k, v]) => v > 0 && k !== '绑一炮');
+      if (this.minFanRule === '1' && !patternFan) return false;
+      if (this.minFanRule === 'zimo_pinghu' && !winCtx.zimo && !winCtx.rob && !patternFan) return false;
+    }
+    return true;
   }
 
   private _nextActive(from: number): number {
@@ -272,7 +334,7 @@ export class MahjongLogic implements GameLogic {
   }
 
   private _selfOpts(s: number): { hu: boolean; gangs: number[] } {
-    const hu = this.hands[s].length % 3 === 2 && this._canWinWith(s, -1);
+    const hu = this.hands[s].length % 3 === 2 && this._canWinWith(s, -1, { zimo: true });
     const gangs: number[] = [];
     if (this.wall.length > 0 && this.hands[s].length % 3 === 2) {
       const c = this._cnt(s);
@@ -450,7 +512,7 @@ export class MahjongLogic implements GameLogic {
     const robbers: Array<{ seat: number; opts: ClaimOpt[] }> = [];
     for (let k = 1; k < 4; k++) {
       const o = (s + k) % 4;
-      if (this._canWinWith(o, t)) robbers.push({ seat: o, opts: [{ act: 'hu' }] });
+      if (this._canWinWith(o, t, { zimo: false, rob: true })) robbers.push({ seat: o, opts: [{ act: 'hu' }] });
     }
     if (robbers.length > 0) {
       this.claimCtx = { kind: 'rob', seat: s, tile: id, t };
@@ -516,7 +578,7 @@ export class MahjongLogic implements GameLogic {
       const s = (d + k) % 4;
       if (this.won[s]) continue;
       const opts: ClaimOpt[] = [];
-      const hasHu = this.allowPao && this._canWinWith(s, t);
+      const hasHu = this.allowPao && this._canWinWith(s, t, { zimo: false, gangPao: this.afterGang });
       if (hasHu) opts.push({ act: 'hu' });
       let hasPg = false;
       if (!this._isQueT(s, t) && t !== this.wildTile) {
@@ -526,14 +588,21 @@ export class MahjongLogic implements GameLogic {
           hasPg = true;
         }
         if (c[t] >= 3 && this.wall.length > 0) opts.push({ act: 'gang' });
-        if (this._canChiMode() && s === this._nextActive(d) && t < 27) {
-          const n = t % 9;
-          const combos: Array<[number, number]> = [];
-          if (n >= 2) combos.push([t - 2, t - 1]);
-          if (n >= 1 && n <= 7) combos.push([t - 1, t + 1]);
-          if (n <= 6) combos.push([t + 1, t + 2]);
-          for (const cb of combos) {
-            if (cb[0] !== this.wildTile && cb[1] !== this.wildTile && c[cb[0]] > 0 && c[cb[1]] > 0) {
+        if (this._canChiMode() && s === this._nextActive(d)) {
+          if (t < 27) {
+            const n = t % 9;
+            const combos: Array<[number, number]> = [];
+            if (n >= 2) combos.push([t - 2, t - 1]);
+            if (n >= 1 && n <= 7) combos.push([t - 1, t + 1]);
+            if (n <= 6) combos.push([t + 1, t + 2]);
+            for (const cb of combos) {
+              if (cb[0] !== this.wildTile && cb[1] !== this.wildTile && c[cb[0]] > 0 && c[cb[1]] > 0) {
+                opts.push({ act: 'chi', use: cb });
+              }
+            }
+          } else if (this.honorSeq !== 'off') {
+            const honorCombos = M.canHonorChi(t, c, this.wildTile, this.honorSeq);
+            for (const cb of honorCombos) {
               opts.push({ act: 'chi', use: cb });
             }
           }
@@ -687,7 +756,7 @@ export class MahjongLogic implements GameLogic {
     }
     let seven = false;
     let specialTop = false;
-    const lan = ex === 0 && this._isJxMode() ? M.isShisanlan(c, this.wildTile) : { ok: false, qixing: false };
+    const lan = ex === 0 && this.allowLan13 ? M.isShisanlan(c, this.wildTile) : { ok: false, qixing: false };
     if (ex === 0 && this.mode !== 'xuezhan' && M.isKokushi(c)) {
       out.push(['十三幺', 5]);
       specialTop = true;
@@ -722,6 +791,14 @@ export class MahjongLogic implements GameLogic {
     } else if (suits.size === 1 && honors) {
       out.push(['混一色', 1]);
     }
+    if (this.mode === 'fuzhou' && !seven && !specialTop) {
+      if (M.hasHonorStraightMeld(c, ms, this.wildTile, this.honorSeq)) {
+        out.push(['字牌顺', 1]);
+      }
+      if (M.hasPureStraight(tot, ex, this.wildTile, this.honorSeq)) {
+        out.push(['一条龙', 2]);
+      }
+    }
     if (this.mode === 'xuezhan') {
       let roots = tot.filter((v) => v === 4).length;
       if (seven && roots > 0) roots--;
@@ -733,7 +810,7 @@ export class MahjongLogic implements GameLogic {
         out.push([this.mode === 'fuzhou' ? '德国（无宝）' : '德国', 2]);
       } else {
         out.push([`${this.mode === 'fuzhou' ? '有宝' : '精牌'}×${wc}`, wc]);
-        if (this.mode === 'fuzhou' && !seven && !specialTop && M.isJingDiao(c, this.wildTile, winTile)) {
+        if (this.mode === 'fuzhou' && !seven && !specialTop && M.isJingDiao(c, this.wildTile, winTile, this.honorSeq)) {
           out.push(['精吊', 1]);
         }
       }
@@ -753,6 +830,7 @@ export class MahjongLogic implements GameLogic {
       out.push([zimo ? '海底捞月' : '海底炮', 1]);
     }
     if (zimo && this.mode !== 'tuidao') out.push(['自摸', 1]);
+    if (this.bangYiPao) out.push(['绑一炮', 1]);
     if (out.length === 0) out.push([this.mode === 'tuidao' ? '鸡胡' : '平胡', 0]);
     return out;
   }
@@ -978,8 +1056,9 @@ export class MahjongLogic implements GameLogic {
       this.hands[v].length % 3 === 1 &&
       (this.phase === 'turn' || this.phase === 'claim')
     ) {
+      const tingCtx = this.minFanRule === '1' ? { zimo: true } : undefined;
       for (let t = 0; t < this.nTypes; t++) {
-        if (this._canWinWith(v, t)) ting.push(t);
+        if (this._canWinWith(v, t, tingCtx)) ting.push(t);
       }
     }
     return {
@@ -994,6 +1073,9 @@ export class MahjongLogic implements GameLogic {
       dealer: this.dealer,
       lian_zhuang: this.lianZhuang,
       fei_bao: [...this.feiBao],
+      honor_seq: this.honorSeq,
+      allow_lan13: this.allowLan13,
+      allow_chi: this._canChiMode(),
       wall: this.wall.length,
       counts,
       my_hand: my,
@@ -1062,17 +1144,17 @@ export class MahjongLogic implements GameLogic {
       const acts = new Set(this.claimOpts.map((o) => o.act));
       if (acts.has('hu')) return { type: 'claim', act: 'hu' };
       const c = this._aiCounts(s);
-      const cur = M.shanten(c, ex, ex === 0);
+      const cur = M.shanten(c, ex, ex === 0, this.honorSeq);
       const t = this.claimCtx.t!;
       if (acts.has('gang')) {
         c[t] -= 3;
-        const sg = M.shanten(c, ex + 1, false);
+        const sg = M.shanten(c, ex + 1, false, this.honorSeq);
         c[t] += 3;
         if (sg <= cur) return { type: 'claim', act: 'gang' };
       }
       if (acts.has('peng')) {
         c[t] -= 2;
-        const sp = M.shanten(c, ex + 1, false);
+        const sp = M.shanten(c, ex + 1, false, this.honorSeq);
         c[t] += 2;
         if (sp < cur || (sp === cur && t >= 27)) return { type: 'claim', act: 'peng' };
       }
@@ -1080,7 +1162,7 @@ export class MahjongLogic implements GameLogic {
         if (o.act === 'chi' && o.use) {
           c[o.use[0]]--;
           c[o.use[1]]--;
-          const sc = M.shanten(c, ex + 1, false);
+          const sc = M.shanten(c, ex + 1, false, this.honorSeq);
           c[o.use[0]]++;
           c[o.use[1]]++;
           if (sc < cur) return { type: 'claim', act: 'chi', use: [o.use[0], o.use[1]] };
@@ -1092,11 +1174,11 @@ export class MahjongLogic implements GameLogic {
       const so = this._selfOpts(s);
       if (so.hu) return { type: 'hu' };
       const c2 = this._aiCounts(s);
-      const base = M.shanten(c2, ex, ex === 0);
+      const base = M.shanten(c2, ex, ex === 0, this.honorSeq);
       for (const gt of so.gangs) {
         if (c2[gt] >= 4) {
           c2[gt] -= 4;
-          const s4 = M.shanten(c2, ex + 1, false);
+          const s4 = M.shanten(c2, ex + 1, false, this.honorSeq);
           c2[gt] += 4;
           if (s4 <= base) return { type: 'gang', t: gt };
         } else {
@@ -1104,7 +1186,7 @@ export class MahjongLogic implements GameLogic {
         }
       }
       const q = this.mode === 'xuezhan' ? this.que[s] : -1;
-      const id = M.suggestDiscard(this.hands[s], ex, q, this.nTypes, this.wildTile, this._isJxMode());
+      const id = M.suggestDiscard(this.hands[s], ex, q, this.nTypes, this.wildTile, this.allowLan13, this.honorSeq);
       return { type: 'discard', tile: id };
     }
     return {};
