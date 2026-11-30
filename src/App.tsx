@@ -4,7 +4,6 @@ import { Sfx } from './audio/Sfx';
 import { FxLayer, type FxLayerHandle } from './components/FxLayer';
 import { GameCard } from './components/GameCard';
 import { GameViewSwitch, getStatusText } from './games/GameViewSwitch';
-import { getFourColorCards, setFourColorCards } from './games/pokerCardCanvas';
 import { CHAT_PHRASES, Net } from './net/NetClient';
 import {
   CATS,
@@ -322,7 +321,6 @@ export function App() {
   const [chatInput, setChatInput] = useState<string>('');
   const [countdownLeft, setCountdownLeft] = useState<number | null>(null);
   const [countdownRed, setCountdownRed] = useState<boolean>(false);
-  const [fourColorCards, setFourColorState] = useState<boolean>(() => getFourColorCards());
 
   const fxRef = useRef<FxLayerHandle | null>(null);
   const lastRoundRef = useRef<number>(-1);
@@ -1268,40 +1266,6 @@ export function App() {
             )}
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
-              {new Set([
-                'doudizhu',
-                'doudizhu4',
-                'tuolaji',
-                'wintractor',
-                'jx27king',
-                'paodekuai',
-                'zhajinhua',
-                'blackjack',
-                'texas',
-                'solitaire',
-                'spider',
-                'freecell',
-                'hearts',
-              ]).has(String(snap.state.game_id ?? snap.room?.game_id ?? '')) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    clickSfx();
-                    const next = !fourColorCards;
-                    setFourColorCards(next);
-                    setFourColorState(next);
-                  }}
-                  title="切换真实红黑扑克（♠♣黑 ♥♦红）与四色牌面（♠黑 ♥红 ♣绿 ♦蓝）"
-                  className={`px-3 py-2 rounded-xl text-sm md:text-base font-semibold cursor-pointer border transition-colors ${
-                    fourColorCards
-                      ? 'bg-[#1a5638] hover:bg-[#226e48] text-[#ffe066] border-[#d9a521]/50'
-                      : 'bg-[#2b7a4f] hover:bg-[#35935f] text-white border-white/15'
-                  }`}
-                >
-                  {fourColorCards ? '四色牌面' : '真实红黑'}
-                </button>
-              )}
-
               {mySeat >= 0 && !gameOver && (
                 <button
                   type="button"

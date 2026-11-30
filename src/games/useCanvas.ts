@@ -44,13 +44,11 @@ export function useHiDpiCanvas(
     };
     const observer = new ResizeObserver(triggerRedraw);
     observer.observe(canvas);
-    window.addEventListener('qipaile:card-color', triggerRedraw);
     rafId = requestAnimationFrame(render);
 
     return () => {
       cancelled = true;
       observer.disconnect();
-      window.removeEventListener('qipaile:card-color', triggerRedraw);
       cancelAnimationFrame(rafId);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

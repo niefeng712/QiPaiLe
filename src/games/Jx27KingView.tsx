@@ -234,7 +234,7 @@ export const Jx27KingView: React.FC<PokerViewProps> = ({ state, mySeat, names })
       let tt = trumpText(tr);
       if (ph === 'declare' && tr !== -2) tt += '（亮主中）';
       const trumpBg =
-        tr === 1 ? '#dc2626' : tr === 3 ? '#1d4ed8' : tr === 2 ? '#15803d' : tr === 0 ? '#111827' : tr === -1 ? '#6d28d9' : 'transparent';
+        tr === 1 || tr === 3 ? '#dc2626' : tr === 0 || tr === 2 ? '#111827' : tr === -1 ? '#6d28d9' : 'transparent';
       drawText(ctx, '主牌：', 22, 32, { size: 18, color: '#ffffff', bold: true });
       if (tr >= -1) {
         ctx.fillStyle = trumpBg;
@@ -619,10 +619,8 @@ export const Jx27KingView: React.FC<PokerViewProps> = ({ state, mySeat, names })
   };
 
   const declareSuitClass = (s: number): string => {
-    if (s === 0) return 'bg-[#111827] hover:bg-[#1f2937] text-white border-white/55';
-    if (s === 1) return 'bg-[#c81e1e] hover:bg-[#dc2626] text-white border-[#fca5a5]';
-    if (s === 2) return 'bg-[#15803d] hover:bg-[#16a34a] text-white border-[#86efac]';
-    if (s === 3) return 'bg-[#1d4ed8] hover:bg-[#2563eb] text-white border-[#93c5fd]';
+    if (s === 0 || s === 2) return 'bg-[#111827] hover:bg-[#1f2937] text-white border-white/55';
+    if (s === 1 || s === 3) return 'bg-[#c81e1e] hover:bg-[#dc2626] text-white border-[#fca5a5]';
     return 'bg-[#6d28d9] hover:bg-[#7c3aed] text-[#fef08a] border-[#d8b4fe]';
   };
 

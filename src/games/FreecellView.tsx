@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Net } from '../net/NetClient';
 import { FC_RANK_TXT, fcIsRed, fcRank, fcSuit } from '../shared/games/freecell/FreecellLogic';
 import type { PokerViewProps } from './DoudizhuView';
-import { drawPokerCard, getFourColorCards, type SuitIndex } from './pokerCardCanvas';
+import { drawPokerCard, type SuitIndex } from './pokerCardCanvas';
 import { drawText, useHiDpiCanvas } from './useCanvas';
 
 export function freecellStatusText(s: Record<string, unknown>): string {
@@ -159,14 +159,7 @@ export const FreecellView: React.FC<PokerViewProps> = ({ state }) => {
     ctx.stroke();
 
     if (label) {
-      const four = getFourColorCards();
-      let slotColor = red ? 'rgba(255,110,110,0.52)' : 'rgba(255,255,255,0.34)';
-      if (four) {
-        if (label === '♥') slotColor = 'rgba(255, 110, 120, 0.65)';
-        else if (label === '♦') slotColor = 'rgba(130, 185, 255, 0.65)';
-        else if (label === '♣') slotColor = 'rgba(130, 240, 165, 0.62)';
-        else if (label === '♠') slotColor = 'rgba(255, 255, 255, 0.42)';
-      }
+      const slotColor = red ? 'rgba(255,110,110,0.52)' : 'rgba(255,255,255,0.34)';
       drawText(ctx, label, x + w / 2, y + h / 2 + 2, {
         size: Math.max(15, Math.min(26, w * 0.32)),
         color: slotColor,

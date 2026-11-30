@@ -1,56 +1,12 @@
 export type SuitIndex = 0 | 1 | 2 | 3 | -1; // 0:♠ 1:♥ 2:♣ 3:♦ -1:Joker
 
-const FOUR_COLOR_KEY = 'qipaile_four_color_cards';
-let _fourColorCached: boolean | null = null;
-
-export function getFourColorCards(): boolean {
-  if (_fourColorCached !== null) return _fourColorCached;
-  try {
-    const raw = localStorage.getItem(FOUR_COLOR_KEY);
-    if (raw === '1' || raw === 'true') {
-      _fourColorCached = true;
-      return true;
-    }
-  } catch {
-    // ignore storage errors
-  }
-  _fourColorCached = false;
-  return false;
-}
-
-export function setFourColorCards(enabled: boolean): void {
-  _fourColorCached = enabled;
-  try {
-    localStorage.setItem(FOUR_COLOR_KEY, enabled ? '1' : '0');
-  } catch {
-    // ignore storage errors
-  }
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('qipaile:card-color'));
-  }
-}
-
 export function getSuitColor(suit: SuitIndex, isRed?: boolean, classic?: boolean): string {
-  const fourColor = getFourColorCards();
-  if (fourColor) {
-    if (suit === 1) return classic ? '#ef0018' : '#e01627'; // 红桃 ♥ 鲜亮正红
-    if (suit === 3) return classic ? '#0044cc' : '#1d56e0'; // 方块 ♦ 亮宝蓝
-    if (suit === 2) return classic ? '#008a36' : '#0f9d47'; // 梅花 ♣ 鲜翠绿
-    if (suit === 0) return classic ? '#000000' : '#0b0e14'; // 黑桃 ♠ 纯漆黑
-  }
   const red = isRed ?? (suit === 1 || suit === 3);
   if (red) return classic ? '#ef0018' : '#d91424'; // 真实扑克红桃/方块正红
   return classic ? '#000000' : '#0b0e14'; // 真实扑克黑桃/梅花纯黑
 }
 
 export function getSuitTintRgba(suit: SuitIndex, isRed?: boolean): { bg: string; border: string; wash: string } {
-  const fourColor = getFourColorCards();
-  if (fourColor) {
-    if (suit === 1) return { bg: 'rgba(230, 25, 46, 0.14)', border: 'rgba(230, 25, 46, 0.28)', wash: '#fff1f2' };
-    if (suit === 3) return { bg: 'rgba(29, 78, 216, 0.12)', border: 'rgba(29, 78, 216, 0.24)', wash: '#eff6ff' };
-    if (suit === 2) return { bg: 'rgba(21, 128, 61, 0.12)', border: 'rgba(21, 128, 61, 0.24)', wash: '#f0fdf4' };
-    if (suit === 0) return { bg: 'rgba(15, 23, 42, 0.09)', border: 'rgba(15, 23, 42, 0.22)', wash: '#f1f5f9' };
-  }
   const red = isRed ?? (suit === 1 || suit === 3);
   if (red) return { bg: 'rgba(230, 25, 46, 0.13)', border: 'rgba(230, 25, 46, 0.26)', wash: '#fff1f2' };
   return { bg: 'rgba(15, 23, 42, 0.09)', border: 'rgba(15, 23, 42, 0.22)', wash: '#f1f5f9' };
@@ -264,17 +220,6 @@ function drawCornerIndex(
   }
 
   const cx = x + cornerColW * 0.54;
-  if (getFourColorCards() && suit >= 0 && w >= 42) {
-    const tint = getSuitTintRgba(suit, isRed);
-    const badgeW = Math.min(cornerColW - 3, Math.max(rankFontSize * 0.88, pipSize * 1.12));
-    const badgeH = rankFontSize * 0.96 + pipSize + 3;
-    const bx = cx - badgeW / 2;
-    const by = y + padY - 1.5;
-    roundRectPath(ctx, bx, by, badgeW, badgeH, Math.max(3, badgeW * 0.22));
-    ctx.fillStyle = tint.bg;
-    ctx.fill();
-  }
-
   ctx.fillStyle = color;
   ctx.textBaseline = 'top';
   ctx.textAlign = 'center';
@@ -513,7 +458,7 @@ export function drawPokerCard(ctx: CanvasRenderingContext2D, opts: PokerCardDraw
   const color = isJoker
     ? jokerKind === 'big'
       ? classic ? '#ef0018' : '#e6192e'
-      : '#1e40af'
+      : classic ? '#000000' : '#0b0e14'
     : getSuitColor(suit, opts.isRed, classic);
   const tint = getSuitTintRgba(suit, opts.isRed);
 

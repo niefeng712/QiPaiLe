@@ -433,18 +433,14 @@ export const WinTractorView: React.FC<PokerViewProps> = ({ state, mySeat, names 
   }, [myTurn, ph, hand, ctxRules, selected, lead, playCards]);
 
   const declareSuitStyle = (s: number): React.CSSProperties => {
-    if (s === 0) return { backgroundColor: '#1e293b', color: '#ffffff' };
-    if (s === 1) return { backgroundColor: '#ffe4e6', color: '#c80019' };
-    if (s === 2) return { backgroundColor: '#dcfce7', color: '#14532d' };
-    if (s === 3) return { backgroundColor: '#dbeafe', color: '#1d4ed8' };
+    if (s === 0 || s === 2) return { backgroundColor: '#1e293b', color: '#ffffff' };
+    if (s === 1 || s === 3) return { backgroundColor: '#ffe4e6', color: '#c80019' };
     return { backgroundColor: '#f3e8ff', color: '#581c87' };
   };
 
   const trumpRibbonClass = (t: number): string => {
-    if (t === 0) return 'bg-[#111827] text-white px-1.5 py-0.5 rounded-sm';
-    if (t === 1) return 'bg-[#ffe4e6] text-[#c80019] px-1.5 py-0.5 rounded-sm border border-[#fca5a5]';
-    if (t === 2) return 'bg-[#dcfce7] text-[#15803d] px-1.5 py-0.5 rounded-sm border border-[#86efac]';
-    if (t === 3) return 'bg-[#dbeafe] text-[#1d4ed8] px-1.5 py-0.5 rounded-sm border border-[#93c5fd]';
+    if (t === 0 || t === 2) return 'bg-[#111827] text-white px-1.5 py-0.5 rounded-sm';
+    if (t === 1 || t === 3) return 'bg-[#ffe4e6] text-[#c80019] px-1.5 py-0.5 rounded-sm border border-[#fca5a5]';
     if (t === -1) return 'bg-[#f3e8ff] text-[#6d28d9] px-1.5 py-0.5 rounded-sm border border-[#d8b4fe]';
     return 'text-[#555555]';
   };

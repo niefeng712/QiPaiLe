@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Net } from '../net/NetClient';
 import { SOL_RANK_TXT, solIsRed, solRank, solSuit } from '../shared/games/solitaire/SolitaireLogic';
 import type { PokerViewProps } from './DoudizhuView';
-import { drawCardBack, drawPokerCard, getFourColorCards, type SuitIndex } from './pokerCardCanvas';
+import { drawCardBack, drawPokerCard, type SuitIndex } from './pokerCardCanvas';
 import { drawText, useHiDpiCanvas } from './useCanvas';
 
 export function solitaireStatusText(s: Record<string, unknown>): string {
@@ -155,14 +155,7 @@ export const SolitaireView: React.FC<PokerViewProps> = ({ state }) => {
       ctx.lineWidth = Math.max(3, w * 0.06);
       ctx.stroke();
     } else if (label) {
-      const four = getFourColorCards();
-      let slotColor = red ? 'rgba(255, 110, 110, 0.55)' : 'rgba(255, 255, 255, 0.36)';
-      if (four) {
-        if (label === '♥') slotColor = 'rgba(255, 110, 120, 0.65)';
-        else if (label === '♦') slotColor = 'rgba(130, 185, 255, 0.65)';
-        else if (label === '♣') slotColor = 'rgba(130, 240, 165, 0.62)';
-        else if (label === '♠') slotColor = 'rgba(255, 255, 255, 0.42)';
-      }
+      const slotColor = red ? 'rgba(255, 110, 110, 0.55)' : 'rgba(255, 255, 255, 0.36)';
       drawText(ctx, label, x + w / 2, y + h / 2 + 2, {
         size: Math.max(16, Math.min(28, w * 0.34)),
         color: slotColor,
