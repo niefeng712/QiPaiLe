@@ -104,15 +104,51 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
 
   const canvasRef = useHiDpiCanvas(
     (ctx, w, h, now) => {
+      const ps = (state.players as Array<Record<string, unknown>>) ?? [];
+      const n = ps.length;
+      if (!n) return false;
+      let mi = 0;
+      for (let k = 0; k < n; k++) {
+        if (Number(ps[k].seat) === mySeat) mi = k;
+      }
+
+      const padX = Math.max(14, Math.round(w * 0.02));
+      const topY = 12;
+      const oppBoxW = Math.max(142, Math.min(182, Math.round(w * 0.155)));
+      const oppBoxH = 84;
+      const oppSw = Math.max(40, Math.min(54, w * 0.046, h * 0.11));
+      const oppSh = oppSw * 1.4;
+      const oppGap = 6;
+      const oppCardsW = 2 * oppSw + oppGap;
+      const oppTotalW = oppBoxW + 8 + oppCardsW;
+
+      const meBoxW = Math.max(168, Math.min(196, Math.round(w * 0.18)));
+      const meBoxH = 92;
+      const meSw = Math.max(48, Math.min(76, w * 0.064, h * 0.135));
+      const meSh = meSw * 1.4;
+      const meGap = 8;
+      const meCardsW = 2 * meSw + meGap;
+      const meDockH = Math.max(meBoxH, meSh);
+      const dockY = h - 74 - meDockH;
+
+      const hasTopCenter = n === 2 || n === 4 || n === 6;
+      const bandTop = hasTopCenter ? topY + oppBoxH + 14 : topY + 10;
+      const bandBottom = Math.max(bandTop + oppBoxH * 2 + 12, dockY - 14);
+      const availH = bandBottom - bandTop;
+      const sideMargin = Math.round(Math.max(6, (availH - oppBoxH * 2) * 0.16));
+      const midY = Math.round((bandTop + bandBottom - oppBoxH) / 2);
+      const upperY = bandTop + sideMargin;
+      const lowerY = bandBottom - oppBoxH - sideMargin;
+
       const cx = w / 2;
-      const cy = (h - 76) / 2;
-      const rx = w * 0.37;
-      const ry = (h - 76) * 0.31;
+      const cy = Math.round((bandTop + bandBottom) / 2);
+      const rx = Math.max(120, Math.min(w * 0.42, w / 2 - padX - oppBoxW * 0.55));
+      const ry = Math.max(84, (bandBottom - bandTop) * 0.46);
 
       // Emerald oval poker table with mahogany rail
       ctx.save();
       ctx.beginPath();
-      ctx.ellipse(cx, cy, Math.max(40, rx), Math.max(40, ry), 0, 0, Math.PI * 2);
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
       ctx.fillStyle = '#1b7a46';
       ctx.fill();
       ctx.lineWidth = 10;
@@ -120,7 +156,9 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
       ctx.stroke();
       ctx.restore();
 
-      const cw = Math.max(46, Math.min(w / 13.5, h * 0.145, 84));
+      const sideSeatSpan = n >= 3 ? oppTotalW + padX + 26 : 40;
+      const maxBoardW = Math.max(210, w - sideSeatSpan * 2);
+      const cw = Math.max(40, Math.min(w / 13.5, h * 0.14, 82, (maxBoardW - 36) / 5));
       const ch = cw * 1.4;
       const board = (state.board as number[]) ?? [];
       let best: number[] = [];
@@ -130,7 +168,7 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
         }
       }
 
-      const gapB = Math.max(6, Math.min(10, cw * 0.12));
+      const gapB = Math.max(5, Math.min(10, cw * 0.11));
       const bx0 = cx - (5 * cw + 4 * gapB) / 2;
       for (let i = 0; i < 5; i++) {
         const x = bx0 + i * (cw + gapB);
@@ -159,20 +197,22 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
         }
       }
 
-      drawText(ctx, `底池 ${Number(state.pot ?? 0)}`, cx, cy + ch / 2 + 22, {
-        size: 24,
+      drawText(ctx, `底池 ${Number(state.pot ?? 0)}`, cx, cy + ch / 2 + 18, {
+        size: 22,
         color: '#ffe066',
         align: 'center',
         bold: true,
       });
 
-      const ps = (state.players as Array<Record<string, unknown>>) ?? [];
-      const n = ps.length;
-      if (!n) return false;
-      let mi = 0;
-      for (let k = 0; k < n; k++) {
-        if (Number(ps[k].seat) === mySeat) mi = k;
-      }
+      const slotsForCount = (cnt: number): Array<'top' | 'left-mid' | 'right-mid' | 'left-lower' | 'left-upper' | 'right-upper' | 'right-lower'> => {
+        if (cnt <= 2) return ['top'];
+        if (cnt === 3) return ['left-mid', 'right-mid'];
+        if (cnt === 4) return ['left-mid', 'top', 'right-mid'];
+        if (cnt === 5) return ['left-lower', 'left-upper', 'right-upper', 'right-lower'];
+        return ['left-lower', 'left-upper', 'top', 'right-upper', 'right-lower'];
+      };
+      const oppSlots = slotsForCount(n);
+
       const cur = Number(state.current_seat ?? -1);
       const dealer = Number(state.dealer ?? -1);
       const handEnded = Boolean(state.over || state.sub_over);
@@ -181,40 +221,47 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
       for (let k = 0; k < n; k++) {
         const p = ps[(mi + k) % n];
         const s = Number(p.seat);
-        const a = Math.PI / 2 + (Math.PI * 2 * k) / n;
-        const sw = Math.min(cw * (s === mySeat ? 0.94 : 0.68), s === mySeat ? 78 : 54);
-        const sh = sw * 1.4;
-        const sideBySide = k === 0 || Math.sin(a) < -0.55;
-        const cardsW = 2 * sw + 8;
+        const isMe = k === 0;
+        const sw = isMe ? meSw : oppSw;
+        const sh = isMe ? meSh : oppSh;
+        const gap = isMe ? meGap : oppGap;
+        const boxW = isMe ? meBoxW : oppBoxW;
+        const boxH = isMe ? meBoxH : oppBoxH;
+        const cardsW = isMe ? meCardsW : oppCardsW;
 
-        let px = cx + Math.cos(a) * (rx + 12);
-        let py = cy + Math.sin(a) * (ry + 10);
-        let boxX = px - 95;
-        let boxY = py - 46;
-        let cardX0 = px - sw - 4;
-        let cardY = boxY + 92 + 6;
+        let boxX = 0;
+        let boxY = 0;
+        let cardX0 = 0;
+        let cardY = 0;
+        let seatSide: 'bottom' | 'top' | 'left' | 'right' = 'bottom';
 
-        if (k === 0) {
-          const dockH = Math.max(92, sh);
-          const dockY = h - 72 - dockH;
-          const totalW = 190 + 12 + cardsW;
-          boxX = cx - totalW / 2;
-          boxY = dockY + (dockH - 92) / 2;
-          cardX0 = boxX + 190 + 12;
-          cardY = dockY + (dockH - sh) / 2;
-          px = cx;
-          py = boxY + 46;
-        } else if (sideBySide) {
-          const totalW = 190 + 10 + cardsW;
-          boxX = Math.max(12, Math.min(w - totalW - 12, px - totalW / 2));
-          boxY = Math.max(10, py - 46);
-          cardX0 = boxX + 190 + 10;
-          cardY = boxY + (92 - sh) / 2;
+        if (isMe) {
+          const totalW = boxW + 12 + cardsW;
+          boxX = Math.round(cx - totalW / 2);
+          boxY = Math.round(dockY + (meDockH - boxH) / 2);
+          cardX0 = boxX + boxW + 12;
+          cardY = Math.round(dockY + (meDockH - sh) / 2);
         } else {
-          boxX = Math.max(12, Math.min(w - 202, boxX));
-          boxY = Math.max(10, Math.min(h - 190, boxY));
-          cardX0 = boxX + (190 - cardsW) / 2;
-          cardY = boxY + 92 + 6;
+          const slot = oppSlots[k - 1] ?? 'top';
+          if (slot === 'top') {
+            seatSide = 'top';
+            boxX = Math.round(cx - oppTotalW / 2);
+            boxY = topY;
+            cardX0 = boxX + boxW + 8;
+            cardY = Math.round(boxY + (boxH - sh) / 2);
+          } else if (slot.startsWith('left')) {
+            seatSide = 'left';
+            boxX = padX;
+            boxY = slot === 'left-mid' ? midY : slot === 'left-upper' ? upperY : lowerY;
+            cardX0 = boxX + boxW + 8;
+            cardY = Math.round(boxY + (boxH - sh) / 2);
+          } else {
+            seatSide = 'right';
+            boxX = w - padX - boxW;
+            boxY = slot === 'right-mid' ? midY : slot === 'right-upper' ? upperY : lowerY;
+            cardX0 = boxX - 8 - cardsW;
+            cardY = Math.round(boxY + (boxH - sh) / 2);
+          }
         }
 
         let bg = 'rgba(0,0,0,0.55)';
@@ -223,62 +270,84 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
 
         ctx.save();
         ctx.fillStyle = bg;
-        ctx.fillRect(boxX, boxY, 190, 92);
+        ctx.fillRect(boxX, boxY, boxW, boxH);
         ctx.strokeStyle = s === cur ? '#ffe066' : 'rgba(255,255,255,0.18)';
         ctx.lineWidth = s === cur ? 2 : 1;
-        ctx.strokeRect(boxX, boxY, 190, 92);
+        ctx.strokeRect(boxX, boxY, boxW, boxH);
 
-        drawText(ctx, nm(names, s) + (s === mySeat ? '（你）' : ''), boxX + 8, boxY + 22, {
-          size: 16,
+        drawText(ctx, nm(names, s) + (s === mySeat ? '（你）' : ''), boxX + 8, boxY + 21, {
+          size: 15,
           color: '#ffffff',
           bold: true,
-          maxWidth: 152,
+          maxWidth: boxW - 36,
         });
         if (s === dealer) {
           ctx.beginPath();
-          ctx.arc(boxX + 174, boxY + 15, 11, 0, Math.PI * 2);
+          ctx.arc(boxX + boxW - 15, boxY + 15, 10, 0, Math.PI * 2);
           ctx.fillStyle = '#ffffff';
           ctx.fill();
-          drawText(ctx, '庄', boxX + 174, boxY + 16, {
-            size: 13,
+          drawText(ctx, '庄', boxX + boxW - 15, boxY + 16, {
+            size: 12,
             color: '#111111',
             align: 'center',
             baseline: 'middle',
             bold: true,
           });
         }
-        drawText(ctx, `筹码 ${Number(p.chips ?? 0)}`, boxX + 8, boxY + 46, {
-          size: 16,
+        drawText(ctx, `筹码 ${Number(p.chips ?? 0)}`, boxX + 8, boxY + 44, {
+          size: 15,
           color: '#ffe066',
-          maxWidth: 174,
+          maxWidth: boxW - 16,
         });
         const act = p.folded ? '弃牌' : String(p.act ?? '');
-        drawText(ctx, act, boxX + 8, boxY + 70, {
-          size: 15,
+        drawText(ctx, act, boxX + 8, boxY + 67, {
+          size: 14,
           color: 'rgba(255,255,255,0.88)',
-          maxWidth: 174,
+          maxWidth: boxW - 16,
         });
 
         const bet = Number(p.bet ?? 0);
         if (bet > 0) {
-          const seatCx = boxX + 95;
-          const seatCy = boxY + 46;
-          const bpx = seatCx + (cx - seatCx) * (k === 0 ? 0.34 : 0.44);
-          const bpy = seatCy + (cy - seatCy) * (k === 0 ? 0.34 : 0.44);
+          let bpx = cx;
+          let bpy = cy;
+          if (seatSide === 'bottom') {
+            bpx = cx - 18;
+            bpy = Math.min(dockY, boxY) - 16;
+          } else if (seatSide === 'top') {
+            bpx = cx - 18;
+            bpy = boxY + boxH + 18;
+          } else if (seatSide === 'left') {
+            bpx = cardX0 + cardsW + 22;
+            bpy = boxY + boxH / 2;
+          } else {
+            bpx = cardX0 - 22;
+            bpy = boxY + boxH / 2;
+          }
           ctx.beginPath();
-          ctx.arc(bpx, bpy, 12, 0, Math.PI * 2);
+          ctx.arc(bpx, bpy, 10, 0, Math.PI * 2);
           ctx.fillStyle = '#e74c3c';
           ctx.fill();
           ctx.strokeStyle = '#ffffff';
           ctx.lineWidth = 1.5;
           ctx.stroke();
-          drawText(ctx, String(bet), bpx + 16, bpy + 5, { size: 15, color: '#ffffff', bold: true });
+          drawText(
+            ctx,
+            String(bet),
+            seatSide === 'right' ? bpx - 14 : bpx + 14,
+            bpy + 4,
+            {
+              size: 14,
+              color: '#ffffff',
+              bold: true,
+              align: seatSide === 'right' ? 'right' : 'left',
+            },
+          );
         }
 
         if (!p.folded) {
           const cards = (p.cards as number[]) ?? [];
           for (let j = 0; j < 2; j++) {
-            const x2 = cardX0 + j * (sw + 8);
+            const x2 = cardX0 + j * (sw + gap);
             const fe = easeOutCubic((now - (animRef.current.dealMs + k * 60 + j * 120)) / 220);
             const sx = Math.max(fe, 0.04);
             ctx.save();
@@ -300,17 +369,35 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
       }
 
       if (state.over || state.sub_over) {
-        let ly = cy + ch / 2 + 50;
-        for (const r3 of (state.results as Array<Record<string, unknown>>) ?? []) {
-          if (r3.hand) {
+        const resLines = ((state.results as Array<Record<string, unknown>>) ?? []).filter((r3) => Boolean(r3.hand));
+        const startY = cy + ch / 2 + 44;
+        if (resLines.length <= 3) {
+          let ly = startY;
+          for (const r3 of resLines) {
             const wonTxt = Number(r3.won ?? 0) > 0 ? `，赢 ${Number(r3.won)}` : '';
             drawText(ctx, `${nm(names, Number(r3.seat))}：${String(r3.hand)}${wonTxt}`, cx, ly, {
-              size: 17,
+              size: 16,
               color: '#ffffff',
               align: 'center',
               bold: true,
+              maxWidth: maxBoardW,
             });
-            ly += 22;
+            ly += 20;
+          }
+        } else {
+          const colOffset = Math.min(130, maxBoardW * 0.28);
+          for (let i = 0; i < resLines.length; i++) {
+            const r3 = resLines[i];
+            const wonTxt = Number(r3.won ?? 0) > 0 ? ` 赢${Number(r3.won)}` : '';
+            const col = i % 2 === 0 ? cx - colOffset : cx + colOffset;
+            const rowY = startY + Math.floor(i / 2) * 20;
+            drawText(ctx, `${nm(names, Number(r3.seat))}:${String(r3.hand)}${wonTxt}`, col, rowY, {
+              size: 14,
+              color: '#ffffff',
+              align: 'center',
+              bold: true,
+              maxWidth: colOffset * 1.9,
+            });
           }
         }
       }

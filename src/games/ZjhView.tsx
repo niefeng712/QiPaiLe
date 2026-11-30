@@ -86,15 +86,51 @@ export const ZjhView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
 
   const canvasRef = useHiDpiCanvas(
     (ctx, w, h, now) => {
+      const ps = (state.players as Array<Record<string, unknown>>) ?? [];
+      const n = ps.length;
+      if (!n) return false;
+      let mi = 0;
+      for (let k = 0; k < n; k++) {
+        if (Number(ps[k].seat) === mySeat) mi = k;
+      }
+
+      const padX = Math.max(14, Math.round(w * 0.02));
+      const topY = 12;
+      const oppBoxW = Math.max(142, Math.min(184, Math.round(w * 0.155)));
+      const oppBoxH = 84;
+      const oppSw = Math.max(36, Math.min(50, w * 0.042, h * 0.105));
+      const oppSh = oppSw * 1.4;
+      const oppGap = 4;
+      const oppCardsW = 3 * oppSw + 2 * oppGap;
+      const oppTotalW = oppBoxW + 8 + oppCardsW;
+
+      const meBoxW = Math.max(168, Math.min(196, Math.round(w * 0.18)));
+      const meBoxH = 92;
+      const meSw = Math.max(46, Math.min(68, w * 0.058, h * 0.128));
+      const meSh = meSw * 1.4;
+      const meGap = 6;
+      const meCardsW = 3 * meSw + 2 * meGap;
+      const meDockH = Math.max(meBoxH, meSh);
+      const dockY = h - 74 - meDockH;
+
+      const hasTopCenter = n === 2 || n === 4 || n === 6;
+      const bandTop = hasTopCenter ? topY + oppBoxH + 14 : topY + 10;
+      const bandBottom = Math.max(bandTop + oppBoxH * 2 + 12, dockY - 14);
+      const availH = bandBottom - bandTop;
+      const sideMargin = Math.round(Math.max(6, (availH - oppBoxH * 2) * 0.16));
+      const midY = Math.round((bandTop + bandBottom - oppBoxH) / 2);
+      const upperY = bandTop + sideMargin;
+      const lowerY = bandBottom - oppBoxH - sideMargin;
+
       const cx = w / 2;
-      const cy = (h - 76) / 2;
-      const rx = w * 0.37;
-      const ry = (h - 76) * 0.31;
+      const cy = Math.round((bandTop + bandBottom) / 2);
+      const rx = Math.max(120, Math.min(w * 0.42, w / 2 - padX - oppBoxW * 0.55));
+      const ry = Math.max(84, (bandBottom - bandTop) * 0.46);
 
       // Crimson casino felt oval
       ctx.save();
       ctx.beginPath();
-      ctx.ellipse(cx, cy, Math.max(40, rx), Math.max(40, ry), 0, 0, Math.PI * 2);
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
       ctx.fillStyle = '#7a1f2b';
       ctx.fill();
       ctx.lineWidth = 8;
@@ -114,54 +150,59 @@ export const ZjhView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
         align: 'center',
       });
 
-      const ps = (state.players as Array<Record<string, unknown>>) ?? [];
-      const n = ps.length;
-      if (!n) return false;
-      let mi = 0;
-      for (let k = 0; k < n; k++) {
-        if (Number(ps[k].seat) === mySeat) mi = k;
-      }
+      const slotsForCount = (cnt: number): Array<'top' | 'left-mid' | 'right-mid' | 'left-lower' | 'left-upper' | 'right-upper' | 'right-lower'> => {
+        if (cnt <= 2) return ['top'];
+        if (cnt === 3) return ['left-mid', 'right-mid'];
+        if (cnt === 4) return ['left-mid', 'top', 'right-mid'];
+        if (cnt === 5) return ['left-lower', 'left-upper', 'right-upper', 'right-lower'];
+        return ['left-lower', 'left-upper', 'top', 'right-upper', 'right-lower'];
+      };
+      const oppSlots = slotsForCount(n);
+
       const cur = Number(state.current_seat ?? -1);
       const winners = ((state.over ? state.winners : state.hand_winners ?? state.winners) as number[]) ?? [];
       const over = Boolean(state.over || state.sub_over);
-      const cw = Math.max(44, Math.min(w / 14, h * 0.135, 76));
 
       for (let k = 0; k < n; k++) {
         const p = ps[(mi + k) % n];
         const s = Number(p.seat);
-        const a = Math.PI / 2 + (Math.PI * 2 * k) / n;
-        const sw = Math.min(cw * (s === mySeat ? 0.94 : 0.68), s === mySeat ? 70 : 52);
-        const sh = sw * 1.4;
-        const gap = s === mySeat ? 6 : 4;
-        const cardsW = 3 * sw + 2 * gap;
-        const sideBySide = k === 0 || Math.sin(a) < -0.55;
+        const isMe = k === 0;
+        const sw = isMe ? meSw : oppSw;
+        const sh = isMe ? meSh : oppSh;
+        const gap = isMe ? meGap : oppGap;
+        const boxW = isMe ? meBoxW : oppBoxW;
+        const boxH = isMe ? meBoxH : oppBoxH;
+        const cardsW = isMe ? meCardsW : oppCardsW;
 
-        const px = cx + Math.cos(a) * (rx + 12);
-        const py = cy + Math.sin(a) * (ry + 10);
-        let bx = px - 95;
-        let by = py - 46;
-        let x0 = px - cardsW / 2;
-        let cardY = by + 92 + 6;
+        let bx = 0;
+        let by = 0;
+        let x0 = 0;
+        let cardY = 0;
 
-        if (k === 0) {
-          const dockH = Math.max(92, sh);
-          const dockY = h - 72 - dockH;
-          const totalW = 190 + 12 + cardsW;
-          bx = cx - totalW / 2;
-          by = dockY + (dockH - 92) / 2;
-          x0 = bx + 190 + 12;
-          cardY = dockY + (dockH - sh) / 2;
-        } else if (sideBySide) {
-          const totalW = 190 + 10 + cardsW;
-          bx = Math.max(12, Math.min(w - totalW - 12, px - totalW / 2));
-          by = Math.max(10, py - 46);
-          x0 = bx + 190 + 10;
-          cardY = by + (92 - sh) / 2;
+        if (isMe) {
+          const totalW = boxW + 12 + cardsW;
+          bx = Math.round(cx - totalW / 2);
+          by = Math.round(dockY + (meDockH - boxH) / 2);
+          x0 = bx + boxW + 12;
+          cardY = Math.round(dockY + (meDockH - sh) / 2);
         } else {
-          bx = Math.max(12, Math.min(w - 202, bx));
-          by = Math.max(10, Math.min(h - 190, by));
-          x0 = bx + (190 - cardsW) / 2;
-          cardY = by + 92 + 6;
+          const slot = oppSlots[k - 1] ?? 'top';
+          if (slot === 'top') {
+            bx = Math.round(cx - oppTotalW / 2);
+            by = topY;
+            x0 = bx + boxW + 8;
+            cardY = Math.round(by + (boxH - sh) / 2);
+          } else if (slot.startsWith('left')) {
+            bx = padX;
+            by = slot === 'left-mid' ? midY : slot === 'left-upper' ? upperY : lowerY;
+            x0 = bx + boxW + 8;
+            cardY = Math.round(by + (boxH - sh) / 2);
+          } else {
+            bx = w - padX - boxW;
+            by = slot === 'right-mid' ? midY : slot === 'right-upper' ? upperY : lowerY;
+            x0 = bx - 8 - cardsW;
+            cardY = Math.round(by + (boxH - sh) / 2);
+          }
         }
 
         let bg = 'rgba(0,0,0,0.55)';
@@ -171,43 +212,43 @@ export const ZjhView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
 
         ctx.save();
         ctx.fillStyle = bg;
-        ctx.fillRect(bx, by, 190, 92);
+        ctx.fillRect(bx, by, boxW, boxH);
         ctx.strokeStyle = s === cur ? '#ffe066' : 'rgba(255,255,255,0.18)';
         ctx.lineWidth = s === cur ? 2 : 1;
-        ctx.strokeRect(bx, by, 190, 92);
+        ctx.strokeRect(bx, by, boxW, boxH);
 
-        drawText(ctx, nm(names, s) + (s === mySeat ? '（你）' : ''), bx + 8, by + 22, {
-          size: 16,
+        drawText(ctx, nm(names, s) + (s === mySeat ? '（你）' : ''), bx + 8, by + 21, {
+          size: 15,
           color: '#ffffff',
           bold: true,
-          maxWidth: 152,
+          maxWidth: boxW - 36,
         });
         if (s === Number(state.dealer ?? -1)) {
           ctx.beginPath();
-          ctx.arc(bx + 174, by + 15, 11, 0, Math.PI * 2);
+          ctx.arc(bx + boxW - 15, by + 15, 10, 0, Math.PI * 2);
           ctx.fillStyle = '#ffffff';
           ctx.fill();
-          drawText(ctx, '庄', bx + 174, by + 16, {
-            size: 13,
+          drawText(ctx, '庄', bx + boxW - 15, by + 16, {
+            size: 12,
             color: '#111111',
             align: 'center',
             baseline: 'middle',
             bold: true,
           });
         }
-        drawText(ctx, `筹码 ${Number(p.chips ?? 0)}  已下 ${Number(p.paid ?? 0)}`, bx + 8, by + 46, {
-          size: 15,
+        drawText(ctx, `筹码 ${Number(p.chips ?? 0)}  已下 ${Number(p.paid ?? 0)}`, bx + 8, by + 44, {
+          size: 14,
           color: '#ffe066',
-          maxWidth: 174,
+          maxWidth: boxW - 16,
         });
         let tag = String(p.act ?? '');
         if (!p.folded && !over) {
           tag = (p.seen ? '已看牌 ' : '闷牌 ') + tag;
         }
-        drawText(ctx, tag, bx + 8, by + 72, {
-          size: 14,
+        drawText(ctx, tag, bx + 8, by + 68, {
+          size: 13,
           color: 'rgba(255,255,255,0.88)',
-          maxWidth: 174,
+          maxWidth: boxW - 16,
         });
         ctx.restore();
 
@@ -251,8 +292,8 @@ export const ZjhView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
         const hn = String(p.hand ?? '');
         if (hn) {
           const cardsCx = x0 + cardsW / 2;
-          const hy = k === 0 ? cardY - 8 : cardY + sh + 16;
-          drawText(ctx, hn, cardsCx, hy, { size: 16, color: '#ffe066', align: 'center', bold: true });
+          const hy = isMe ? cardY - 8 : cardY + sh + 15;
+          drawText(ctx, hn, cardsCx, hy, { size: 15, color: '#ffe066', align: 'center', bold: true });
         }
       }
       return now < animRef.current.until;

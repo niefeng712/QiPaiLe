@@ -164,15 +164,19 @@ export const BjView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
 
       const ps = (state.players as Array<Record<string, unknown>>) ?? [];
       const n = Math.max(ps.length, 1);
-      const bw = Math.min(w / n - 12, 340);
-      const x0 = (w - (bw + 12) * n) / 2 + 6;
-      const y0 = Math.max(h * 0.49, 40 + ch + 44);
+      const seatGap = n >= 4 ? Math.max(14, Math.round(w * 0.018)) : 18;
+      const bw = Math.min((w - seatGap * (n + 1)) / n, 320);
+      const x0 = (w - (bw + seatGap) * n + seatGap) / 2;
+      const baseY0 = Math.max(h * 0.49, 40 + ch + 44);
       const cur = Number(state.current_seat ?? -1);
 
       for (let k = 0; k < ps.length; k++) {
         const p = ps[k];
         const s = Number(p.seat);
-        const bx = x0 + k * (bw + 12);
+        const bx = x0 + k * (bw + seatGap);
+        const norm = n > 1 ? (2 * k) / (n - 1) - 1 : 0;
+        const arcShift = n >= 3 ? Math.round((1 - norm * norm) * Math.min(26, h * 0.04)) : 0;
+        const y0 = baseY0 + arcShift;
         const bh = Math.max(100, h - y0 - 74);
         ctx.save();
         ctx.fillStyle = s === cur ? 'rgba(217, 166, 26, 0.45)' : 'rgba(0, 0, 0, 0.35)';
