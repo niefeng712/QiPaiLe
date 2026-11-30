@@ -1,8 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Net } from '../net/NetClient';
-import { isTileFree3D, tilesMatch, type LlkTile } from '../shared/games/lianliankan/LlkLogic';
+import {
+  isTileFree3D,
+  isTileUncoveredTriple,
+  isTripleMode,
+  tilesMatch,
+  type LlkTile,
+  type TrayTile,
+} from '../shared/games/lianliankan/LlkLogic';
 import type { PokerViewProps } from './DoudizhuView';
-import { drawMahjongTile } from './mahjongTileCanvas';
+import { drawPatternTile, PATTERN_NAMES, type PatternTheme } from './patternTileCanvas';
 import { roundRectPath } from './pokerCardCanvas';
 import { drawText, useHiDpiCanvas } from './useCanvas';
 
@@ -15,16 +22,18 @@ export function llkStatusText(s: Record<string, unknown>, seat: number, names: s
   for (let i = 3; i >= 0; i--) {
     ev = ev.replaceAll(`座位${i + 1}`, nm(names, i));
   }
-  const modeName = String(s.mode_name ?? '麻将连连看');
+  const modeName = String(s.mode_name ?? '七槽三消连连看');
   if (s.over) {
     const w = (s.winners as number[]) ?? [];
-    const res = w.includes(seat) ? '你赢了！' : '没有赢';
+    const res = w.includes(seat) ? '挑战成功！' : '挑战结束';
     return `${modeName} ｜ ${res} ｜ ${ev}`;
   }
-  const tip =
-    String(s.mode ?? 'pyramid') === 'classic_link'
-      ? '点两张相同的麻将牌，最多拐两个弯连线消除'
-      : '点两张未被压住且左或右空出的同花色麻将消除（春夏秋冬、梅兰竹菊可互消）';
+  const mode = String(s.mode ?? 'triple_tower');
+  const tip = isTripleMode(mode)
+    ? '点击顶层未压住图案放入下方7槽，凑齐3个相同图案自动消除'
+    : mode === 'classic_link'
+      ? '点两张相同图案，最多拐两个弯连线消除'
+      : '点两张未被压住且左或右空出的相同图案消除';
   return `${modeName} ｜ ${tip} ｜ ${ev}`;
 }
 
@@ -42,12 +51,36 @@ interface StackHit {
   free: boolean;
 }
 
+interface HoldHit {
+  index: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+const DIFF_LABEL: Record<string, string> = {
+  easy: '轻松',
+  normal: '普通',
+  hard: '高难',
+  hell: '地狱极限',
+};
+
+const THEME_LABEL: Record<PatternTheme, string> = {
+  all: '百变萌趣全图案',
+  fruit_sweet: '鲜果甜品派对',
+  animal_nature: '萌宠星空自然',
+  mahjong: '经典麻将牌面',
+};
+
 export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
   const [sel, setSel] = useState(-1);
   const [hoverId, setHoverId] = useState(-1);
+  const [hoverHold, setHoverHold] = useState(-1);
   const prevBoardRef = useRef<number[]>([]);
   const prevLastRef = useRef<string>('');
   const prevMatchedRef = useRef<string>('');
+  const prevScoreRef = useRef<number>(0);
   const animRef = useRef<{
     recvMs: number;
     flash: number[];
@@ -55,6 +88,7 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
     ghost: Array<[number, number]>;
     burstTiles: Array<{ id: number; hx: number; hy: number; z: number; kind: number }>;
     burstMs: number;
+    triplePopMs: number;
   }>({
     recvMs: performance.now(),
     flash: [],
@@ -62,44 +96,54 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
     ghost: [],
     burstTiles: [],
     burstMs: -100000,
+    triplePopMs: -100000,
   });
 
   const classicLayoutRef = useRef<{ ox: number; oy: number; tw: number; th: number; gw: number; gh: number }>({
     ox: 0,
     oy: 0,
     tw: 40,
-    th: 54,
+    th: 50,
     gw: 16,
     gh: 10,
   });
   const stackHitsRef = useRef<StackHit[]>([]);
+  const holdHitsRef = useRef<HoldHit[]>([]);
 
-  const mode = String(state.mode ?? 'pyramid');
+  const mode = String(state.mode ?? 'triple_tower');
+  const diff = String(state.difficulty ?? 'hard');
+  const theme = (String(state.theme ?? 'all') as PatternTheme);
+  const isTriple = isTripleMode(mode);
   const isClassic = mode === 'classic_link';
   const tiles = useMemo(() => (state.tiles as LlkTile[]) ?? [], [state.tiles]);
+  const tray = useMemo(() => (state.tray as TrayTile[]) ?? [], [state.tray]);
+  const holding = useMemo(() => (state.holding as TrayTile[]) ?? [], [state.holding]);
 
   const freeSet = useMemo(() => {
     const s = new Set<number>();
     if (!isClassic) {
       for (let i = 0; i < tiles.length; i++) {
-        if (tiles[i].kind >= 0 && isTileFree3D(tiles, i)) s.add(i);
+        if (tiles[i].kind < 0) continue;
+        if (isTriple ? isTileUncoveredTriple(tiles, i) : isTileFree3D(tiles, i)) {
+          s.add(i);
+        }
       }
     }
     return s;
-  }, [isClassic, tiles]);
+  }, [isClassic, isTriple, tiles]);
 
   const availablePairCount = useMemo(() => {
-    if (isClassic) return -1;
+    if (isClassic || isTriple) return -1;
     const freeKinds: number[] = [];
     for (const idx of freeSet) freeKinds.push(tiles[idx].kind);
     let pairs = 0;
     for (let i = 0; i < freeKinds.length; i++) {
       for (let j = i + 1; j < freeKinds.length; j++) {
-        if (tilesMatch(freeKinds[i], freeKinds[j])) pairs += 1;
+        if (tilesMatch(freeKinds[i], freeKinds[j], theme)) pairs += 1;
       }
     }
     return pairs;
-  }, [isClassic, freeSet, tiles]);
+  }, [isClassic, isTriple, freeSet, tiles, theme]);
 
   useEffect(() => {
     const now = performance.now();
@@ -128,33 +172,50 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
       animRef.current.burstMs = now;
     }
 
+    const curScore = Number(state.score ?? 0);
+    if (isTriple && curScore > prevScoreRef.current) {
+      animRef.current.triplePopMs = now;
+    }
+    prevScoreRef.current = curScore;
+
     const board = (state.board as number[]) ?? [];
     prevBoardRef.current = [...board];
     if (isClassic) {
       if (sel >= 0 && (sel >= board.length || Number(board[sel]) < 0)) setSel(-1);
-    } else {
+    } else if (!isTriple) {
       if (sel >= 0 && (sel >= tiles.length || (tiles[sel]?.kind ?? -1) < 0 || !freeSet.has(sel))) {
         setSel(-1);
       }
+    } else if (sel !== -1) {
+      setSel(-1);
     }
-  }, [state, sel, isClassic, tiles, freeSet]);
+  }, [state, sel, isClassic, isTriple, tiles, freeSet]);
 
   const canvasRef = useHiDpiCanvas(
     (ctx, w, h, now) => {
       stackHitsRef.current = [];
-      const compact = w < 720;
+      holdHitsRef.current = [];
+      const compact = w < 740;
       const panelW = compact ? 0 : 226;
-      const bottomBar = compact ? 84 : 0;
-      const areaW = w - panelW - 16;
+      const bottomBar = compact ? 62 : 0;
+      const topBar = compact ? 38 : 0;
+      const areaW = w - panelW - 14;
       const areaH = h - bottomBar - 12;
 
-      // Subtle emerald felt tabletop vignette
+      // Felt tabletop vignette background (60% calm deep spruce felt)
       ctx.save();
-      const bgGrad = ctx.createRadialGradient(areaW * 0.5, areaH * 0.5, 40, areaW * 0.5, areaH * 0.5, Math.max(areaW, areaH) * 0.72);
-      bgGrad.addColorStop(0, '#145a38');
-      bgGrad.addColorStop(1, '#082b1a');
+      const bgGrad = ctx.createRadialGradient(
+        areaW * 0.5,
+        areaH * 0.45,
+        36,
+        areaW * 0.5,
+        areaH * 0.5,
+        Math.max(areaW, areaH) * 0.78,
+      );
+      bgGrad.addColorStop(0, '#175e3c');
+      bgGrad.addColorStop(1, '#082718');
       ctx.fillStyle = bgGrad;
-      roundRectPath(ctx, 6, 6, Math.max(40, areaW - 6), Math.max(40, areaH - 4), 16);
+      roundRectPath(ctx, 6, 6, Math.max(40, areaW - 4), Math.max(40, areaH - 4), 16);
       ctx.fill();
       ctx.strokeStyle = 'rgba(217, 165, 33, 0.35)';
       ctx.lineWidth = 2;
@@ -162,17 +223,47 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
       ctx.restore();
 
       const hint = (state.hint as number[]) ?? [];
+      const aspect = theme === 'mahjong' ? 1.32 : 1.16;
+
+      // Compact top HUD bar when width < 740
+      if (compact) {
+        const baseTime = Number(state.time_left ?? 0);
+        const tNow = state.over ? baseTime : Math.max(0, baseTime - (now - animRef.current.recvMs) / 1000);
+        const mins = Math.floor(tNow / 60);
+        const secs = Math.floor(tNow % 60);
+        const meObj = ((state.players as Array<Record<string, unknown>>) ?? []).find(
+          (p) => Number(p.seat) === mySeat,
+        );
+        const remLeft = Number(meObj?.left ?? 0);
+        drawText(ctx, `${DIFF_LABEL[diff] ?? '高难'} · 剩${remLeft}张`, 18, 25, {
+          size: 13.5,
+          color: '#ffe066',
+          bold: true,
+        });
+        drawText(ctx, `分 ${Number(state.score ?? 0)}`, areaW * 0.54, 25, {
+          size: 13.5,
+          color: '#ffffff',
+          align: 'center',
+          bold: true,
+        });
+        drawText(ctx, `${mins}:${String(secs).padStart(2, '0')}`, areaW - 16, 25, {
+          size: 14.5,
+          color: tNow <= 30 ? '#ff6b6b' : '#a5d6a7',
+          align: 'right',
+          bold: true,
+        });
+      }
 
       if (isClassic) {
-        // =================== CLASSIC FLAT MAHJONG LIANLIANKAN ===================
+        // =================== CLASSIC FLAT LINK MODE ===================
         const gw = Number(state.w ?? 14) + 2;
         const gh = Number(state.h ?? 8) + 2;
         const maxTw = (areaW - 24) / gw;
-        const maxTh = (areaH - 20) / gh;
-        const tw = Math.min(maxTw, maxTh / 1.32);
-        const th = tw * 1.32;
+        const maxTh = (areaH - topBar - 20) / gh;
+        const tw = Math.min(maxTw, maxTh / aspect);
+        const th = tw * aspect;
         const ox = 6 + (areaW - gw * tw) / 2;
-        const oy = 6 + (areaH - gh * th) / 2;
+        const oy = 6 + topBar + (areaH - topBar - gh * th) / 2;
         classicLayoutRef.current = { ox, oy, tw, th, gw, gh };
 
         const b = (state.board as number[]) ?? [];
@@ -183,7 +274,7 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
           const py = oy + Math.floor(i / gw) * th + 1.5;
           const isSel = i === sel;
           const isHint = hint.includes(i);
-          drawMahjongTile(ctx, px, py - (isSel ? 5 : 0), tw - 3, th - 4, k, isSel || isHint, false);
+          drawPatternTile(ctx, px, py - (isSel ? 5 : 0), tw - 3, th - 4, k, theme, isSel || isHint, false);
           if (isHint && !isSel) {
             ctx.save();
             roundRectPath(ctx, px, py, tw - 3, th - 4, 5);
@@ -224,54 +315,77 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
             ctx.translate(gx + (tw - 3) / 2, gy + (th - 4) / 2);
             ctx.scale(sc, sc);
             ctx.globalAlpha = 1 - ge;
-            drawMahjongTile(ctx, -(tw - 3) / 2, -(th - 4) / 2, tw - 3, th - 4, kind, true, false);
+            drawPatternTile(ctx, -(tw - 3) / 2, -(th - 4) / 2, tw - 3, th - 4, kind, theme, true, false);
             ctx.restore();
           }
         }
       } else {
-        // =================== 3D STACKED MAHJONG PYRAMID / SOLITAIRE ===================
-        const activeTiles = tiles.filter((t) => t.kind >= 0);
-        // Compute bounding box across ALL slots (even eliminated ones so layout never jumps!)
-        let minHx = 999;
-        let maxHx = -999;
-        let minHy = 999;
-        let maxHy = -999;
-        let maxZ = 0;
+        // =================== 3D LAYERED BOARD (TRIPLE-7 OR TURTLE) ===================
+        let dockH = 0;
+        let holdH = 0;
+        let slotW = 46;
+        let slotH = 54;
+        let dockX = 16;
+        let dockY = areaH - 80;
+        let dockW = 360;
+
+        if (isTriple) {
+          slotW = Math.max(34, Math.min(58, (areaW - 64) / 7 - 7));
+          slotH = slotW * aspect;
+          dockW = slotW * 7 + 7 * 6 + 24;
+          dockH = slotH + 26;
+          dockY = areaH - dockH - 10;
+          dockX = 6 + (areaW - dockW) / 2;
+          if (holding.length > 0) {
+            holdH = slotH * 0.86 + 22;
+          }
+        }
+
+        const boardX = 12;
+        const boardY = 10 + topBar;
+        const boardW = Math.max(120, areaW - 20);
+        const boardH = Math.max(120, areaH - topBar - 16 - (isTriple ? dockH + holdH + (holding.length > 0 ? 16 : 8) : 0));
+
+        // Exact rendered bounding box across all slots with compressed side-deck elevation
+        const visZ = (z: number) => Math.min(z, 8) + Math.max(0, z - 8) * 0.22;
+        const dxFrac = 0.095;
+        const dyFrac = 0.085;
+
+        let minNX = 999;
+        let maxNX = -999;
+        let minNY = 999;
+        let maxNY = -999;
         for (const t of tiles) {
-          if (t.hx < minHx) minHx = t.hx;
-          if (t.hx + 2 > maxHx) maxHx = t.hx + 2;
-          if (t.hy < minHy) minHy = t.hy;
-          if (t.hy + 2 > maxHy) maxHy = t.hy + 2;
-          if (t.z > maxZ) maxZ = t.z;
+          const vz = visZ(t.z);
+          const x0 = t.hx * 0.5 - vz * dxFrac;
+          const x1 = x0 + 1;
+          const y0 = t.hy * 0.5 - vz * dyFrac;
+          const y1 = y0 + 1;
+          if (x0 < minNX) minNX = x0;
+          if (x1 > maxNX) maxNX = x1;
+          if (y0 < minNY) minNY = y0;
+          if (y1 > maxNY) maxNY = y1;
         }
         if (tiles.length === 0) {
-          minHx = 0;
-          maxHx = 18;
-          minHy = 0;
-          maxHy = 12;
+          minNX = 0;
+          maxNX = 10;
+          minNY = 0;
+          maxNY = 6;
         }
-        const spanUnitsX = Math.max(4, (maxHx - minHx) / 2);
-        const spanUnitsY = Math.max(4, (maxHy - minHy) / 2);
-        const tileW = Math.max(
-          26,
-          Math.min(
-            (areaW - 44) / (spanUnitsX + maxZ * 0.14 + 0.5),
-            (areaH - 40) / ((spanUnitsY + maxZ * 0.12 + 0.5) * 1.36),
-            72,
-          ),
-        );
-        const tileH = tileW * 1.34;
+
+        const spanX = Math.max(3, maxNX - minNX);
+        const spanY = Math.max(3, maxNY - minNY);
+        const tileW = Math.max(22, Math.min((boardW - 24) / spanX, (boardH - 22) / (spanY * aspect), 66));
+        const tileH = tileW * aspect;
         const unitX = tileW * 0.5;
         const unitY = tileH * 0.5;
-        const layerDx = tileW * 0.11;
-        const layerDy = tileH * 0.095;
+        const layerDx = tileW * dxFrac;
+        const layerDy = tileH * dyFrac;
 
-        const boardPxW = spanUnitsX * tileW;
-        const boardPxH = spanUnitsY * tileH;
-        const ox = 8 + (areaW - boardPxW) / 2 + maxZ * layerDx * 0.45 - minHx * unitX;
-        const oy = 10 + (areaH - boardPxH) / 2 + maxZ * layerDy * 0.45 - minHy * unitY;
+        const ox = boardX + (boardW - spanX * tileW) / 2 - minNX * tileW;
+        const oy = boardY + (boardH - spanY * tileH) / 2 - minNY * tileH;
 
-        // Back-to-front painter's sort: z ascending, then hy ascending, then hx ascending
+        const activeTiles = tiles.filter((t) => t.kind >= 0);
         const sorted = [...activeTiles].sort((a, b) => {
           if (a.z !== b.z) return a.z - b.z;
           if (a.hy !== b.hy) return a.hy - b.hy;
@@ -280,24 +394,24 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
 
         for (const tile of sorted) {
           const isFree = freeSet.has(tile.id);
-          const isSel = tile.id === sel;
+          const isSel = !isTriple && tile.id === sel;
           const isHint = hint.includes(tile.id);
           const isHover = isFree && tile.id === hoverId;
 
-          const lift = isSel ? 7 : isHover ? 3 : 0;
-          const px = ox + tile.hx * unitX - tile.z * layerDx;
-          const py = oy + tile.hy * unitY - tile.z * layerDy - lift;
+          const vz = visZ(tile.z);
+          const lift = isSel ? 7 : isHover ? 3.5 : 0;
+          const px = ox + tile.hx * unitX - vz * layerDx;
+          const py = oy + tile.hy * unitY - vz * layerDy - lift;
 
-          // Extra soft shadow cast onto underlying layer for higher z tiles
           if (tile.z > 0) {
             ctx.save();
-            roundRectPath(ctx, px + layerDx * 0.85, py + layerDy * 0.95 + lift, tileW - 2, tileH - 2, 5);
-            ctx.fillStyle = `rgba(0, 0, 0, ${Math.min(0.42, 0.18 + tile.z * 0.05)})`;
+            roundRectPath(ctx, px + layerDx * 0.75, py + layerDy * 0.85 + lift, tileW - 2, tileH - 2, 5);
+            ctx.fillStyle = `rgba(0, 0, 0, ${Math.min(0.38, 0.16 + Math.min(tile.z, 8) * 0.03)})`;
             ctx.fill();
             ctx.restore();
           }
 
-          drawMahjongTile(ctx, px, py, tileW - 2, tileH - 2, tile.kind, isSel || isHint, !isFree);
+          drawPatternTile(ctx, px, py, tileW - 2, tileH - 2, tile.kind, theme, isSel || isHint, !isFree);
 
           if (isHint && !isSel) {
             ctx.save();
@@ -309,7 +423,7 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
           } else if (isHover && !isSel) {
             ctx.save();
             roundRectPath(ctx, px, py, tileW - 2, tileH - 2, 5);
-            ctx.strokeStyle = 'rgba(255, 224, 102, 0.75)';
+            ctx.strokeStyle = 'rgba(255, 224, 102, 0.85)';
             ctx.lineWidth = 2;
             ctx.stroke();
             ctx.restore();
@@ -325,120 +439,276 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
           });
         }
 
-        // Elimination pop burst animation on matched pyramid tiles
-        const be = easeOutCubic((now - animRef.current.burstMs) / 300);
+        // Elimination / pick pop burst animation
+        const be = easeOutCubic((now - animRef.current.burstMs) / 280);
         if (be < 1 && animRef.current.burstTiles.length > 0) {
           for (const bt of animRef.current.burstTiles) {
-            const px = ox + bt.hx * unitX - bt.z * layerDx;
-            const py = oy + bt.hy * unitY - bt.z * layerDy - be * 18;
-            const sc = 1 + be * 0.18;
+            const vz = visZ(bt.z);
+            const px = ox + bt.hx * unitX - vz * layerDx;
+            const py = oy + bt.hy * unitY - vz * layerDy - be * 18;
+            const sc = 1 + be * 0.16;
             ctx.save();
             ctx.translate(px + (tileW - 2) / 2, py + (tileH - 2) / 2);
             ctx.scale(sc, sc);
             ctx.globalAlpha = 1 - be;
-            drawMahjongTile(ctx, -(tileW - 2) / 2, -(tileH - 2) / 2, tileW - 2, tileH - 2, bt.kind, true, false);
+            drawPatternTile(ctx, -(tileW - 2) / 2, -(tileH - 2) / 2, tileW - 2, tileH - 2, bt.kind, theme, true, false);
             ctx.restore();
           }
         }
+
+        // =================== 7-SLOT HOLDING TRAY + RESCUE SHELF ===================
+        if (isTriple) {
+          // 1) Temporary Holding Shelf (shown when player used 移出3张)
+          if (holding.length > 0) {
+            const hTw = slotW * 0.84;
+            const hTh = slotH * 0.84;
+            const holdY = dockY - holdH - 6;
+            const holdW = Math.max(180, holding.length * (hTw + 8) + 28);
+            const holdX = 6 + (areaW - holdW) / 2;
+
+            ctx.save();
+            roundRectPath(ctx, holdX, holdY, holdW, holdH, 12);
+            ctx.fillStyle = 'rgba(12, 34, 24, 0.82)';
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(130, 224, 170, 0.55)';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+
+            drawText(ctx, '暂存区（点击图案放回下方槽位）', holdX + holdW / 2, holdY + 13, {
+              size: 11,
+              color: '#9ef0bf',
+              align: 'center',
+              bold: true,
+            });
+
+            const startHx = holdX + (holdW - (holding.length * hTw + (holding.length - 1) * 8)) / 2;
+            const itemHy = holdY + 18;
+            for (let i = 0; i < holding.length; i++) {
+              const hx = startHx + i * (hTw + 8);
+              const isHov = i === hoverHold;
+              drawPatternTile(ctx, hx, itemHy - (isHov ? 3 : 0), hTw, hTh, holding[i].kind, theme, isHov, false);
+              holdHitsRef.current.push({
+                index: i,
+                x: hx,
+                y: itemHy - (isHov ? 3 : 0),
+                w: hTw,
+                h: hTh,
+              });
+            }
+            ctx.restore();
+          }
+
+          // 2) Main 7-Slot Holding Dock
+          const isFull = tray.length >= 7;
+          const isNearFull = tray.length === 6;
+          ctx.save();
+          roundRectPath(ctx, dockX, dockY, dockW, dockH, 14);
+          ctx.fillStyle = isFull ? 'rgba(68, 18, 18, 0.92)' : 'rgba(42, 27, 14, 0.9)';
+          ctx.fill();
+          ctx.strokeStyle = isFull
+            ? '#ff5252'
+            : isNearFull
+              ? '#ffb300'
+              : 'rgba(217, 165, 33, 0.72)';
+          ctx.lineWidth = isFull || isNearFull ? 2.5 : 1.8;
+          ctx.stroke();
+
+          // Subtle header / warning inside or just above dock
+          const headerTxt = isFull
+            ? '⚠️ 7个槽位已满！请点击「移出3张」或「撤回」救场'
+            : isNearFull
+              ? '还剩最后 1 个空位！凑齐 3 个相同自动消除'
+              : `7槽暂存区（${tray.length}/7 · 3个相同图案自动消除）`;
+          drawText(ctx, headerTxt, dockX + dockW / 2, dockY + 15, {
+            size: 11.5,
+            color: isFull ? '#ff8a80' : isNearFull ? '#ffd54f' : '#e8d5a7',
+            align: 'center',
+            bold: true,
+          });
+
+          // Draw 7 individual recessed slots
+          const slotsLeft = dockX + 12;
+          const slotsTop = dockY + 22;
+          for (let sIdx = 0; sIdx < 7; sIdx++) {
+            const sx = slotsLeft + sIdx * (slotW + 7);
+            roundRectPath(ctx, sx, slotsTop, slotW, slotH, 6);
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+            ctx.fill();
+            ctx.strokeStyle = isFull ? 'rgba(255, 138, 128, 0.45)' : 'rgba(255, 224, 150, 0.22)';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+
+            if (sIdx < tray.length) {
+              drawPatternTile(ctx, sx, slotsTop, slotW, slotH, tray[sIdx].kind, theme, false, false);
+            } else {
+              drawText(ctx, String(sIdx + 1), sx + slotW / 2, slotsTop + slotH * 0.56, {
+                size: 12,
+                color: 'rgba(255,255,255,0.18)',
+                align: 'center',
+                bold: true,
+              });
+            }
+          }
+
+          // Match-3 pop celebration badge above dock
+          const pe = easeOutCubic((now - animRef.current.triplePopMs) / 700);
+          if (pe < 1) {
+            ctx.save();
+            ctx.globalAlpha = 1 - pe;
+            drawText(ctx, '三连消除！', dockX + dockW / 2, dockY - 10 - pe * 18, {
+              size: 19,
+              color: '#ffe066',
+              align: 'center',
+              bold: true,
+            });
+            ctx.restore();
+          }
+
+          ctx.restore();
+        }
       }
 
-      // =================== SIDE STATUS PANEL ===================
+      // =================== SIDE STATUS PANEL (DESKTOP) ===================
       if (!compact) {
-        const px = w - 216;
+        const px = w - 218;
         const players = (state.players as Array<Record<string, unknown>>) ?? [];
-        const cardH = 190 + players.length * 32;
+        const cardH = 224 + players.length * 28;
         ctx.save();
-        roundRectPath(ctx, px, 6, 210, cardH, 14);
-        ctx.fillStyle = 'rgba(0,0,0,0.42)';
+        roundRectPath(ctx, px, 6, 212, cardH, 14);
+        ctx.fillStyle = 'rgba(0,0,0,0.44)';
         ctx.fill();
         ctx.strokeStyle = 'rgba(217,165,33,0.45)';
         ctx.lineWidth = 1.5;
         ctx.stroke();
 
-        drawText(ctx, String(state.mode_name ?? '麻将金字塔'), px + 14, 30, {
-          size: 18,
+        drawText(ctx, String(state.mode_name ?? '七槽三消连连看'), px + 14, 28, {
+          size: 16.5,
           color: '#ffe066',
           bold: true,
-          maxWidth: 184,
+          maxWidth: 186,
+        });
+
+        drawText(ctx, `${DIFF_LABEL[diff] ?? '高难'} · ${THEME_LABEL[theme] ?? '全图案'}`, px + 14, 49, {
+          size: 12,
+          color: '#b9f6ca',
+          maxWidth: 186,
         });
 
         const baseTime = Number(state.time_left ?? 0);
         const tNow = state.over ? baseTime : Math.max(0, baseTime - (now - animRef.current.recvMs) / 1000);
         const mins = Math.floor(tNow / 60);
         const secs = Math.floor(tNow % 60);
-        drawText(ctx, `剩余时间 ${mins}:${String(secs).padStart(2, '0')}`, px + 14, 62, {
-          size: 21,
+        drawText(ctx, `剩余时间 ${mins}:${String(secs).padStart(2, '0')}`, px + 14, 79, {
+          size: 20,
           color: tNow <= 30 ? '#ff6b6b' : '#ffffff',
           bold: true,
         });
 
         const combo = Number(state.combo ?? 0);
-        drawText(ctx, `得分 ${Number(state.score ?? 0)}`, px + 14, 94, {
-          size: 19,
+        drawText(ctx, `得分 ${Number(state.score ?? 0)}`, px + 14, 110, {
+          size: 18.5,
           color: '#ffe066',
           bold: true,
         });
         if (combo > 1) {
-          drawText(ctx, `连击 ×${combo}`, px + 194, 94, {
-            size: 16,
+          drawText(ctx, `连击 ×${combo}`, px + 198, 110, {
+            size: 15,
             color: '#7bed9f',
             align: 'right',
             bold: true,
           });
         }
 
-        if (!isClassic && availablePairCount >= 0) {
-          drawText(ctx, `当前可消：${availablePairCount} 对`, px + 14, 122, {
-            size: 15,
-            color: availablePairCount <= 2 ? '#ffb74d' : '#a5d6a7',
-            bold: true,
-          });
-        } else if (isClassic) {
-          const shName =
-            state.shift === 'down' ? '模式：消除下落' : state.shift === 'inward' ? '模式：向中靠拢' : '模式：经典固定';
-          drawText(ctx, shName, px + 14, 122, {
+        if (isTriple) {
+          drawText(ctx, `顶层可选：${freeSet.size} 张`, px + 14, 138, {
             size: 14,
             color: '#a5d6a7',
             bold: true,
           });
+          const hoverTile = hoverId >= 0 ? tiles[hoverId] : null;
+          const hoverName =
+            hoverTile && hoverTile.kind >= 0 && theme !== 'mahjong'
+              ? `当前指向：${PATTERN_NAMES[hoverTile.kind % PATTERN_NAMES.length]}`
+              : '规则：凑齐3个相同图案自动消';
+          drawText(ctx, hoverName, px + 14, 162, {
+            size: 11.5,
+            color: 'rgba(255,255,255,0.74)',
+            maxWidth: 186,
+          });
+        } else if (!isClassic && availablePairCount >= 0) {
+          drawText(ctx, `当前可消：${availablePairCount} 对`, px + 14, 138, {
+            size: 14.5,
+            color: availablePairCount <= 2 ? '#ffb74d' : '#a5d6a7',
+            bold: true,
+          });
+          drawText(ctx, '点两张外露相同图案即可消除', px + 14, 162, {
+            size: 11.5,
+            color: 'rgba(255,255,255,0.7)',
+            maxWidth: 186,
+          });
+        } else {
+          const shName =
+            state.shift === 'down' ? '模式：消除下落' : state.shift === 'inward' ? '模式：向中靠拢' : '模式：经典固定';
+          drawText(ctx, shName, px + 14, 138, {
+            size: 14,
+            color: '#a5d6a7',
+            bold: true,
+          });
+          drawText(ctx, '最多拐两个弯连线消除相同图案', px + 14, 162, {
+            size: 11.5,
+            color: 'rgba(255,255,255,0.7)',
+            maxWidth: 186,
+          });
         }
 
-        drawText(ctx, '花牌提示：春夏秋冬 / 梅兰竹菊可互消', px + 14, 146, {
-          size: 11.5,
-          color: 'rgba(255,255,255,0.68)',
-          maxWidth: 184,
-        });
-
-        let py = 178;
+        let py = 194;
         for (const p of players) {
           const s = Number(p.seat);
           const txt = p.done
             ? `${nm(names, s)} 已全部消完！`
-            : `${nm(names, s)}${s === mySeat ? '（你）' : ''} 剩 ${Number(p.left ?? 0)} 张`;
+            : p.failed
+              ? `${nm(names, s)} 槽位爆满`
+              : `${nm(names, s)}${s === mySeat ? '（你）' : ''} 剩 ${Number(p.left ?? 0)} 张`;
           drawText(ctx, txt, px + 14, py, {
-            size: 15,
-            color: s === mySeat ? '#ffe066' : '#ffffff',
-            maxWidth: 184,
+            size: 14.5,
+            color: p.failed ? '#ff8a80' : s === mySeat ? '#ffe066' : '#ffffff',
+            maxWidth: 186,
           });
-          py += 30;
+          py += 28;
         }
         ctx.restore();
       }
 
       return !state.over;
     },
-    [state, mySeat, names, sel, hoverId, isClassic, tiles, freeSet, availablePairCount],
+    [state, mySeat, names, sel, hoverId, hoverHold, isClassic, isTriple, tiles, tray, holding, freeSet, availablePairCount, diff, theme],
   );
 
   const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (isClassic || state.over || !state.playing) {
+    if (state.over || !state.playing) {
       if (hoverId !== -1) setHoverId(-1);
+      if (hoverHold !== -1) setHoverHold(-1);
       return;
     }
     const rect = e.currentTarget.getBoundingClientRect();
     const px = e.clientX - rect.left;
     const py = e.clientY - rect.top;
-    // Scan reverse (front-most painted tiles first!)
+
+    // Check holding shelf first
+    let foundHold = -1;
+    for (const hh of holdHitsRef.current) {
+      if (px >= hh.x && px <= hh.x + hh.w && py >= hh.y && py <= hh.y + hh.h) {
+        foundHold = hh.index;
+        break;
+      }
+    }
+    if (foundHold !== hoverHold) setHoverHold(foundHold);
+
+    if (isClassic || foundHold >= 0) {
+      if (hoverId !== -1) setHoverId(-1);
+      return;
+    }
+
     let found = -1;
     for (let k = stackHitsRef.current.length - 1; k >= 0; k--) {
       const h = stackHitsRef.current[k];
@@ -457,6 +727,38 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
     const px = e.clientX - rect.left;
     const py = e.clientY - rect.top;
 
+    if (isTriple) {
+      // 1) Click holding shelf tile -> return to tray
+      for (const hh of holdHitsRef.current) {
+        if (px >= hh.x && px <= hh.x + hh.w && py >= hh.y && py <= hh.y + hh.h) {
+          if (tray.length >= 7) {
+            Net.showToast('下方7个槽位已满！请先用「移出3张」或「撤回」救场');
+            return;
+          }
+          Net.sendAction({ type: 'pick_hold', index: hh.index });
+          return;
+        }
+      }
+
+      // 2) Click top-most uncovered board tile -> put into tray
+      for (let k = stackHitsRef.current.length - 1; k >= 0; k--) {
+        const h = stackHitsRef.current[k];
+        if (px >= h.x && px <= h.x + h.w && py >= h.y && py <= h.y + h.h) {
+          if (!h.free) {
+            Net.showToast('该图案被上层图案压住了，请先拿走压在上面的图案');
+            return;
+          }
+          if (tray.length >= 7) {
+            Net.showToast('下方7个槽位已满！请先用「移出3张」或「撤回一步」救场');
+            return;
+          }
+          Net.sendAction({ type: 'pick_triple', id: h.id });
+          return;
+        }
+      }
+      return;
+    }
+
     if (isClassic) {
       const { ox, oy, tw, th, gw, gh } = classicLayoutRef.current;
       const x = Math.floor((px - ox) / tw);
@@ -468,7 +770,7 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
         setSel(-1);
       } else if (sel < 0 || sel === i) {
         setSel(sel === i ? -1 : i);
-      } else if (tilesMatch(Number(b[sel]), Number(b[i]))) {
+      } else if (tilesMatch(Number(b[sel]), Number(b[i]), theme)) {
         Net.sendAction({ type: 'pick', a: sel, b: i });
         setSel(-1);
       } else {
@@ -477,17 +779,17 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
       return;
     }
 
-    // 3D Pyramid hit test from top-most drawn tile down
+    // 3D Turtle pair-match hit test from top-most drawn tile down
     for (let k = stackHitsRef.current.length - 1; k >= 0; k--) {
       const h = stackHitsRef.current[k];
       if (px >= h.x && px <= h.x + h.w && py >= h.y && py <= h.y + h.h) {
         if (!h.free) {
-          Net.showToast('这张麻将牌被压住或左右夹住了，请先消除外侧或上层的牌');
+          Net.showToast('这个图案被压住或左右夹住了，请先消除外侧或上层的图案');
           return;
         }
         if (sel < 0 || sel === h.id) {
           setSel(sel === h.id ? -1 : h.id);
-        } else if (tilesMatch(tiles[sel]?.kind ?? -1, tiles[h.id]?.kind ?? -1)) {
+        } else if (tilesMatch(tiles[sel]?.kind ?? -1, tiles[h.id]?.kind ?? -1, theme)) {
           Net.sendAction({ type: 'pick', a: sel, b: h.id });
           setSel(-1);
         } else {
@@ -502,6 +804,7 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
   const playing = Boolean(state.playing) && !state.over;
   const hints = Number(state.hints ?? 0);
   const shuffles = Number(state.shuffles ?? 0);
+  const shiftOuts = Number(state.shift_outs ?? 0);
   const undoCount = Number(state.undo_count ?? 0);
 
   return (
@@ -512,31 +815,52 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
         onPointerDown={onPointerDown}
         className="w-full h-full block cursor-pointer"
       />
-      <div className="absolute right-4 bottom-4 flex flex-col gap-2">
-        <button
-          type="button"
-          disabled={!playing || hints <= 0}
-          onClick={() => Net.sendAction({ type: 'hint' })}
-          className="w-48 h-11 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] disabled:bg-[#233a2e]/75 disabled:text-white/40 text-white font-bold text-base shadow-lg border border-white/15 cursor-pointer"
-        >
-          {`提示一对（${hints}）`}
-        </button>
+
+      {/* Action Controls: desktop right-bottom column; compact horizontal bottom bar */}
+      <div className="absolute right-2 left-2 bottom-2 min-[740px]:left-auto min-[740px]:right-4 min-[740px]:bottom-4 flex flex-row min-[740px]:flex-col justify-center gap-1.5 min-[740px]:gap-2">
+        {isTriple && (
+          <button
+            type="button"
+            disabled={!playing || shiftOuts <= 0 || tray.length === 0}
+            onClick={() => Net.sendAction({ type: 'shift_out' })}
+            className="min-[740px]:w-48 h-11 px-3 rounded-xl bg-[#0e7490] hover:bg-[#0891b2] disabled:bg-[#233a2e]/75 disabled:text-white/40 text-white font-bold text-sm min-[740px]:text-base shadow-lg border border-white/15 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            {`移出3张（${shiftOuts}）`}
+          </button>
+        )}
         <button
           type="button"
           disabled={!playing || undoCount <= 0}
           onClick={() => Net.sendAction({ type: 'undo' })}
-          className="w-48 h-11 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] disabled:bg-[#233a2e]/75 disabled:text-white/40 text-white font-bold text-base shadow-lg border border-white/15 cursor-pointer"
+          className="min-[740px]:w-48 h-11 px-3 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] disabled:bg-[#233a2e]/75 disabled:text-white/40 text-white font-bold text-sm min-[740px]:text-base shadow-lg border border-white/15 whitespace-nowrap shrink-0 cursor-pointer"
         >
-          {`悔牌一步（${undoCount}）`}
+          {`撤回一步（${undoCount}）`}
         </button>
         <button
           type="button"
           disabled={!playing || shuffles <= 0}
           onClick={() => Net.sendAction({ type: 'shuffle' })}
-          className="w-48 h-11 rounded-xl bg-[#d9a521] hover:bg-[#e8b632] disabled:bg-[#233a2e]/75 disabled:text-white/40 text-[#2b1d00] font-bold text-base shadow-lg border border-[#ffe066]/40 cursor-pointer"
+          className="min-[740px]:w-48 h-11 px-3 rounded-xl bg-[#d9a521] hover:bg-[#e8b632] disabled:bg-[#233a2e]/75 disabled:text-white/40 text-[#2b1d00] font-bold text-sm min-[740px]:text-base shadow-lg border border-[#ffe066]/40 whitespace-nowrap shrink-0 cursor-pointer"
         >
-          {`重新排列（${shuffles}）`}
+          {`洗牌重排（${shuffles}）`}
         </button>
+        <button
+          type="button"
+          disabled={!playing || hints <= 0}
+          onClick={() => Net.sendAction({ type: 'hint' })}
+          className="min-[740px]:w-48 h-11 px-3 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] disabled:bg-[#233a2e]/75 disabled:text-white/40 text-white font-bold text-sm min-[740px]:text-base shadow-lg border border-white/15 whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          {isTriple ? `提示一组（${hints}）` : `提示一对（${hints}）`}
+        </button>
+        {isTriple && tray.length >= 7 && playing && (
+          <button
+            type="button"
+            onClick={() => Net.sendAction({ type: 'give_up' })}
+            className="min-[740px]:w-48 h-11 px-3 rounded-xl bg-[#b91c1c] hover:bg-[#dc2626] text-white font-bold text-sm min-[740px]:text-base shadow-lg border border-white/20 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            放弃本局
+          </button>
+        )}
       </div>
     </div>
   );
