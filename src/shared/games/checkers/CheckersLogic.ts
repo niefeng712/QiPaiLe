@@ -28,11 +28,13 @@ export class CheckersLogic implements GameLogic {
   lastSeat = -1;
   ranking: number[] = [];
   capped = false;
-  matchFormat = 'bo3';
-  targetWins = 2;
+  matchLen = 5;
+  matchMode: 'total' | 'bo' = 'total';
+  targetWins = 5;
   subRound = 1;
   baseRoundNo = 1;
   matchWins: Record<number, number> = {};
+  matchPts: Record<number, number> = {};
   matchWinner = -1;
   event = '';
   private _targets: Record<number, number[]> = {};
@@ -48,8 +50,13 @@ export class CheckersLogic implements GameLogic {
   setup(players: number[], gameRules: Record<string, string>, rn: number): void {
     this.rules = { ...gameRules };
     this.baseRoundNo = Math.max(rn, 1);
-    this.matchFormat = String(this.rules.match_format ?? 'bo3') === '1' ? '1' : 'bo3';
-    this.targetWins = this.matchFormat === 'bo3' ? 2 : 1;
+    const legacy = String(this.rules.match_format ?? '');
+    const defLen = legacy === '1' ? 1 : legacy === 'bo3' ? 3 : 5;
+    const ml = Number(this.rules.match_len ?? defLen);
+    this.matchLen = Number.isFinite(ml) && ml >= 1 ? Math.min(99, Math.trunc(ml)) : defLen;
+    const mm = this.rules.match_mode !== undefined ? String(this.rules.match_mode) : legacy === 'bo3' ? 'bo' : 'total';
+    this.matchMode = mm === 'bo' ? 'bo' : 'total';
+    this.targetWins = this.matchMode === 'bo' ? Math.floor(this.matchLen / 2) + 1 : this.matchLen;
     this.subRound = 1;
     this.pieces = String(this.rules.pieces ?? '10') === '6' ? 6 : 10;
     this.far = String(this.rules.jump ?? 'adjacent') === 'far';
@@ -64,10 +71,12 @@ export class CheckersLogic implements GameLogic {
     this.home = {};
     this.order = [];
     this.matchWins = {};
+    this.matchPts = {};
     for (let i = 0; i < n; i++) {
       this.home[ps[i]] = pts[i];
       this.order.push(ps[i]);
       this.matchWins[ps[i]] = 0;
+      this.matchPts[ps[i]] = 0;
     }
     this.matchWinner = -1;
     this.over = false;
@@ -93,7 +102,7 @@ export class CheckersLogic implements GameLogic {
     this.lastSeat = -1;
     this.ranking = [];
     this.capped = false;
-    const prefix = this.targetWins > 1 ? `第${this.subRound}盘 · ` : '';
+    const prefix = this.matchLen > 1 ? `第${this.subRound}/${this.matchLen}盘 · ` : '';
     this.event = `${prefix}游戏开始，${this._lbl(this.order[this.turnI])}（${this._cname(this.order[this.turnI])}）先走`;
   }
 
@@ -268,11 +277,27 @@ export class CheckersLogic implements GameLogic {
     }
     const w = this.ranking[0];
     this.matchWins[w] = (this.matchWins[w] ?? 0) + 1;
-    if (this.matchWins[w] >= this.targetWins) {
-      this.matchWinner = w;
+    for (let idx = 0; idx < this.ranking.length; idx++) {
+      const s = this.ranking[idx];
+      this.matchPts[s] = (this.matchPts[s] ?? 0) + (this.ranking.length - 1 - idx);
+    }
+    const doneBo = this.matchMode === 'bo' && (this.matchWins[w] ?? 0) >= this.targetWins;
+    const doneTotal = this.matchMode === 'total' && this.subRound >= this.matchLen;
+    if (doneBo || doneTotal) {
+      if (this.matchMode === 'bo') {
+        this.matchWinner = w;
+      } else {
+        const sorted = [...this.order].sort(
+          (a, b) =>
+            (this.matchWins[b] ?? 0) * 1000 +
+            (this.matchPts[b] ?? 0) -
+            ((this.matchWins[a] ?? 0) * 1000 + (this.matchPts[a] ?? 0)),
+        );
+        this.matchWinner = sorted[0];
+      }
       this.over = true;
       this.phase = 'done';
-      this.event += `。${this._lbl(w)}（${this._cname(w)}）赢得整局！`;
+      this.event += `。${this._lbl(this.matchWinner)}（${this._cname(this.matchWinner)}）赢得整局！`;
     } else {
       this.over = false;
       this.phase = 'round_end';
@@ -297,7 +322,8 @@ export class CheckersLogic implements GameLogic {
     return {
       phase: this.phase,
       sub_over: this.phase === 'round_end',
-      match_format: this.matchFormat,
+      match_len: this.matchLen,
+      match_mode: this.matchMode,
       target_wins: this.targetWins,
       sub_round: this.subRound,
       match_wins: { ...this.matchWins },

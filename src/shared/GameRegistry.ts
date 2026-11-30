@@ -8,15 +8,15 @@ export const GAMES: GameDefinition[] = [
     seats: 2,
     min_players: 2,
     desc: '15×15 棋盘，黑白轮流落子，横、竖、斜任意方向先连成五子者获胜（无禁手）。',
-    match_desc: '默认三局两胜（先赢2盘算赢一完整局），可选单盘定胜负',
+    match_desc: '默认5盘一局（可自定义1~99盘，打满按胜场决胜，也可切换过半提前胜）',
     rules: [
       {
-        key: 'match_format',
-        label: '赛制',
-        default: 'bo3',
+        key: 'match_mode',
+        label: '胜负赛制',
+        default: 'total',
         options: [
-          ['bo3', '三局两胜（先赢2盘算一局）'],
-          ['1', '单盘定胜负'],
+          ['total', '打满设定盘数（按总胜场决胜）'],
+          ['bo', '抢胜制（先赢过半提前结束）'],
         ],
       },
       {
@@ -38,7 +38,7 @@ export const GAMES: GameDefinition[] = [
     seats: 4,
     min_players: 2,
     desc: '经典 QQ 飞行棋玩法与棋盘！红黄蓝绿四角机场与停机坪，掷出6（或自定点数）起飞并可连掷一次，同色格自动跳跃+4格，落到虚线超级航线横跨对角并击落中途对手飞机！支持叠机防御（敌方双机叠格撞回自己基地）、连续3个6退回起点及精准/自由到达终点规则。四架飞机全部入港即胜。',
-    match_desc: '四架飞机全部安全飞抵终点即算打完一完整局',
+    match_desc: '默认5局一轮（可自定义1~99局，每局四架飞机全部入港即胜，累计总分决胜）',
     rules: [
       {
         key: 'takeoff',
@@ -104,19 +104,9 @@ export const GAMES: GameDefinition[] = [
     seats: 3,
     min_players: 3,
     desc: '3人，一副牌。叫地主/抢地主或叫分，地主多拿3张底牌，一打二。可选明牌、加倍、记牌器、出牌倒计时；经典洗牌、不洗牌（炸弹多）、癞子玩法。炸弹、王炸、春天翻倍；人不够自动补电脑。',
-    match_desc: '默认3盘一完整局（打满3盘按累计净分决出胜者结算），可选6盘或单盘',
+    match_desc: '默认8盘一完整局（可自定义1~99盘，打满按累计净分决出胜者）',
     fixed: { players: '3' },
     rules: [
-      {
-        key: 'match_len',
-        label: '完整局盘数',
-        default: '3',
-        options: [
-          ['3', '3盘一局（推荐完整局）'],
-          ['6', '6盘一局'],
-          ['1', '单盘快玩'],
-        ],
-      },
       {
         key: 'deal',
         label: '发牌方式',
@@ -202,19 +192,9 @@ export const GAMES: GameDefinition[] = [
     seats: 4,
     min_players: 4,
     desc: '4人，两副牌（108张），每人25张，地主多拿8张底牌，一个地主打三个农民。炸弹4~8张，张数多的大；四张王是天王炸最大；两张同样的王算对子。人不够自动补电脑。',
-    match_desc: '默认4盘一完整局（累计净分结算），可选8盘或单盘',
+    match_desc: '默认8盘一完整局（可自定义1~99盘，打满按累计净分决出胜者）',
     fixed: { players: '4', laizi: 'off' },
     rules: [
-      {
-        key: 'match_len',
-        label: '完整局盘数',
-        default: '4',
-        options: [
-          ['4', '4盘一局（推荐完整局）'],
-          ['8', '8盘一局'],
-          ['1', '单盘快玩'],
-        ],
-      },
       {
         key: 'deal',
         label: '发牌方式',
@@ -291,7 +271,7 @@ export const GAMES: GameDefinition[] = [
     seats: 4,
     min_players: 4,
     desc: '4人两副牌，对家一伙（座位1、3 对 座位2、4）。亮级牌定主（一对可以反主，一对王是无主），庄家拿8张底牌再扣底；跟牌要跟花色、跟对子、跟拖拉机；可以甩牌。闲家抓够80分上台，抠底翻倍；从2打起，赢了继续打3直到先打过A才算打完一局。',
-    match_desc: '从 2 打到过 A 才算打完一完整局（中间每副自动升级继续，不重回2）',
+    match_desc: '每局从 2 打到过 A，默认3局一轮（可自定义1~99局，累计每局胜负分决胜）',
     rules: [
       {
         key: 'match_end',
@@ -342,7 +322,7 @@ export const GAMES: GameDefinition[] = [
     counts: [3, 4],
     offline_seats: 3,
     desc: '江西特色2、7、王固定基本主升级（支持3人一打二叫分抢庄，或4人对家配合）。大王、小王、所有7、所有2均为固定常主（大王>小王>主7>副7>主2>副2>主花色A..3）；4人局只能用7或王对亮主/反主，2仅作基本主不能报主；两副牌（3人去掉3和4共92张，4人全108张）；按胜负升战绩级数，从2升过A才算打完一完整局！',
-    match_desc: '从 2 打到过 A 才算打完一完整局（支持3人叫分一打二 / 4人对家2v2）',
+    match_desc: '每局从 2 打到过 A，默认3局一轮（可自定义1~99局，支持3人/4人）',
     rules: [
       {
         key: 'player_count',
@@ -400,19 +380,9 @@ export const GAMES: GameDefinition[] = [
     seats: 4,
     min_players: 4,
     desc: '四川麻将。108张（只有万条筒），不能吃，可以碰杠。开局换三张、定缺（缺的那门要先打完才能胡）。一家胡了不结束，其他人接着打，直到三家胡牌或牌摸完；摸完时查花猪、查大叫。番型：对对胡、清一色、七对、龙七对、金钩钓、根、杠上花、杠上炮、抢杠胡、海底、自摸。杠分立即结算（刮风下雨）。',
-    match_desc: '默认一圈4盘为一完整局（累计4盘净分决出胜者），可选两圈8盘或单盘',
+    match_desc: '默认两圈8盘为一完整局（可自定义1~99盘，累计净分决出胜者）',
     fixed: { mode: 'xuezhan' },
     rules: [
-      {
-        key: 'match_len',
-        label: '完整局盘数',
-        default: '4',
-        options: [
-          ['4', '一圈4盘（推荐完整局）'],
-          ['8', '两圈8盘'],
-          ['1', '单盘快玩'],
-        ],
-      },
       {
         key: 'huan',
         label: '换三张',
@@ -453,19 +423,9 @@ export const GAMES: GameDefinition[] = [
     seats: 4,
     min_players: 4,
     desc: '广东麻将。136张，不能吃，可以碰杠。可选只能自摸或可以点炮（抢杠胡都可以），可选买马（摸到1、5、9、东、中算中马，每中一匹多赢一份）。有人胡就结束。番型：鸡胡、对对胡、混一色、清一色、字一色、七对、十三幺、杠上开花、抢杠胡、海底。',
-    match_desc: '默认一圈4盘为一完整局（累计4盘净分决出胜者），可选两圈8盘或单盘',
+    match_desc: '默认两圈8盘为一完整局（可自定义1~99盘，累计净分决出胜者）',
     fixed: { mode: 'tuidao' },
     rules: [
-      {
-        key: 'match_len',
-        label: '完整局盘数',
-        default: '4',
-        options: [
-          ['4', '一圈4盘（推荐完整局）'],
-          ['8', '两圈8盘'],
-          ['1', '单盘快玩'],
-        ],
-      },
       {
         key: 'pao',
         label: '胡牌方式',
@@ -517,19 +477,9 @@ export const GAMES: GameDefinition[] = [
     seats: 4,
     min_players: 4,
     desc: '最常见的打法。136张，能吃（只能吃上家）、碰、杠，可以点炮，有人胡就结束。番型：平胡、门清、对对胡、混一色、清一色、字一色、七对、十三幺、杠上开花、杠上炮、抢杠胡、海底、自摸。',
-    match_desc: '默认一圈4盘为一完整局（累计4盘净分决出胜者），可选两圈8盘或单盘',
+    match_desc: '默认两圈8盘为一完整局（可自定义1~99盘，累计净分决出胜者）',
     fixed: { mode: 'dazhong' },
     rules: [
-      {
-        key: 'match_len',
-        label: '完整局盘数',
-        default: '4',
-        options: [
-          ['4', '一圈4盘（推荐完整局）'],
-          ['8', '两圈8盘'],
-          ['1', '单盘快玩'],
-        ],
-      },
       {
         key: 'cap',
         label: '封顶',
@@ -561,19 +511,9 @@ export const GAMES: GameDefinition[] = [
     seats: 4,
     min_players: 4,
     desc: '江西南昌打法。136张，翻牌定正精（万能牌，可作任意牌使用）；没有精牌硬胡算「德国」+2番，有精每张+1番。可吃（上家）、碰、杠、点炮和抢杠胡；支持十三烂、七星十三烂、七对、碰碰胡、清一色、门清、杠上开花。',
-    match_desc: '默认一圈4盘为一完整局（累计4盘净分决出胜者），可选两圈8盘或单盘',
+    match_desc: '默认两圈8盘为一完整局（可自定义1~99盘，累计净分决出胜者）',
     fixed: { mode: 'jiangxi' },
     rules: [
-      {
-        key: 'match_len',
-        label: '完整局盘数',
-        default: '4',
-        options: [
-          ['4', '一圈4盘（推荐完整局）'],
-          ['8', '两圈8盘'],
-          ['1', '单盘快玩'],
-        ],
-      },
       {
         key: 'jing',
         label: '正精万能牌',
@@ -612,27 +552,17 @@ export const GAMES: GameDefinition[] = [
     ready: true,
     seats: 4,
     min_players: 4,
-    desc: '参考抚州同城游正宗玩法！136张牌，默认「七字通顺」：东、南、西、北、中、发、白任意三张不同字牌即可组成顺子并胡牌！支持宝牌/飞宝（+1番）、德国（无宝硬胡+2番）、精吊、绑一炮、十三烂/七星十三烂、一炮多响、连庄、买码及全套自定义房间要求（字牌顺子模式、吃牌开关、点炮/自摸、起胡限制）。',
-    match_desc: '默认一圈4盘为一完整局（含连庄，打完4盘累计结算），可选两圈8盘或单盘',
+    desc: '参考抚州同城游正宗玩法！136张牌，默认「风箭分顺」：东南西北任意三张不同风牌可成顺，中发白必须集齐「中发白」才成顺（不跨组混顺、不能中发发）！支持宝牌/飞宝（+1番）、德国（无宝硬胡+2番）、精吊、绑一炮、十三烂/七星十三烂、一炮多响、连庄、买码及全套自定义房间要求（字牌顺子模式、吃牌开关、点炮/自摸、起胡限制）。',
+    match_desc: '默认两圈8盘为一完整局（含连庄，可自定义1~99盘累计结算）',
     fixed: { mode: 'fuzhou' },
     rules: [
       {
-        key: 'match_len',
-        label: '完整局盘数',
-        default: '4',
-        options: [
-          ['4', '一圈4盘（推荐完整局）'],
-          ['8', '两圈8盘'],
-          ['1', '单盘快玩'],
-        ],
-      },
-      {
         key: 'honor_seq',
         label: '字牌顺子',
-        default: 'all7',
+        default: 'grouped',
         options: [
-          ['all7', '七字通顺（东南西北中发白任三张成顺）'],
-          ['grouped', '风箭分顺（东南西北 / 中发白各自成顺）'],
+          ['grouped', '同城游标准（东南西北任3张 / 必须中发白）'],
+          ['all7', '七字混顺（东南西北中发白任意3张不同）'],
           ['off', '关闭字牌顺子（仅刻子）'],
         ],
       },
@@ -742,19 +672,9 @@ export const GAMES: GameDefinition[] = [
     seats: 4,
     min_players: 4,
     desc: '江西赣州流行打法。136张，翻牌定精（万能牌），不可吃牌只能碰和杠。支持十三烂、七星十三烂、七对、碰碰胡、德国硬胡（+2番）、有精加番、杠上开花与抢杠胡。',
-    match_desc: '默认一圈4盘为一完整局（累计4盘净分决出胜者），可选两圈8盘或单盘',
+    match_desc: '默认两圈8盘为一完整局（可自定义1~99盘，累计净分决出胜者）',
     fixed: { mode: 'ganzhou' },
     rules: [
-      {
-        key: 'match_len',
-        label: '完整局盘数',
-        default: '4',
-        options: [
-          ['4', '一圈4盘（推荐完整局）'],
-          ['8', '两圈8盘'],
-          ['1', '单盘快玩'],
-        ],
-      },
       {
         key: 'jing',
         label: '正精万能牌',
@@ -796,15 +716,15 @@ export const GAMES: GameDefinition[] = [
     counts: [2, 3, 4, 6],
     offline_seats: 2,
     desc: '2、3、4、6人（5人时自动补一个电脑）。六角星棋盘，把自己的棋子全部移到正对面的角。可以走一步到相邻空位，也可以跳过一颗棋子，能连续跳。进了终点的棋子不能再出来；自己的棋子全部进入终点就算到达（如果终点被别人的棋子堵住，60轮后终点填满且有自己的棋子也算到达）。单机默认和1个电脑下，想多人在房间里把空位设为电脑。',
-    match_desc: '默认三局两胜（先赢2盘算赢一完整局），可选单盘或全员排完名次',
+    match_desc: '默认5盘一局（可自定义1~99盘，打满按胜场决胜，也可切换过半提前胜）',
     rules: [
       {
-        key: 'match_format',
-        label: '赛制',
-        default: 'bo3',
+        key: 'match_mode',
+        label: '胜负赛制',
+        default: 'total',
         options: [
-          ['bo3', '三局两胜（先赢2盘算一局）'],
-          ['1', '单盘定胜负'],
+          ['total', '打满设定盘数（按胜场决胜）'],
+          ['bo', '抢胜制（先赢过半提前结束）'],
         ],
       },
       {
@@ -853,15 +773,15 @@ export const GAMES: GameDefinition[] = [
     seats: 2,
     min_players: 2,
     desc: '2人，红先黑后。马蹩腿、象塞眼、象不过河、炮隔一子吃、将帅不能照面、兵过河才能横走，都按标准规则判断；送将的棋走不了。把对方将死或困毙就赢，可以认输；走满150回合判和。电脑有三档难度。',
-    match_desc: '默认三局两胜（先赢2盘算赢一完整局，每盘互换红黑），可选单盘定胜负',
+    match_desc: '默认5盘一局（可自定义1~99盘，每盘轮换红黑，按总胜场决胜）',
     rules: [
       {
-        key: 'match_format',
-        label: '赛制',
-        default: 'bo3',
+        key: 'match_mode',
+        label: '胜负赛制',
+        default: 'total',
         options: [
-          ['bo3', '三局两胜（先赢2盘算一局）'],
-          ['1', '单盘定胜负'],
+          ['total', '打满设定盘数（按总胜场决胜）'],
+          ['bo', '抢胜制（先赢过半提前结束）'],
         ],
       },
       {
@@ -903,7 +823,7 @@ export const GAMES: GameDefinition[] = [
     seats: 4,
     min_players: 4,
     desc: '4人，对家一伙（座位1、3 对 座位2、4），中间有九宫兵站和弧形铁路。大子吃小子（司令>军长>师长>旅长>团长>营长>连长>排长>工兵），同级同归于尽；炸弹碰谁都同归于尽；工兵能挖地雷，其他棋子碰到地雷阵亡；行营里的棋子打不到；军旗放大本营，地雷放最后两排，炸弹不能放第一排；铁路上可以一直直走，只有工兵能在铁路上拐弯；司令阵亡亮军旗；扛走军旗或对方无棋可走就赢。开局可以交换自己棋子的位置布阵。 一方两家都出局就输。人不够自动补电脑。',
-    match_desc: '扛走对方军旗或对方全军出局即分胜负，完成一完整战役',
+    match_desc: '默认5局一轮（可自定义1~99局，每局扛走军旗或全军出局胜，累计积分决胜）',
     fixed: { board: '4' },
     rules: [
       {
@@ -935,7 +855,7 @@ export const GAMES: GameDefinition[] = [
     seats: 2,
     min_players: 2,
     desc: '2人陆战棋，两军隔着山界，只有三处能过（左右两条铁路和中间一条公路）。大子吃小子（司令>军长>师长>旅长>团长>营长>连长>排长>工兵），同级同归于尽；炸弹碰谁都同归于尽；工兵能挖地雷，其他棋子碰到地雷阵亡；行营里的棋子打不到；军旗放大本营，地雷放最后两排，炸弹不能放第一排；铁路上可以一直直走，只有工兵能在铁路上拐弯；司令阵亡亮军旗；扛走军旗或对方无棋可走就赢。开局可以交换自己棋子的位置布阵。',
-    match_desc: '扛走对方军旗或对方全军出局即算打完一完整局',
+    match_desc: '默认5局一轮（可自定义1~99局，累计积分决胜）',
     fixed: { board: '2' },
     rules: [
       {
@@ -966,18 +886,8 @@ export const GAMES: GameDefinition[] = [
     seats: 3,
     min_players: 3,
     desc: '3人，一副牌去掉大小王（16张玩法每人16张，15张玩法每人15张），谁先出完谁赢。牌型：单张、对子、连对、三带二、顺子、飞机、炸弹；最后一手可以少带。第一局拿♠3的人先出；有大必压；下家报单时出单张必须出最大的。没出完的人每剩一张输1分（剩1张不输），一张没出过的输双倍；炸弹另外每家给10分。人不够自动补电脑。',
-    match_desc: '默认3盘一完整局（累计3盘净分决出胜者结算），可选6盘或单盘',
+    match_desc: '默认8盘一完整局（可自定义1~99盘，打满按累计净分决出胜者）',
     rules: [
-      {
-        key: 'match_len',
-        label: '完整局盘数',
-        default: '3',
-        options: [
-          ['3', '3盘一局（推荐完整局）'],
-          ['6', '6盘一局'],
-          ['1', '单盘快玩'],
-        ],
-      },
       {
         key: 'deck',
         label: '牌数',
@@ -1026,18 +936,8 @@ export const GAMES: GameDefinition[] = [
     min_players: 2,
     offline_seats: 4,
     desc: '2~6人，每人3张牌。先下底注，可以闷着打（不看牌），看过牌的人下注要付双倍。轮到你可以跟注、加注、比牌（输的出局）或弃牌；筹码不够时可以孤注一掷和所有人比。牌型：豹子 > 顺金 > 金花 > 顺子 > 对子 > 单张，可选235吃豹子。',
-    match_desc: '默认打满5手或淘汰所有对手筹码才算打完一完整局，按最终净赢筹码计分',
+    match_desc: '默认12手一完整局或淘汰全部对手筹码（可自定义1~99手）',
     rules: [
-      {
-        key: 'match_hands',
-        label: '完整局手数',
-        default: '5',
-        options: [
-          ['5', '5手一局或清光筹码（推荐）'],
-          ['10', '10手一局或清光筹码'],
-          ['1', '单手快玩'],
-        ],
-      },
       {
         key: 'base',
         label: '底注',
@@ -1106,18 +1006,8 @@ export const GAMES: GameDefinition[] = [
     min_players: 1,
     offline_seats: 1,
     desc: '1~5个玩家一起对电脑庄家，比谁的点数更接近21点又不超过。A算1点或11点，J、Q、K算10点。先下注，再轮流要牌、停牌、加倍或分牌。庄家补牌到17点以上。赢了1赔1，黑杰克1赔1.5，平局退回。',
-    match_desc: '默认打满5手或筹码归零才算打完一完整局，按最终净赢筹码计分',
+    match_desc: '默认12手一完整局或筹码归零（可自定义1~99手）',
     rules: [
-      {
-        key: 'match_hands',
-        label: '完整局手数',
-        default: '5',
-        options: [
-          ['5', '5手一局（推荐完整局）'],
-          ['10', '10手一局'],
-          ['1', '单手快玩'],
-        ],
-      },
       {
         key: 'stack',
         label: '起始筹码',
@@ -1157,18 +1047,8 @@ export const GAMES: GameDefinition[] = [
     min_players: 2,
     offline_seats: 4,
     desc: '2~6人，每人两张底牌，加上五张公共牌，比谁凑出的5张牌最大。翻牌前、翻牌、转牌、河牌四轮下注：弃牌、过牌、跟注、加注、全下；有人全下时自动分边池。牌型从大到小：同花顺、四条、葫芦、同花、顺子、三条、两对、一对、高牌。',
-    match_desc: '默认打满5手或将对手筹码全部赢光才算打完一完整局，按净赢筹码计分',
+    match_desc: '默认12手一完整局或赢光对手筹码（可自定义1~99手）',
     rules: [
-      {
-        key: 'match_hands',
-        label: '完整局手数',
-        default: '5',
-        options: [
-          ['5', '5手一局或赢光筹码（推荐）'],
-          ['10', '10手一局或赢光筹码'],
-          ['1', '单手快玩'],
-        ],
-      },
       {
         key: 'stack',
         label: '起始筹码',
@@ -1209,7 +1089,7 @@ export const GAMES: GameDefinition[] = [
     min_players: 1,
     offline_seats: 1,
     desc: '大盘面高难度七槽三消连连看！默认「乱序迷阵」（每局随机生成大范围不规则交错堆叠、多岛屿与深浅盲堆，不再局限于规整金字塔），也可切换立体圣殿、金字塔、龟背双消与经典平面连线。点击顶层未被压住图案放入下方7个槽位，凑齐3个相同图案自动消除，槽位占满且无救场道具即判失败；默认30种水果/甜品/萌宠/星空宝物手绘矢量图案（支持切换麻将牌面）。',
-    match_desc: '消完全部立体图案或率先清盘者获胜（七槽占满爆槽且无道具救场即判定结束）',
+    match_desc: '默认5局一轮（可自定义1~99局，累计每局消牌胜负得分）',
     rules: [
       {
         key: 'mode',
@@ -1286,7 +1166,7 @@ export const GAMES: GameDefinition[] = [
     min_players: 1,
     offline_seats: 1,
     desc: '经典 Windows 单机纸牌（Klondike）。7列红黑交替从K往下接龙，4种花色按 A→K 收到右上角回收区即可通关。支持翻1张/翻3张、双击自动收牌、撤销、提示与一键全收。',
-    match_desc: '4种花色全部按 A→K 收回右上角回收区即通关算一完整局',
+    match_desc: '默认5局一轮（可自定义1~99局，收齐4花色A→K通关得分）',
     rules: [
       {
         key: 'draw',
@@ -1307,7 +1187,7 @@ export const GAMES: GameDefinition[] = [
     min_players: 1,
     offline_seats: 1,
     desc: '经典 Windows 单机蜘蛛纸牌。两副牌（104张）分成10列，同花色连续递减的牌可一起拖动，凑齐一组同花色 K→A 自动收起；填满所有列后点击发牌，收齐全部8组获胜。可选单花色、双花色或四花色。',
-    match_desc: '收齐全部8组同花色 K→A 即通关算一完整局',
+    match_desc: '默认5局一轮（可自定义1~99局，收齐8组K→A通关得分）',
     rules: [
       {
         key: 'suits',
@@ -1329,7 +1209,7 @@ export const GAMES: GameDefinition[] = [
     min_players: 1,
     offline_seats: 1,
     desc: '经典 Windows 单机空当接龙。52张牌全部明牌分成8列，左上角有4个临时空当可暂存单张牌，右上角按同花色 A→K 收齐全部牌即可获胜；支持按空当/空列数自动计算批量移动。',
-    match_desc: '4种花色全部按 A→K 收到右上角回收区即通关算一完整局',
+    match_desc: '默认5局一轮（可自定义1~99局，4种花色收齐通关得分）',
     rules: [],
   },
   {
@@ -1340,7 +1220,7 @@ export const GAMES: GameDefinition[] = [
     min_players: 1,
     offline_seats: 1,
     desc: '原汁原味 Windows 98/XP 经典扫雷。三维立体灰框、红字七段数码管计时与雷数、中间经典笑脸按钮（点击重开）。左键翻开（首击必不踩雷）、右键插旗/问号、点击数字自动扫开周围安全格；支持初级(9×9)、中级(16×16)、高级(30×16)。',
-    match_desc: '翻开全部安全格（或踩雷结束）即算一完整局',
+    match_desc: '默认5局一轮（可自定义1~99局，累计通关得分）',
     rules: [
       {
         key: 'diff',
@@ -1370,16 +1250,18 @@ export const GAMES: GameDefinition[] = [
     seats: 4,
     min_players: 4,
     desc: '经典 Windows XP/7 红心大战（Hearts）。每轮按“左传→右传→对传→不传”循环传3张牌；持♣2者首出，红心每张1分、♠Q记13分，分数越低越好；支持红心破心与猪羊全收（26分全收让其余三家+26分），人不够自动补电脑。',
-    match_desc: '持续打多轮直至有人总分达到目标分（默认100分）才算打完一完整局，最低分者胜',
+    match_desc: '每局打到目标分（默认100分，最低分胜），默认3局一轮（可自定义1~99局）',
     rules: [
       {
         key: 'target',
-        label: '结束分数',
+        label: '每局目标分',
         default: '100',
         options: [
-          ['100', '100分结束（经典）'],
+          ['26', '26分结束（极速）'],
           ['50', '50分结束（快速）'],
-          ['26', '单局决胜（26分）'],
+          ['100', '100分结束（经典）'],
+          ['150', '150分结束（加长）'],
+          ['200', '200分结束（耐久）'],
         ],
       },
       {
@@ -1400,7 +1282,7 @@ export const GAMES: GameDefinition[] = [
     seats: 4,
     min_players: 4,
     desc: '经典 Windows 单机拖拉机升级（拖拉机图标）。两副牌4人对家配合（你与对家对左右两家），亮主反主、庄家扣8张底牌、甩牌、拖拉机、抠底翻倍，从2打起赢了继续打3直到先打过A才算打完一局；还原经典绿桌面、白底锐角纸牌与蓝格牌背。',
-    match_desc: '从 2 打到过 A 才算打完一完整局（每副赢后自动升级继续下一副）',
+    match_desc: '每局从 2 打到过 A，默认3局一轮（可自定义1~99局，累计每局胜负分）',
     rules: [
       {
         key: 'match_end',
@@ -1501,6 +1383,104 @@ export function isMultiplierScoreGame(id: string): boolean {
   return MULTIPLIER_SCORE_GAMES.has(id);
 }
 
+export interface MatchCountConfig {
+  key: 'match_len' | 'match_hands';
+  label: string;
+  unit: string;
+  defaultVal: string;
+  presets: string[];
+  isInternal: boolean;
+}
+
+const INTERNAL_MATCH_LEN_GAMES = new Set([
+  'doudizhu',
+  'doudizhu4',
+  'paodekuai',
+  'xuezhan',
+  'tuidao',
+  'dazhong',
+  'jiangxi',
+  'fuzhou',
+  'ganzhou',
+  'gomoku',
+  'xiangqi',
+  'checkers',
+]);
+
+const MATCH_HANDS_GAMES = new Set(['zhajinhua', 'blackjack', 'texas']);
+const BOARD_MATCH_GAMES = new Set(['gomoku', 'xiangqi', 'checkers']);
+const LONG_SERIES_GAMES = new Set(['hearts', 'tuolaji', 'jx27king', 'wintractor']);
+const CHESS_SERIES_GAMES = new Set(['junqi', 'junqi2']);
+
+export function isInternalMatchCountGame(id: string): boolean {
+  return INTERNAL_MATCH_LEN_GAMES.has(id) || MATCH_HANDS_GAMES.has(id);
+}
+
+export function getMatchCountConfig(id: string): MatchCountConfig {
+  if (MATCH_HANDS_GAMES.has(id)) {
+    return {
+      key: 'match_hands',
+      label: '完整局手数',
+      unit: '手',
+      defaultVal: '12',
+      presets: ['5', '10', '12', '20', '30'],
+      isInternal: true,
+    };
+  }
+  if (BOARD_MATCH_GAMES.has(id)) {
+    return {
+      key: 'match_len',
+      label: '对局盘数',
+      unit: '盘',
+      defaultVal: '5',
+      presets: ['3', '5', '7', '10', '12'],
+      isInternal: true,
+    };
+  }
+  if (INTERNAL_MATCH_LEN_GAMES.has(id)) {
+    return {
+      key: 'match_len',
+      label: '完整局盘数',
+      unit: '盘',
+      defaultVal: '8',
+      presets: ['4', '8', '12', '16', '24'],
+      isInternal: true,
+    };
+  }
+  if (LONG_SERIES_GAMES.has(id)) {
+    return {
+      key: 'match_len',
+      label: '对局局数',
+      unit: '局',
+      defaultVal: '3',
+      presets: ['1', '2', '3', '5', '8'],
+      isInternal: false,
+    };
+  }
+  if (CHESS_SERIES_GAMES.has(id)) {
+    return {
+      key: 'match_len',
+      label: '对局局数',
+      unit: '局',
+      defaultVal: '5',
+      presets: ['3', '5', '7', '10', '12'],
+      isInternal: false,
+    };
+  }
+  return {
+    key: 'match_len',
+    label: '对局局数',
+    unit: '局',
+    defaultVal: '5',
+    presets: ['3', '5', '8', '10', '15'],
+    isInternal: false,
+  };
+}
+
+export function defaultMatchCount(id: string): string {
+  return getMatchCountConfig(id).defaultVal;
+}
+
 export function defaultRoundPoints(id: string): string {
   return MULTIPLIER_SCORE_GAMES.has(id) ? '1' : '10';
 }
@@ -1518,8 +1498,10 @@ export function getGame(id: string): GameDefinition | undefined {
 }
 
 export function defaultRules(id: string): Record<string, string> {
+  const countCfg = getMatchCountConfig(id);
   const out: Record<string, string> = {
     round_points: defaultRoundPoints(id),
+    [countCfg.key]: countCfg.defaultVal,
   };
   const g = getGame(id);
   if (!g) return out;

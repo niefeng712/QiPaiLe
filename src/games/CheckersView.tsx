@@ -38,9 +38,16 @@ export function checkersStatusText(s: Record<string, unknown>, seat: number, nam
   for (let i = 5; i >= 0; i--) {
     ev = ev.replaceAll(`座位${i + 1}`, nm(names, i));
   }
+  const ml = Number(s.match_len ?? 1);
+  const mm = String(s.match_mode ?? 'total');
   const tw = Number(s.target_wins ?? 1);
   const sr = Number(s.sub_round ?? 1);
-  const prog = tw > 1 ? `第${sr}盘(先赢${tw}盘胜) ｜ ` : '';
+  const prog =
+    ml > 1
+      ? mm === 'bo'
+        ? `第${sr}盘(先赢${tw}盘胜) ｜ `
+        : `第${sr}/${ml}盘 ｜ `
+      : '';
   if (s.over) {
     const rk = (s.ranking as number[]) ?? [];
     const parts = rk.map((v, i) => `${i + 1}.${nm(names, Number(v))}`);
@@ -347,7 +354,9 @@ export const CheckersView: React.FC<PokerViewProps> = ({ state, mySeat, names })
             onClick={() => Net.sendAction({ type: 'next_hand' })}
             className="pointer-events-auto min-w-[160px] h-12 px-6 rounded-xl bg-[#d9a521] hover:bg-[#e8b632] text-[#2b1d00] font-bold text-lg shadow-xl border border-[#ffe066] whitespace-nowrap cursor-pointer"
           >
-            继续第 {Number(state.sub_round ?? 1) + 1} 盘（先赢{Number(state.target_wins ?? 2)}盘胜）
+            {String(state.match_mode ?? 'total') === 'bo'
+              ? `继续第 ${Number(state.sub_round ?? 1) + 1} 盘（先赢${Number(state.target_wins ?? 2)}盘胜）`
+              : `继续下一盘（第 ${Number(state.sub_round ?? 1) + 1}/${Number(state.match_len ?? 5)} 盘）`}
           </button>
         </div>
       )}

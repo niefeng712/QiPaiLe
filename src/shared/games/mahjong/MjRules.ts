@@ -599,8 +599,8 @@ export function hasHonorStraightMeld(
     if (m.k === 'chi' && Math.floor(m.tiles[0] / 4) >= 27) return true;
   }
   const h = c.slice(27, 34);
-  if (wild >= 27) {
-    // check if removing any valid 3-honor straight leaves a valid winning hand
+  if (wild >= 0 && c[wild] > 0) {
+    // check if removing any valid 3-honor straight (using at least 1 real honor) leaves a valid winning hand
     for (let a = 27; a < 34; a++) {
       for (let b = a + 1; b < 34; b++) {
         for (let d = b + 1; d < 34; d++) {
@@ -611,7 +611,7 @@ export function hasHonorStraightMeld(
             if (t !== wild && copy[t] > 0) copy[t]--;
             else wUsed++;
           }
-          if (copy[wild] < wUsed) continue;
+          if (wUsed > 2 || copy[wild] < wUsed) continue;
           copy[wild] -= wUsed;
           if (isWinWild(copy, melds.length + 1, wild, false, false, false, honorSeq)) return true;
         }

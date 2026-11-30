@@ -150,8 +150,8 @@ export class TexasLogic implements GameLogic {
 
   setup(seatList: number[], gameRules: Record<string, unknown>, rn = 1): void {
     this.rules = { ...gameRules };
-    const mh = Number(this.rules.match_hands ?? '5');
-    this.matchHands = Number.isFinite(mh) && mh >= 1 ? Math.trunc(mh) : 5;
+    const mh = Number(this.rules.match_hands ?? '12');
+    this.matchHands = Number.isFinite(mh) && mh >= 1 ? Math.min(99, Math.trunc(mh)) : 12;
     this.matchHand = 1;
     const st = Number(this.rules.stack ?? 1000);
     this.stack = Number.isFinite(st) && st > 0 ? st : 1000;

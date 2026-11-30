@@ -110,8 +110,8 @@ export class MahjongLogic implements GameLogic {
     this.mode = String(this.rules.mode ?? 'xuezhan');
     if (!MODE_NAMES[this.mode]) this.mode = 'xuezhan';
     this.nTypes = this.mode === 'xuezhan' ? 27 : 34;
-    const ml = Number(this.rules.match_len ?? '4');
-    this.matchLen = Number.isFinite(ml) && ml >= 1 ? Math.trunc(ml) : 4;
+    const ml = Number(this.rules.match_len ?? '8');
+    this.matchLen = Number.isFinite(ml) && ml >= 1 ? Math.min(99, Math.trunc(ml)) : 8;
     this.matchRound = 1;
     this.matchScores = this._four(0);
     const cp = String(this.rules.cap ?? '4');
@@ -128,8 +128,8 @@ export class MahjongLogic implements GameLogic {
     this.maN = (this.mode === 'tuidao' || this.mode === 'fuzhou') && /^\d+$/.test(mv) ? Number(mv) : 0;
 
     if (this.mode === 'fuzhou') {
-      const hs = String(this.rules.honor_seq ?? 'all7');
-      this.honorSeq = hs === 'off' || hs === 'grouped' || hs === 'all7' ? hs : 'all7';
+      const hs = String(this.rules.honor_seq ?? 'grouped');
+      this.honorSeq = hs === 'off' || hs === 'grouped' || hs === 'all7' ? hs : 'grouped';
       this.allowLan13 = String(this.rules.lan13 ?? 'on') === 'on';
       this.bangYiPao = String(this.rules.bangyipao ?? 'on') === 'on';
       this.minFanRule = String(this.rules.min_fan ?? '0');

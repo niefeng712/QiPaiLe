@@ -11,9 +11,17 @@ function nm(n: string[], i: number): string {
 export function xiangqiStatusText(s: Record<string, unknown>, seat: number, names: string[]): string {
   const rs = Number(s.red_seat ?? 0);
   const bs = Number(s.black_seat ?? 1);
+  const ml = Number(s.match_len ?? 1);
+  const mm = String(s.match_mode ?? 'total');
   const tw = Number(s.target_wins ?? 1);
+  const sr = Number(s.sub_round ?? 1);
   const mw = (s.match_wins as Record<string, number>) ?? {};
-  const scoreTxt = tw > 1 ? `三局两胜(${Number(mw['0'] ?? 0)}:${Number(mw['1'] ?? 0)}) · ` : '';
+  const scoreTxt =
+    ml > 1
+      ? mm === 'bo'
+        ? `第${sr}盘/先赢${tw}盘(${Number(mw['0'] ?? 0)}:${Number(mw['1'] ?? 0)}) · `
+        : `第${sr}/${ml}盘(${Number(mw['0'] ?? 0)}:${Number(mw['1'] ?? 0)}) · `
+      : '';
   const head = `${scoreTxt}红：${nm(names, rs)} 黑：${nm(names, bs)} ｜ `;
   const ev = String(s.event ?? '');
   if (s.over) {
@@ -288,7 +296,9 @@ export const XiangqiView: React.FC<PokerViewProps> = ({ state, mySeat }) => {
             onClick={() => Net.sendAction({ type: 'next_hand' })}
             className="pointer-events-auto min-w-[160px] h-12 px-6 rounded-xl bg-[#d9a521] hover:bg-[#e8b632] text-[#2b1d00] font-bold text-lg shadow-xl border border-[#ffe066] whitespace-nowrap cursor-pointer"
           >
-            继续第 {Number(state.sub_round ?? 1) + 1} 盘（先赢{Number(state.target_wins ?? 2)}盘胜）
+            {String(state.match_mode ?? 'total') === 'bo'
+              ? `继续第 ${Number(state.sub_round ?? 1) + 1} 盘（先赢${Number(state.target_wins ?? 2)}盘胜）`
+              : `继续下一盘（第 ${Number(state.sub_round ?? 1) + 1}/${Number(state.match_len ?? 5)} 盘）`}
           </button>
         </div>
       )}

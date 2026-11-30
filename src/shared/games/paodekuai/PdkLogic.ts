@@ -54,8 +54,8 @@ export class PdkLogic implements GameLogic {
   setup(_players: number[], gameRules: Record<string, unknown>, rn = 1): void {
     this.rules = { ...gameRules };
     this.must = String(this.rules.must ?? 'on') === 'on';
-    const ml = Number(this.rules.match_len ?? '3');
-    this.matchLen = Number.isFinite(ml) && ml >= 1 ? Math.trunc(ml) : 3;
+    const ml = Number(this.rules.match_len ?? '8');
+    this.matchLen = Number.isFinite(ml) && ml >= 1 ? Math.min(99, Math.trunc(ml)) : 8;
     this.matchRound = 1;
     this.matchScores = [0, 0, 0];
     this.matchOver = false;

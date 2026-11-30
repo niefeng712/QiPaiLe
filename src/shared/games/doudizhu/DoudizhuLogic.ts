@@ -68,9 +68,9 @@ export class DoudizhuLogic implements GameLogic {
     this.rules = { ...gameRules };
     this.n = String(this.rules.players ?? '3') === '4' ? 4 : 3;
     this.decks = this.n === 4 ? 2 : 1;
-    const defLen = this.n === 4 ? 4 : 3;
+    const defLen = 8;
     const ml = Number(this.rules.match_len ?? defLen);
-    this.matchLen = Number.isFinite(ml) && ml >= 1 ? Math.trunc(ml) : defLen;
+    this.matchLen = Number.isFinite(ml) && ml >= 1 ? Math.min(99, Math.trunc(ml)) : defLen;
     this.matchRound = 1;
     this.matchOver = false;
     this.matchScores = this._filled(0);

@@ -87,8 +87,8 @@ export class HeartsLogic implements GameLogic {
 
   setup(_players: number[], rules: Record<string, unknown>, _rn?: number): void {
     this.rules = { ...rules };
-    const tgt = Number(rules.target ?? 100);
-    this.targetScore = tgt === 26 || tgt === 50 || tgt === 100 ? tgt : 100;
+    const tgt = Math.trunc(Number(rules.target ?? 100));
+    this.targetScore = Number.isFinite(tgt) && tgt >= 10 ? Math.min(999, tgt) : 100;
     this.moonMode = String(rules.moon ?? 'opp') === 'self' ? 'self' : 'opp';
     this.subRound = 1;
     this.totalScores = [0, 0, 0, 0];

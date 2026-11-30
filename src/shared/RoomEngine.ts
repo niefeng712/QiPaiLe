@@ -1,4 +1,11 @@
-import { defaultRoundPoints, defaultRules, getGame } from './GameRegistry.ts';
+import {
+  defaultMatchCount,
+  defaultRoundPoints,
+  defaultRules,
+  getGame,
+  getMatchCountConfig,
+  isInternalMatchCountGame,
+} from './GameRegistry.ts';
 import { createGameLogic } from './games/factory.ts';
 import type { GameLogic, PublicRoomSummary, RoomData, RoundScoreEntry, SeatInfo } from './types.ts';
 
@@ -62,6 +69,13 @@ export class RoomEngine {
   private botChatTimer: ReturnType<typeof setTimeout> | null = null;
   private realtimeTimer: ReturnType<typeof setInterval> | null = null;
   private destroyed = false;
+  private seriesTotal = 1;
+  private seriesRound = 0;
+  private seriesCompleted = 0;
+  private seriesOver = false;
+  private seriesScores: Record<string, number> = {};
+  private seriesWins: Record<string, number> = {};
+  private seriesWinners: number[] = [];
 
   constructor(
     id: string,
@@ -80,6 +94,15 @@ export class RoomEngine {
     }
     const cleanName = hostName.trim().slice(0, 12) || '玩家';
     const mergedRules = { ...defaultRules(gameId), ...rules };
+    const countCfg = getMatchCountConfig(gameId);
+    const rawPts = Math.trunc(Number(mergedRules.round_points ?? defaultRoundPoints(gameId)));
+    mergedRules.round_points = String(
+      Number.isFinite(rawPts) && rawPts >= 1 ? Math.min(9999, rawPts) : Number(defaultRoundPoints(gameId)),
+    );
+    const rawCnt = Math.trunc(Number(mergedRules[countCfg.key] ?? countCfg.defaultVal));
+    mergedRules[countCfg.key] = String(
+      Number.isFinite(rawCnt) && rawCnt >= 1 ? Math.min(99, rawCnt) : Number(countCfg.defaultVal),
+    );
     let seatCount = g.seats ?? 2;
     let offlineSeats = g.offline_seats ?? seatCount;
     if (gameId === 'jx27king') {
@@ -190,12 +213,38 @@ export class RoomEngine {
   private publicStateFor(seat: number): Record<string, unknown> {
     if (!this.logic) return {};
     const s = this.logic.getStateFor ? this.logic.getStateFor(seat) : this.logic.getState();
+    const externalSeries = !isInternalMatchCountGame(this.room.game_id);
+    const isOver = this.logic.isOver();
     return {
       ...s,
       game_id: this.room.game_id,
       round: this.round,
       turn_time: this.turnTime(),
+      ...(externalSeries
+        ? {
+            series_mode: true,
+            series_round: this.seriesRound,
+            series_total: this.seriesTotal,
+            series_completed: this.seriesCompleted,
+            series_sub_over: isOver && !this.seriesOver,
+            series_over: this.seriesOver,
+            series_scores: { ...this.seriesScores },
+            series_wins: { ...this.seriesWins },
+            series_winners: [...this.seriesWinners],
+          }
+        : {
+            series_mode: false,
+            series_sub_over: false,
+            series_over: isOver,
+          }),
     };
+  }
+
+  private seriesTarget(): number {
+    const fallback = Number(defaultMatchCount(this.room.game_id)) || 5;
+    const raw = Math.trunc(Number(this.room.rules.match_len ?? fallback));
+    if (!Number.isFinite(raw) || raw < 1) return fallback;
+    return Math.min(99, raw);
   }
 
   private roundPoints(): number {
@@ -246,6 +295,52 @@ export class RoomEngine {
     }
 
     this.room.scores = tot;
+    if (!isInternalMatchCountGame(this.room.game_id)) {
+      const nextSeriesScores = { ...this.seriesScores };
+      const nextSeriesWins = { ...this.seriesWins };
+      for (const [k, delta] of Object.entries(deltas)) {
+        nextSeriesScores[k] = Number(nextSeriesScores[k] ?? 0) + delta;
+        const seatIdx = Number(k);
+        if (winners.includes(seatIdx)) {
+          nextSeriesWins[k] = Number(nextSeriesWins[k] ?? 0) + 1;
+        } else if (nextSeriesWins[k] === undefined) {
+          nextSeriesWins[k] = 0;
+        }
+      }
+      this.seriesScores = nextSeriesScores;
+      this.seriesWins = nextSeriesWins;
+      this.seriesCompleted += 1;
+      this.seriesOver = this.seriesCompleted >= this.seriesTotal;
+      if (this.seriesOver) {
+        const activeSeats: number[] = [];
+        for (let i = 0; i < this.room.seats.length; i++) {
+          if (this.room.seats[i].kind !== 'empty') activeSeats.push(i);
+        }
+        if (activeSeats.length === 1) {
+          const s0 = activeSeats[0];
+          const w0 = Number(this.seriesWins[String(s0)] ?? 0);
+          this.seriesWinners = w0 > this.seriesTotal / 2 ? [s0] : [];
+        } else if (activeSeats.length >= 2) {
+          let bestScore = -Infinity;
+          let bestWins = -Infinity;
+          let bestSeats: number[] = [];
+          for (const s of activeSeats) {
+            const sc = Number(this.seriesScores[String(s)] ?? 0);
+            const wn = Number(this.seriesWins[String(s)] ?? 0);
+            if (sc > bestScore || (sc === bestScore && wn > bestWins)) {
+              bestScore = sc;
+              bestWins = wn;
+              bestSeats = [s];
+            } else if (sc === bestScore && wn === bestWins) {
+              bestSeats.push(s);
+            }
+          }
+          this.seriesWinners = bestSeats;
+        } else {
+          this.seriesWinners = [];
+        }
+      }
+    }
     const entry: RoundScoreEntry = {
       round: this.round,
       deltas,
@@ -336,10 +431,23 @@ export class RoomEngine {
     } else if (t === 'rule' && peer === this.hostPeer) {
       const key = String(msg.key ?? '');
       const val = String(msg.value ?? '');
-      const canEdit = !this.room.playing || (key === 'round_points' && (this.logic?.isOver() ?? false));
+      const countCfg = getMatchCountConfig(this.room.game_id);
+      const isCountKey = key === 'match_len' || key === 'match_hands' || key === countCfg.key;
+      const canEdit =
+        !this.room.playing ||
+        ((key === 'round_points' || isCountKey) && (this.logic?.isOver() ?? false));
       if (canEdit && key) {
         if (key === 'round_points') {
-          const parsed = Math.max(1, Math.min(9999, Math.trunc(Number(val)) || Number(defaultRoundPoints(this.room.game_id))));
+          const parsed = Math.max(
+            1,
+            Math.min(9999, Math.trunc(Number(val)) || Number(defaultRoundPoints(this.room.game_id))),
+          );
+          this.room.rules[key] = String(parsed);
+        } else if (key === 'match_len' || key === 'match_hands') {
+          const parsed = Math.max(
+            1,
+            Math.min(99, Math.trunc(Number(val)) || Number(defaultMatchCount(this.room.game_id))),
+          );
           this.room.rules[key] = String(parsed);
         } else {
           this.room.rules[key] = val;
@@ -372,6 +480,13 @@ export class RoomEngine {
     this.clearTimers();
     this.room.playing = false;
     this.logic = null;
+    this.seriesTotal = 1;
+    this.seriesRound = 0;
+    this.seriesCompleted = 0;
+    this.seriesOver = false;
+    this.seriesScores = {};
+    this.seriesWins = {};
+    this.seriesWinners = [];
     this.broadcastRoom();
   }
 
@@ -450,6 +565,25 @@ export class RoomEngine {
     this.timeouts = {};
     this.round += 1;
     this.tallied = false;
+    if (!isInternalMatchCountGame(this.room.game_id)) {
+      if (this.seriesOver) {
+        this.seriesCompleted = 0;
+        this.seriesOver = false;
+        this.seriesScores = {};
+        this.seriesWins = {};
+        this.seriesWinners = [];
+      }
+      this.seriesTotal = this.seriesTarget();
+      this.seriesRound = Math.min(this.seriesTotal, this.seriesCompleted + 1);
+    } else {
+      this.seriesTotal = 1;
+      this.seriesRound = 1;
+      this.seriesCompleted = 0;
+      this.seriesOver = false;
+      this.seriesScores = {};
+      this.seriesWins = {};
+      this.seriesWinners = [];
+    }
     const initScores = { ...this.room.scores };
     for (const s of players) {
       const k = String(s);

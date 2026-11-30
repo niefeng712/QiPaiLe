@@ -14,8 +14,9 @@ export class XiangqiLogic implements GameLogic {
   players: number[] = [0, 1];
   rules: Record<string, string> = {};
   baseRoundNo = 1;
-  matchFormat = 'bo3';
-  targetWins = 2;
+  matchLen = 5;
+  matchMode: 'total' | 'bo' = 'total';
+  targetWins = 5;
   subRound = 1;
   matchWins: Record<number, number> = { 0: 0, 1: 0 };
   phase = 'play';
@@ -38,8 +39,13 @@ export class XiangqiLogic implements GameLogic {
     this.players = [Number(players[0]), Number(players[1])];
     this.rules = { ...rules };
     this.baseRoundNo = Math.max(1, rn);
-    this.matchFormat = String(rules.match_format ?? 'bo3') === '1' ? '1' : 'bo3';
-    this.targetWins = this.matchFormat === 'bo3' ? 2 : 1;
+    const legacy = String(rules.match_format ?? '');
+    const defLen = legacy === '1' ? 1 : legacy === 'bo3' ? 3 : 5;
+    const ml = Number(rules.match_len ?? defLen);
+    this.matchLen = Number.isFinite(ml) && ml >= 1 ? Math.min(99, Math.trunc(ml)) : defLen;
+    const mm = rules.match_mode !== undefined ? String(rules.match_mode) : legacy === 'bo3' ? 'bo' : 'total';
+    this.matchMode = mm === 'bo' ? 'bo' : 'total';
+    this.targetWins = this.matchMode === 'bo' ? Math.floor(this.matchLen / 2) + 1 : this.matchLen;
     this.subRound = 1;
     this.matchWins = { [this.players[0]]: 0, [this.players[1]]: 0 };
     this.matchWinner = -1;
@@ -69,7 +75,7 @@ export class XiangqiLogic implements GameLogic {
     this.winner = -1;
     this.resigned = false;
     this.captured = { '1': [], '-1': [] };
-    const prefix = this.targetWins > 1 ? `第${this.subRound}盘（${this.matchWins[0]}-${this.matchWins[1]}）：` : '';
+    const prefix = this.matchLen > 1 ? `第${this.subRound}/${this.matchLen}盘（${this.matchWins[0]}-${this.matchWins[1]}）：` : '';
     this.event = `${prefix}游戏开始，红方先走`;
   }
 
@@ -107,16 +113,29 @@ export class XiangqiLogic implements GameLogic {
     if (winSeat >= 0) {
       this.matchWins[winSeat] = (this.matchWins[winSeat] ?? 0) + 1;
     }
-    if (winSeat >= 0 && this.matchWins[winSeat] >= this.targetWins) {
-      this.matchWinner = winSeat;
-      this.over = true;
-      this.phase = 'done';
-      if (this.targetWins > 1) {
-        this.event += `｜ 比分 ${this.matchWins[0]}:${this.matchWins[1]}，赢得整场三局两胜！`;
+    const doneBo = this.matchMode === 'bo' && winSeat >= 0 && this.matchWins[winSeat] >= this.targetWins;
+    const doneTotal = this.matchMode === 'total' && this.subRound >= this.matchLen;
+    const doneSingleDraw = isDraw && this.matchLen === 1;
+    if (doneBo || doneTotal || doneSingleDraw) {
+      const w0 = this.matchWins[this.players[0]] ?? 0;
+      const w1 = this.matchWins[this.players[1]] ?? 0;
+      if (this.matchMode === 'bo' && winSeat >= 0) {
+        this.matchWinner = winSeat;
+      } else if (w0 > w1) {
+        this.matchWinner = this.players[0];
+        this.draw = false;
+      } else if (w1 > w0) {
+        this.matchWinner = this.players[1];
+        this.draw = false;
+      } else {
+        this.matchWinner = -1;
+        this.draw = true;
       }
-    } else if (isDraw && this.targetWins === 1) {
       this.over = true;
       this.phase = 'done';
+      if (this.matchLen > 1) {
+        this.event += `｜ 比分 ${w0}:${w1}，${this.matchWinner >= 0 ? '整场结束！' : '整场和棋！'}`;
+      }
     } else {
       this.over = false;
       this.phase = 'round_end';
@@ -189,7 +208,8 @@ export class XiangqiLogic implements GameLogic {
     return {
       phase: this.phase,
       sub_over: this.phase === 'round_end',
-      match_format: this.matchFormat,
+      match_len: this.matchLen,
+      match_mode: this.matchMode,
       target_wins: this.targetWins,
       sub_round: this.subRound,
       match_wins: { ...this.matchWins },

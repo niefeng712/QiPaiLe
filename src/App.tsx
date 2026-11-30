@@ -9,10 +9,12 @@ import { CHAT_PHRASES, Net } from './net/NetClient';
 import {
   CATS,
   GAMES,
+  defaultMatchCount,
   defaultRoundPoints,
   defaultRules,
   gameIcon,
   getGame,
+  getMatchCountConfig,
   isMultiplierScoreGame,
   readyCount,
 } from './shared/GameRegistry';
@@ -20,6 +22,7 @@ import {
 const SETTINGS_KEY = 'qipaile_settings';
 const STATS_KEY = 'qipaile_stats';
 const ROUND_PTS_KEY = 'qipaile_round_pts';
+const MATCH_LEN_KEY = 'qipaile_match_len';
 
 interface StoredSettings {
   name: string;
@@ -107,7 +110,145 @@ function saveRoundPtsMap(map: Record<string, string>): void {
   }
 }
 
+function loadMatchLenMap(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(MATCH_LEN_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      const n = Math.trunc(Number(v));
+      if (Number.isFinite(n) && n >= 1 && n <= 99) out[k] = String(n);
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function saveMatchLenMap(map: Record<string, string>): void {
+  try {
+    localStorage.setItem(MATCH_LEN_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 const SCORE_PRESETS = ['1', '5', '10', '20', '50', '100'];
+
+interface NumberPresetControlProps {
+  value: string;
+  fallback: string;
+  min: number;
+  max: number;
+  presets: string[];
+  unit: string;
+  disabled?: boolean;
+  variant?: 'lobby' | 'room';
+  onCommit: (nextVal: string) => void;
+  onSelectClick?: () => void;
+}
+
+function NumberPresetControl({
+  value,
+  fallback,
+  min,
+  max,
+  presets,
+  unit,
+  disabled = false,
+  variant = 'lobby',
+  onCommit,
+  onSelectClick,
+}: NumberPresetControlProps) {
+  const [draft, setDraft] = useState(value);
+
+  useEffect(() => {
+    setDraft(value);
+  }, [value]);
+
+  const commitDraft = (rawText: string) => {
+    const cleaned = rawText.trim();
+    const n = Math.trunc(Number(cleaned));
+    const next =
+      cleaned !== '' && Number.isFinite(n)
+        ? String(Math.max(min, Math.min(max, n)))
+        : fallback;
+    setDraft(next);
+    if (next !== value) {
+      onCommit(next);
+    }
+  };
+
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {presets.map((pv) => {
+        const active = value === pv;
+        const cls =
+          variant === 'room'
+            ? `px-3 py-1.5 rounded-lg text-sm font-bold border whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-65 tabular-nums ${
+                active
+                  ? 'bg-[#d9a521] border-[#ffe066] text-[#2b1d00]'
+                  : 'bg-[#103a27] border-white/25 text-white hover:bg-white/15'
+              }`
+            : `px-2.5 py-0.5 rounded-lg border text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors tabular-nums ${
+                active
+                  ? 'bg-[#d9a521] border-[#ffe066] text-[#2b1d00]'
+                  : 'bg-black/35 border-white/20 text-white/85 hover:bg-white/15'
+              }`;
+        return (
+          <button
+            key={pv}
+            type="button"
+            disabled={disabled}
+            onClick={() => {
+              onSelectClick?.();
+              setDraft(pv);
+              onCommit(pv);
+            }}
+            className={cls}
+          >
+            {pv}
+            {unit}
+          </button>
+        );
+      })}
+      <label className="flex items-center gap-1 text-xs text-white/80 ml-1 shrink-0">
+        <span>自定义</span>
+        <input
+          type="number"
+          min={min}
+          max={max}
+          disabled={disabled}
+          value={draft}
+          onChange={(e) => {
+            const raw = e.target.value;
+            setDraft(raw);
+            const cleaned = raw.trim();
+            if (cleaned !== '') {
+              const n = Math.trunc(Number(cleaned));
+              if (Number.isFinite(n) && n >= min && n <= max) {
+                onCommit(String(n));
+              }
+            }
+          }}
+          onBlur={() => commitDraft(draft)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              commitDraft(draft);
+              (e.currentTarget as HTMLInputElement).blur();
+            }
+          }}
+          className={
+            variant === 'room'
+              ? 'w-16 px-2 py-1.5 rounded-lg bg-[#103a27] border border-white/25 focus:border-[#ffe066] focus:outline-none text-white text-sm text-center font-bold tabular-nums disabled:opacity-65'
+              : 'w-16 px-2 py-0.5 rounded-lg bg-black/40 border border-white/25 focus:border-[#ffe066] focus:outline-none text-white text-xs text-center font-bold tabular-nums'
+          }
+        />
+      </label>
+    </div>
+  );
+}
 
 function formatRankLabel(r: number): string {
   if (r > 14) return '过A';
@@ -120,31 +261,44 @@ function formatRankLabel(r: number): string {
 
 function matchProgressLabel(gid: string, st: Record<string, unknown>): string {
   const mr = Number(st.round ?? 1);
-  if (gid === 'tuolaji' || gid === 'wintractor') {
-    const lvs = (st.levels as number[]) ?? [2, 2];
-    const tgt = formatRankLabel(Number(st.target_lv ?? 14));
-    return `第${mr}局 · 第${Number(st.rounds ?? 0) + 1}副（${formatRankLabel(Number(lvs[0] ?? 2))} vs ${formatRankLabel(Number(lvs[1] ?? 2))}，过${tgt}结束）`;
+  if (st.series_mode) {
+    const sr = Number(st.series_round ?? 1);
+    const stotal = Number(st.series_total ?? 1);
+    const seriesPrefix = stotal > 1 ? `第${sr}/${stotal}局` : `第${sr}局`;
+    if (gid === 'tuolaji' || gid === 'wintractor') {
+      const lvs = (st.levels as number[]) ?? [2, 2];
+      const tgt = formatRankLabel(Number(st.target_lv ?? 14));
+      return `${seriesPrefix} · 第${Number(st.rounds ?? 0) + 1}副（${formatRankLabel(Number(lvs[0] ?? 2))} vs ${formatRankLabel(Number(lvs[1] ?? 2))}，过${tgt}结束）`;
+    }
+    if (gid === 'jx27king') {
+      const lvs = (st.levels as number[]) ?? [2, 2, 2];
+      const tgt = formatRankLabel(Number(st.target_lv ?? 14));
+      const lvStr = lvs.map((v) => formatRankLabel(Number(v ?? 2))).join('/');
+      return `${seriesPrefix} · 第${Number(st.rounds ?? 0) + 1}副（级别 ${lvStr}，过${tgt}结束）`;
+    }
+    if (gid === 'hearts' && Number(st.target_score ?? 0) > 0) {
+      return `${seriesPrefix} · 第${Number(st.sub_round ?? 1)}副（满${Number(st.target_score)}分结束）`;
+    }
+    return stotal > 1 ? `第 ${sr}/${stotal} 局` : `第 ${sr} 局`;
   }
-  if (gid === 'jx27king') {
-    const lvs = (st.levels as number[]) ?? [2, 2, 2];
-    const tgt = formatRankLabel(Number(st.target_lv ?? 14));
-    const lvStr = lvs.map((v) => formatRankLabel(Number(v ?? 2))).join('/');
-    return `第${mr}局 · 第${Number(st.rounds ?? 0) + 1}副（级别 ${lvStr}，过${tgt}结束）`;
-  }
+  const matchMode = String(st.match_mode ?? '');
   const matchLen = Number(st.match_len ?? 0);
+  const targetWins = Number(st.target_wins ?? 0);
+  if (matchMode === 'bo' && targetWins > 1) {
+    return `第${mr}局 · 第${Number(st.sub_round ?? 1)}/${matchLen || '?'}盘（先赢${targetWins}盘）`;
+  }
+  if (matchMode === 'total' && matchLen > 1) {
+    return `第${mr}局 · 第${Number(st.sub_round ?? 1)}/${matchLen}盘`;
+  }
   if (matchLen > 1) {
-    return `第${mr}局 · 第${Number(st.match_round ?? 1)}/${matchLen}盘`;
+    return `第${mr}局 · 第${Number(st.match_round ?? st.sub_round ?? 1)}/${matchLen}盘`;
   }
   const matchHands = Number(st.match_hands ?? 0);
   if (matchHands > 1) {
     return `第${mr}局 · 第${Number(st.match_hand ?? 1)}/${matchHands}手`;
   }
-  const targetWins = Number(st.target_wins ?? 0);
   if (targetWins > 1) {
     return `第${mr}局 · 第${Number(st.sub_round ?? 1)}盘（先赢${targetWins}盘）`;
-  }
-  if (gid === 'hearts' && Number(st.target_score ?? 0) > 0) {
-    return `第${mr}局 · 第${Number(st.sub_round ?? 1)}副（满${Number(st.target_score)}分结束）`;
   }
   return `第 ${mr} 局`;
 }
@@ -161,6 +315,7 @@ export function App() {
   const [roomCodeInput, setRoomCodeInput] = useState<string>('');
   const [stats, setStats] = useState<GameStatsMap>(() => loadStats());
   const [roundPtsMap, setRoundPtsMap] = useState<Record<string, string>>(() => loadRoundPtsMap());
+  const [matchLenMap, setMatchLenMap] = useState<Record<string, string>>(() => loadMatchLenMap());
   const [statsOpen, setStatsOpen] = useState<boolean>(false);
   const [scoreBoardOpen, setScoreBoardOpen] = useState<boolean>(false);
   const [chatOpen, setChatOpen] = useState<boolean>(false);
@@ -313,36 +468,58 @@ export function App() {
     }
 
     if (over && !lastOverRef.current) {
+      const seriesMode = Boolean(st.series_mode);
+      const isSeriesMid = seriesMode && Boolean(st.series_sub_over);
       const winners = Array.isArray(st.winners) ? (st.winners as number[]) : [];
-      if (me >= 0 && winners.includes(me)) {
-        Sfx.play('win');
-        fxRef.current?.celebrate(true, '整局胜利！');
-      } else if (me >= 0 && winners.length > 0) {
-        Sfx.play('lose');
-        fxRef.current?.celebrate(false, '再接再厉');
+      if (isSeriesMid) {
+        const sr = Number(st.series_round ?? 1);
+        const stotal = Number(st.series_total ?? 1);
+        Sfx.play(me >= 0 && winners.includes(me) ? 'win' : 'end');
+        fxRef.current?.banner(`第 ${sr}/${stotal} 局结束`);
       } else {
-        Sfx.play('end');
-        fxRef.current?.celebrate(false, '游戏结束');
-      }
+        const finalWinners = seriesMode
+          ? Array.isArray(st.series_winners)
+            ? (st.series_winners as number[])
+            : winners
+          : winners;
+        const winLabel = seriesMode && Number(st.series_total ?? 1) > 1 ? '整轮胜利！' : '整局胜利！';
+        const endLabel = seriesMode && Number(st.series_total ?? 1) > 1 ? '本轮结束' : '游戏结束';
+        if (me >= 0 && finalWinners.includes(me)) {
+          Sfx.play('win');
+          fxRef.current?.celebrate(true, winLabel);
+        } else if (me >= 0 && finalWinners.length > 0) {
+          Sfx.play('lose');
+          fxRef.current?.celebrate(false, '再接再厉');
+        } else {
+          Sfx.play('end');
+          fxRef.current?.celebrate(false, endLabel);
+        }
 
-      const gid = String(st.game_id ?? '');
-      if (me >= 0 && gid) {
-        const hist = snap.room?.round_history ?? [];
-        const latest = hist.length > 0 ? hist[hist.length - 1] : undefined;
-        const delta = latest && latest.round === rd ? Number(latest.deltas[String(me)] ?? 0) : 0;
-        setStats((prev) => {
-          const curStat = prev[gid] ?? [0, 0, 0];
-          const next: GameStatsMap = {
-            ...prev,
-            [gid]: [
-              curStat[0] + 1,
-              curStat[1] + (winners.includes(me) ? 1 : 0),
-              (curStat[2] ?? 0) + delta,
-            ],
-          };
-          saveStats(next);
-          return next;
-        });
+        const gid = String(st.game_id ?? '');
+        if (me >= 0 && gid) {
+          const hist = snap.room?.round_history ?? [];
+          const latest = hist.length > 0 ? hist[hist.length - 1] : undefined;
+          const seriesScoresMap = st.series_scores as Record<string, number> | undefined;
+          const delta =
+            seriesMode && seriesScoresMap
+              ? Number(seriesScoresMap[String(me)] ?? 0)
+              : latest && latest.round === rd
+                ? Number(latest.deltas[String(me)] ?? 0)
+                : 0;
+          setStats((prev) => {
+            const curStat = prev[gid] ?? [0, 0, 0];
+            const next: GameStatsMap = {
+              ...prev,
+              [gid]: [
+                curStat[0] + 1,
+                curStat[1] + (finalWinners.includes(me) ? 1 : 0),
+                (curStat[2] ?? 0) + delta,
+              ],
+            };
+            saveStats(next);
+            return next;
+          });
+        }
       }
     } else if (subOver && !lastSubOverRef.current) {
       const hw = Array.isArray(st.hand_winners)
@@ -439,13 +616,24 @@ export function App() {
 
   const selectedDef = getGame(selectedGame);
   const selectedStat = stats[selectedGame] ?? [0, 0, 0];
+  const selectedCountCfg = getMatchCountConfig(selectedGame);
   const selectedRoundPts = roundPtsMap[selectedGame] ?? defaultRoundPoints(selectedGame);
+  const selectedMatchLen = matchLenMap[selectedGame] ?? selectedCountCfg.defaultVal;
   const updateSelectedRoundPts = (val: string) => {
-    const clean = val.replace(/[^0-9]/g, '');
-    const num = clean === '' ? '' : String(Math.max(1, Math.min(9999, Number(clean))));
+    const n = Math.trunc(Number(val));
+    const nextVal = Number.isFinite(n) && n >= 1 ? String(Math.min(9999, n)) : defaultRoundPoints(selectedGame);
     setRoundPtsMap((prev) => {
-      const next = { ...prev, [selectedGame]: num || defaultRoundPoints(selectedGame) };
+      const next = { ...prev, [selectedGame]: nextVal };
       saveRoundPtsMap(next);
+      return next;
+    });
+  };
+  const updateSelectedMatchLen = (val: string) => {
+    const n = Math.trunc(Number(val));
+    const nextVal = Number.isFinite(n) && n >= 1 ? String(Math.min(99, n)) : selectedCountCfg.defaultVal;
+    setMatchLenMap((prev) => {
+      const next = { ...prev, [selectedGame]: nextVal };
+      saveMatchLenMap(next);
       return next;
     });
   };
@@ -483,6 +671,10 @@ export function App() {
   const isAuto = Net.seatAuto(mySeat);
   const isHost = Net.isHost();
   const gameOver = Boolean(snap.state?.over);
+  const seriesMode = Boolean(snap.state?.series_mode);
+  const seriesSubOver = Boolean(snap.state?.series_sub_over);
+  const seriesRound = Number(snap.state?.series_round ?? 1);
+  const seriesTotal = Number(snap.state?.series_total ?? 1);
 
   return (
     <div className="relative w-full h-full overflow-hidden text-white flex flex-col">
@@ -643,39 +835,37 @@ export function App() {
                         完整一局：{selectedDef.match_desc}
                       </p>
                     )}
-                    <div className="mt-2.5 flex flex-wrap items-center gap-2 text-sm">
-                      <span className="text-[#ffe066] font-semibold">
-                        {isMultiplierScoreGame(selectedGame) ? '每盘底分倍率：' : '每盘计分：'}
-                      </span>
-                      {SCORE_PRESETS.map((pv) => (
-                        <button
-                          key={pv}
-                          type="button"
-                          onClick={() => {
-                            clickSfx();
-                            updateSelectedRoundPts(pv);
-                          }}
-                          className={`px-2.5 py-0.5 rounded-lg border text-xs font-bold cursor-pointer transition-colors ${
-                            selectedRoundPts === pv
-                              ? 'bg-[#d9a521] border-[#ffe066] text-[#2b1d00]'
-                              : 'bg-black/35 border-white/20 text-white/85 hover:bg-white/15'
-                          }`}
-                        >
-                          {pv}
-                          {isMultiplierScoreGame(selectedGame) ? '倍' : '分'}
-                        </button>
-                      ))}
-                      <label className="flex items-center gap-1 text-xs text-white/80 ml-1">
-                        自定义
-                        <input
-                          type="number"
+                    <div className="mt-2.5 space-y-2 text-sm">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[#ffe066] font-semibold">
+                          {isMultiplierScoreGame(selectedGame) ? '每盘底分倍率：' : '每盘计分：'}
+                        </span>
+                        <NumberPresetControl
+                          value={selectedRoundPts}
+                          fallback={defaultRoundPoints(selectedGame)}
                           min={1}
                           max={9999}
-                          value={selectedRoundPts}
-                          onChange={(e) => updateSelectedRoundPts(e.target.value)}
-                          className="w-16 px-2 py-0.5 rounded-lg bg-black/40 border border-white/25 focus:border-[#ffe066] focus:outline-none text-white text-xs text-center font-bold"
+                          presets={SCORE_PRESETS}
+                          unit={isMultiplierScoreGame(selectedGame) ? '倍' : '分'}
+                          onSelectClick={clickSfx}
+                          onCommit={updateSelectedRoundPts}
                         />
-                      </label>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[#ffe066] font-semibold">
+                          {selectedCountCfg.label}：
+                        </span>
+                        <NumberPresetControl
+                          value={selectedMatchLen}
+                          fallback={selectedCountCfg.defaultVal}
+                          min={1}
+                          max={99}
+                          presets={selectedCountCfg.presets}
+                          unit={selectedCountCfg.unit}
+                          onSelectClick={clickSfx}
+                          onCommit={updateSelectedMatchLen}
+                        />
+                      </div>
                     </div>
                   </div>
 
@@ -686,11 +876,15 @@ export function App() {
                         clickSfx();
                         Net.hostRoom(
                           selectedGame,
-                          { ...defaultRules(selectedGame), round_points: selectedRoundPts },
+                          {
+                            ...defaultRules(selectedGame),
+                            round_points: selectedRoundPts,
+                            [selectedCountCfg.key]: selectedMatchLen,
+                          },
                           true,
                         );
                       }}
-                      className="flex-1 sm:w-56 py-3 px-4 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] font-semibold text-base cursor-pointer transition-colors"
+                      className="flex-1 sm:w-56 py-3 px-4 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] font-semibold text-base whitespace-nowrap cursor-pointer transition-colors"
                     >
                       {selectedDef.seats === 1 ? '开始单机游戏' : '单机游戏（和电脑玩）'}
                     </button>
@@ -701,11 +895,15 @@ export function App() {
                           clickSfx();
                           Net.hostRoom(
                             selectedGame,
-                            { ...defaultRules(selectedGame), round_points: selectedRoundPts },
+                            {
+                              ...defaultRules(selectedGame),
+                              round_points: selectedRoundPts,
+                              [selectedCountCfg.key]: selectedMatchLen,
+                            },
                             false,
                           );
                         }}
-                        className="flex-1 sm:w-56 py-3 px-4 rounded-xl bg-[#c27c0e] hover:bg-[#d98e1a] font-semibold text-base cursor-pointer transition-colors"
+                        className="flex-1 sm:w-56 py-3 px-4 rounded-xl bg-[#c27c0e] hover:bg-[#d98e1a] font-semibold text-base whitespace-nowrap cursor-pointer transition-colors"
                       >
                         创建联机房间
                       </button>
@@ -899,49 +1097,52 @@ export function App() {
             <div className="rounded-2xl bg-black/25 border border-white/10 p-4 flex flex-col gap-3 min-h-0">
               <h2 className="text-2xl font-bold shrink-0">玩法规则与计分设置</h2>
               <div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 pr-1">
-                {/* Universal per-round score configuration */}
+                {/* Universal per-round score & match count configuration */}
                 <div className="flex flex-wrap items-center gap-2.5 pb-2 border-b border-white/10">
                   <label className="w-32 text-lg text-[#ffe066] font-semibold shrink-0">
                     {isMultiplierScoreGame(snap.room.game_id) ? '底分倍率：' : '每盘计分：'}
                   </label>
-                  <div className="flex-1 min-w-[200px] flex flex-wrap items-center gap-1.5">
-                    {SCORE_PRESETS.map((pv) => {
-                      const active =
-                        (snap.room?.rules.round_points ?? defaultRoundPoints(snap.room?.game_id ?? '')) === pv;
-                      return (
-                        <button
-                          key={pv}
-                          type="button"
-                          disabled={!isHost}
-                          onClick={() => {
-                            clickSfx();
-                            Net.setRule('round_points', pv);
-                          }}
-                          className={`px-3 py-1.5 rounded-lg text-sm font-bold border cursor-pointer disabled:cursor-not-allowed disabled:opacity-65 ${
-                            active
-                              ? 'bg-[#d9a521] border-[#ffe066] text-[#2b1d00]'
-                              : 'bg-[#103a27] border-white/25 text-white hover:bg-white/15'
-                          }`}
-                        >
-                          {pv}
-                          {isMultiplierScoreGame(snap.room?.game_id ?? '') ? '倍' : '分'}
-                        </button>
-                      );
-                    })}
-                    <input
-                      type="number"
-                      min={1}
-                      max={9999}
+                  <div className="flex-1 min-w-[200px]">
+                    <NumberPresetControl
+                      variant="room"
                       disabled={!isHost}
                       value={snap.room.rules.round_points ?? defaultRoundPoints(snap.room.game_id)}
-                      onChange={(e) => {
-                        const raw = Math.max(1, Math.min(9999, Math.trunc(Number(e.target.value)) || 1));
-                        Net.setRule('round_points', String(raw));
-                      }}
-                      className="w-20 px-2.5 py-1.5 rounded-lg bg-[#103a27] border border-white/25 focus:border-[#ffe066] focus:outline-none text-white text-sm text-center font-bold disabled:opacity-65"
+                      fallback={defaultRoundPoints(snap.room.game_id)}
+                      min={1}
+                      max={9999}
+                      presets={SCORE_PRESETS}
+                      unit={isMultiplierScoreGame(snap.room.game_id) ? '倍' : '分'}
+                      onSelectClick={clickSfx}
+                      onCommit={(val) => Net.setRule('round_points', val)}
                     />
                   </div>
                 </div>
+
+                {(() => {
+                  const roomCfg = getMatchCountConfig(snap.room.game_id);
+                  const roomCountVal = snap.room.rules[roomCfg.key] ?? roomCfg.defaultVal;
+                  return (
+                    <div className="flex flex-wrap items-center gap-2.5 pb-2 border-b border-white/10">
+                      <label className="w-32 text-lg text-[#ffe066] font-semibold shrink-0">
+                        {roomCfg.label}：
+                      </label>
+                      <div className="flex-1 min-w-[200px]">
+                        <NumberPresetControl
+                          variant="room"
+                          disabled={!isHost}
+                          value={roomCountVal}
+                          fallback={roomCfg.defaultVal}
+                          min={1}
+                          max={99}
+                          presets={roomCfg.presets}
+                          unit={roomCfg.unit}
+                          onSelectClick={clickSfx}
+                          onCommit={(val) => Net.setRule(roomCfg.key, val)}
+                        />
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {(roomGameDef?.rules ?? []).map((rule) => {
                   const currentVal = snap.room?.rules[rule.key] ?? rule.default;
@@ -1148,9 +1349,13 @@ export function App() {
                       clickSfx();
                       Net.startGame();
                     }}
-                    className="px-4 py-2 rounded-xl bg-[#d9a521] hover:bg-[#e8b632] text-[#2b1d00] text-sm md:text-base font-bold cursor-pointer"
+                    className="px-4 py-2 rounded-xl bg-[#d9a521] hover:bg-[#e8b632] text-[#2b1d00] text-sm md:text-base font-bold whitespace-nowrap cursor-pointer tabular-nums"
                   >
-                    再来一局
+                    {seriesSubOver
+                      ? `继续下一局 (${seriesRound + 1}/${seriesTotal})`
+                      : seriesMode && seriesTotal > 1
+                        ? '再来一轮'
+                        : '再来一局'}
                   </button>
                   <button
                     type="button"
@@ -1158,7 +1363,7 @@ export function App() {
                       clickSfx();
                       Net.backToRoom();
                     }}
-                    className="px-3.5 py-2 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] text-sm md:text-base font-semibold cursor-pointer"
+                    className="px-3.5 py-2 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] text-sm md:text-base font-semibold whitespace-nowrap cursor-pointer"
                   >
                     返回房间
                   </button>
@@ -1252,6 +1457,37 @@ export function App() {
                 mySeat={mySeat}
                 names={seatNames}
               />
+              {gameOver && seriesSubOver && (
+                <div
+                  className={`absolute left-1/2 -translate-x-1/2 z-30 flex items-center gap-3 rounded-xl bg-[#0e2d1f]/95 border border-[#d9a521] px-4 py-2 shadow-xl ${
+                    ['solitaire', 'spider', 'freecell', 'minesweeper', 'wintractor'].includes(
+                      String(snap.state.game_id ?? snap.room.game_id),
+                    )
+                      ? 'top-11'
+                      : 'top-3'
+                  }`}
+                >
+                  <span className="text-sm md:text-base font-bold text-[#ffe066] whitespace-nowrap tabular-nums">
+                    第 {seriesRound}/{seriesTotal} 局结束
+                  </span>
+                  {isHost ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        clickSfx();
+                        Net.startGame();
+                      }}
+                      className="px-3.5 py-1.5 rounded-lg bg-[#d9a521] hover:bg-[#e8b632] text-[#2b1d00] text-sm font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors tabular-nums"
+                    >
+                      继续第 {seriesRound + 1}/{seriesTotal} 局
+                    </button>
+                  ) : (
+                    <span className="text-xs md:text-sm text-white/85 whitespace-nowrap">
+                      等待房主开始第 {seriesRound + 1}/{seriesTotal} 局…
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -1363,53 +1599,66 @@ export function App() {
             className="w-full max-w-[720px] rounded-2xl bg-[#103a27] border-2 border-[#d9a521] p-5 flex flex-col gap-3 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-2xl font-bold text-[#ffe066]">
-                每盘计分记录 · {gameDef?.name ?? ''}
-              </h2>
-              <span className="text-sm text-white/80">
-                当前每盘计分：
-                <strong className="text-[#ffe066]">
-                  {snap.room.rules.round_points ?? defaultRoundPoints(snap.room.game_id)}
-                  {isMultiplierScoreGame(snap.room.game_id) ? '倍' : '分'}
-                </strong>
-              </span>
-            </div>
+            {(() => {
+              const scoreCfg = getMatchCountConfig(snap.room.game_id);
+              const scoreCountVal = snap.room.rules[scoreCfg.key] ?? scoreCfg.defaultVal;
+              return (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-2xl font-bold text-[#ffe066]">
+                      每盘计分记录 · {gameDef?.name ?? ''}
+                    </h2>
+                    <div className="flex flex-wrap items-center gap-3 text-sm text-white/80">
+                      <span>
+                        对局设定：
+                        <strong className="text-[#ffe066] tabular-nums">
+                          {scoreCountVal}
+                          {scoreCfg.unit}
+                        </strong>
+                      </span>
+                      <span>
+                        每盘计分：
+                        <strong className="text-[#ffe066] tabular-nums">
+                          {snap.room.rules.round_points ?? defaultRoundPoints(snap.room.game_id)}
+                          {isMultiplierScoreGame(snap.room.game_id) ? '倍' : '分'}
+                        </strong>
+                      </span>
+                    </div>
+                  </div>
 
-            {isHost && gameOver && (
-              <div className="flex flex-wrap items-center gap-2 rounded-xl bg-black/30 border border-white/10 px-3 py-2 text-sm">
-                <span className="text-[#ffe066] font-semibold">调整下一盘计分：</span>
-                {SCORE_PRESETS.map((pv) => (
-                  <button
-                    key={pv}
-                    type="button"
-                    onClick={() => {
-                      clickSfx();
-                      Net.setRule('round_points', pv);
-                    }}
-                    className={`px-2.5 py-1 rounded-lg border text-xs font-bold cursor-pointer ${
-                      (snap.room?.rules.round_points ?? defaultRoundPoints(snap.room?.game_id ?? '')) === pv
-                        ? 'bg-[#d9a521] border-[#ffe066] text-[#2b1d00]'
-                        : 'bg-black/35 border-white/20 text-white hover:bg-white/15'
-                    }`}
-                  >
-                    {pv}
-                    {isMultiplierScoreGame(snap.room?.game_id ?? '') ? '倍' : '分'}
-                  </button>
-                ))}
-                <input
-                  type="number"
-                  min={1}
-                  max={9999}
-                  value={snap.room.rules.round_points ?? defaultRoundPoints(snap.room.game_id)}
-                  onChange={(e) => {
-                    const raw = Math.max(1, Math.min(9999, Math.trunc(Number(e.target.value)) || 1));
-                    Net.setRule('round_points', String(raw));
-                  }}
-                  className="w-20 px-2 py-1 rounded-lg bg-black/40 border border-white/25 focus:border-[#ffe066] text-white text-xs text-center font-bold"
-                />
-              </div>
-            )}
+                  {isHost && gameOver && (
+                    <div className="space-y-2 rounded-xl bg-black/30 border border-white/10 px-3 py-2.5 text-sm">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[#ffe066] font-semibold">调整下一盘计分：</span>
+                        <NumberPresetControl
+                          value={snap.room.rules.round_points ?? defaultRoundPoints(snap.room.game_id)}
+                          fallback={defaultRoundPoints(snap.room.game_id)}
+                          min={1}
+                          max={9999}
+                          presets={SCORE_PRESETS}
+                          unit={isMultiplierScoreGame(snap.room.game_id) ? '倍' : '分'}
+                          onSelectClick={clickSfx}
+                          onCommit={(val) => Net.setRule('round_points', val)}
+                        />
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[#ffe066] font-semibold">调整{scoreCfg.label}：</span>
+                        <NumberPresetControl
+                          value={scoreCountVal}
+                          fallback={scoreCfg.defaultVal}
+                          min={1}
+                          max={99}
+                          presets={scoreCfg.presets}
+                          unit={scoreCfg.unit}
+                          onSelectClick={clickSfx}
+                          onCommit={(val) => Net.setRule(scoreCfg.key, val)}
+                        />
+                      </div>
+                    </div>
+                  )}
+                </>
+              );
+            })()}
 
             <div className="max-h-[340px] overflow-auto rounded-xl bg-black/25 border border-white/10 p-3">
               {(() => {
