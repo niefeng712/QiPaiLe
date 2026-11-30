@@ -64,6 +64,7 @@ export class MahjongLogic implements GameLogic {
   lianZhuang = 0;
   honorSeq: M.HonorSeqMode = 'off';
   allowLan13 = false;
+  allowQingFake = false;
   bangYiPao = false;
   minFanRule = '0';
   checks: string[] = [];
@@ -131,11 +132,13 @@ export class MahjongLogic implements GameLogic {
       const hs = String(this.rules.honor_seq ?? 'grouped');
       this.honorSeq = hs === 'off' || hs === 'grouped' || hs === 'all7' ? hs : 'grouped';
       this.allowLan13 = String(this.rules.lan13 ?? 'on') === 'on';
+      this.allowQingFake = String(this.rules.qingyise_fake ?? 'on') === 'on';
       this.bangYiPao = String(this.rules.bangyipao ?? 'on') === 'on';
       this.minFanRule = String(this.rules.min_fan ?? '0');
     } else {
       this.honorSeq = 'off';
       this.allowLan13 = this.mode === 'jiangxi' || this.mode === 'ganzhou';
+      this.allowQingFake = false;
       this.bangYiPao = false;
       this.minFanRule = '0';
     }
@@ -264,15 +267,16 @@ export class MahjongLogic implements GameLogic {
     }
     const c = this._cnt(s);
     if (t >= 0) c[t]++;
-    const ok = M.isWinWild(
-      c,
-      this.melds[s].length,
-      this.wildTile,
-      true,
-      this.mode !== 'xuezhan',
-      this.allowLan13,
-      this.honorSeq,
-    );
+    const ok =
+      M.isWinWild(
+        c,
+        this.melds[s].length,
+        this.wildTile,
+        true,
+        this.mode !== 'xuezhan',
+        this.allowLan13,
+        this.honorSeq,
+      ) || (this.mode === 'fuzhou' && this.allowQingFake && M.isPureOneSuit(c, this.melds[s], this.wildTile));
     if (!ok) return false;
     if (this.mode === 'fuzhou' && this.minFanRule !== '0' && winCtx) {
       const wt =
@@ -782,16 +786,34 @@ export class MahjongLogic implements GameLogic {
         else suits.add(Math.floor(t / 9));
       }
     }
+    const isTruePattern =
+      this.mode === 'fuzhou' && this.allowQingFake
+        ? M.isWinWild(
+            c,
+            ex,
+            this.wildTile,
+            true,
+            true,
+            this.allowLan13,
+            this.honorSeq,
+          )
+        : true;
+    const isPureSuit = suits.size === 1 && !honors;
+    const isQingFake = this.mode === 'fuzhou' && this.allowQingFake && isPureSuit && !isTruePattern;
     if (specialTop) {
       // keep 十三幺 / 十三烂
     } else if (suits.size === 0 && honors) {
       out.push(['字一色', 3]);
-    } else if (suits.size === 1 && !honors) {
-      out.push(['清一色', 2]);
+    } else if (isPureSuit) {
+      if (this.mode === 'fuzhou' && this.allowQingFake) {
+        out.push(isQingFake ? ['清一色假胡', 1] : ['清一色真胡', 3]);
+      } else {
+        out.push(['清一色', 2]);
+      }
     } else if (suits.size === 1 && honors) {
       out.push(['混一色', 1]);
     }
-    if (this.mode === 'fuzhou' && !seven && !specialTop) {
+    if (this.mode === 'fuzhou' && !seven && !specialTop && !isQingFake) {
       if (M.hasHonorStraightMeld(c, ms, this.wildTile, this.honorSeq)) {
         out.push(['字牌顺', 1]);
       }
@@ -807,10 +829,18 @@ export class MahjongLogic implements GameLogic {
     if (this.wildTile >= 0) {
       const wc = c[this.wildTile];
       if (wc === 0) {
-        out.push([this.mode === 'fuzhou' ? '德国（无宝）' : '德国', 2]);
+        if (!isQingFake) {
+          out.push([this.mode === 'fuzhou' ? '德国（无宝）' : '德国', 2]);
+        }
       } else {
         out.push([`${this.mode === 'fuzhou' ? '有宝' : '精牌'}×${wc}`, wc]);
-        if (this.mode === 'fuzhou' && !seven && !specialTop && M.isJingDiao(c, this.wildTile, winTile, this.honorSeq)) {
+        if (
+          this.mode === 'fuzhou' &&
+          !seven &&
+          !specialTop &&
+          !isQingFake &&
+          M.isJingDiao(c, this.wildTile, winTile, this.honorSeq)
+        ) {
           out.push(['精吊', 1]);
         }
       }
@@ -822,7 +852,7 @@ export class MahjongLogic implements GameLogic {
       const lzFan = this.lianZhuang > 0 ? Math.min(3, 1 + this.lianZhuang) : 1;
       out.push([this.lianZhuang > 0 ? `连庄×${this.lianZhuang}` : '庄家', lzFan]);
     }
-    if ((this.mode === 'dazhong' || this._isJxMode()) && !open) out.push(['门清', 1]);
+    if ((this.mode === 'dazhong' || this._isJxMode()) && !open && !isQingFake) out.push(['门清', 1]);
     if (flower) out.push(['杠上开花', 1]);
     if (gangPao) out.push(['杠上炮', 1]);
     if (rob) out.push(['抢杠胡', 1]);
@@ -1075,6 +1105,7 @@ export class MahjongLogic implements GameLogic {
       fei_bao: [...this.feiBao],
       honor_seq: this.honorSeq,
       allow_lan13: this.allowLan13,
+      allow_qing_fake: this.allowQingFake,
       allow_chi: this._canChiMode(),
       wall: this.wall.length,
       counts,
@@ -1143,9 +1174,20 @@ export class MahjongLogic implements GameLogic {
     if (this.phase === 'claim') {
       const acts = new Set(this.claimOpts.map((o) => o.act));
       if (acts.has('hu')) return { type: 'claim', act: 'hu' };
+      const t = this.claimCtx.t!;
+      if (this.mode === 'fuzhou' && this.allowQingFake) {
+        const chase = M.pureSuitChaseInfo(this.hands[s], this.melds[s], this.wildTile);
+        if (
+          chase &&
+          chase.offTiles.length <= 2 &&
+          t !== this.wildTile &&
+          (t >= 27 || Math.floor(t / 9) !== chase.targetSuit)
+        ) {
+          return { type: 'claim', act: 'pass' };
+        }
+      }
       const c = this._aiCounts(s);
       const cur = M.shanten(c, ex, ex === 0, this.honorSeq);
-      const t = this.claimCtx.t!;
       if (acts.has('gang')) {
         c[t] -= 3;
         const sg = M.shanten(c, ex + 1, false, this.honorSeq);
@@ -1186,7 +1228,17 @@ export class MahjongLogic implements GameLogic {
         }
       }
       const q = this.mode === 'xuezhan' ? this.que[s] : -1;
-      const id = M.suggestDiscard(this.hands[s], ex, q, this.nTypes, this.wildTile, this.allowLan13, this.honorSeq);
+      const id = M.suggestDiscard(
+        this.hands[s],
+        ex,
+        q,
+        this.nTypes,
+        this.wildTile,
+        this.allowLan13,
+        this.honorSeq,
+        this.allowQingFake,
+        this.melds[s],
+      );
       return { type: 'discard', tile: id };
     }
     return {};

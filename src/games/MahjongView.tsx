@@ -4,6 +4,7 @@ import {
   NUMS,
   SUIT_CH,
   countsOf,
+  isPureOneSuit,
   isWinWild,
   suggestDiscard,
   suggestExchange,
@@ -578,11 +579,13 @@ export const MahjongView: React.FC<PokerViewProps> = ({ state, room, mySeat, nam
           }
         } else if (e.key === 'h' || e.key === 'H') {
           e.preventDefault();
-          const ex = ((state.melds as MeldItem[][]) ?? [[], [], [], []])[me]?.length ?? 0;
+          const myMelds = ((state.melds as MeldItem[][]) ?? [[], [], [], []])[me] ?? [];
+          const ex = myMelds.length;
           const modeStr = String(state.mode ?? '');
           const allowLan13 = Boolean(
             state.allow_lan13 ?? (modeStr === 'jiangxi' || modeStr === 'fuzhou' || modeStr === 'ganzhou'),
           );
+          const allowQingFake = Boolean(state.allow_qing_fake ?? false);
           const honorSeq = (String(state.honor_seq ?? 'off') as HonorSeqMode) || 'off';
           const id = suggestDiscard(
             allHand,
@@ -592,6 +595,8 @@ export const MahjongView: React.FC<PokerViewProps> = ({ state, room, mySeat, nam
             Number(state.wild_tile ?? -1),
             allowLan13,
             honorSeq,
+            allowQingFake,
+            myMelds,
           );
           if (id >= 0) setSelected(new Set([id]));
         } else if (e.key === 'Escape') {
@@ -656,11 +661,13 @@ export const MahjongView: React.FC<PokerViewProps> = ({ state, room, mySeat, nam
       out.push({
         label: '提示',
         onClick: () => {
-          const ex = ((state.melds as MeldItem[][]) ?? [[], [], [], []])[me]?.length ?? 0;
+          const myMelds = ((state.melds as MeldItem[][]) ?? [[], [], [], []])[me] ?? [];
+          const ex = myMelds.length;
           const modeStr = String(state.mode ?? '');
           const allowLan13 = Boolean(
             state.allow_lan13 ?? (modeStr === 'jiangxi' || modeStr === 'fuzhou' || modeStr === 'ganzhou'),
           );
+          const allowQingFake = Boolean(state.allow_qing_fake ?? false);
           const honorSeq = (String(state.honor_seq ?? 'off') as HonorSeqMode) || 'off';
           const id = suggestDiscard(
             allHand,
@@ -670,6 +677,8 @@ export const MahjongView: React.FC<PokerViewProps> = ({ state, room, mySeat, nam
             Number(state.wild_tile ?? -1),
             allowLan13,
             honorSeq,
+            allowQingFake,
+            myMelds,
           );
           if (id >= 0) setSelected(new Set([id]));
         },
@@ -745,12 +754,14 @@ export const MahjongView: React.FC<PokerViewProps> = ({ state, room, mySeat, nam
     if (modeStr === 'xuezhan' && myQue >= 0 && remHand.some((id) => tsuit(Math.floor(id / 4)) === myQue)) {
       return [] as number[];
     }
-    const exMelds = (((state.melds as MeldItem[][]) ?? [[], [], [], []])[me] ?? []).length;
+    const myMelds = ((state.melds as MeldItem[][]) ?? [[], [], [], []])[me] ?? [];
+    const exMelds = myMelds.length;
     const wildTile = Number(state.wild_tile ?? -1);
     const nTypes = modeStr === 'xuezhan' ? 27 : 34;
     const allowLan13 = Boolean(
       state.allow_lan13 ?? (modeStr === 'jiangxi' || modeStr === 'fuzhou' || modeStr === 'ganzhou'),
     );
+    const allowQingFake = Boolean(state.allow_qing_fake ?? false);
     const honorSeq = (String(state.honor_seq ?? 'off') as HonorSeqMode) || 'off';
     const cnt = countsOf(remHand);
     const out: number[] = [];
@@ -758,13 +769,16 @@ export const MahjongView: React.FC<PokerViewProps> = ({ state, room, mySeat, nam
       if (modeStr === 'xuezhan' && myQue >= 0 && tsuit(t) === myQue) continue;
       if (cnt[t] >= 4) continue;
       cnt[t]++;
-      if (isWinWild(cnt, exMelds, wildTile, true, modeStr !== 'xuezhan', allowLan13, honorSeq)) {
+      if (
+        isWinWild(cnt, exMelds, wildTile, true, modeStr !== 'xuezhan', allowLan13, honorSeq) ||
+        (allowQingFake && isPureOneSuit(cnt, myMelds, wildTile))
+      ) {
         out.push(t);
       }
       cnt[t]--;
     }
     return out;
-  }, [myTurn, state.phase, state.mode, state.melds, state.wild_tile, state.honor_seq, state.allow_lan13, selected, allHand, myQue, me]);
+  }, [myTurn, state.phase, state.mode, state.melds, state.wild_tile, state.honor_seq, state.allow_lan13, state.allow_qing_fake, selected, allHand, myQue, me]);
 
   const activeTing = useMemo(() => ((state.ting as number[]) ?? []).map((x) => Number(x)), [state.ting]);
   const showTingList = discardTing.length > 0 ? discardTing : activeTing;

@@ -542,6 +542,65 @@ export function isWinWild(
   return false;
 }
 
+export function isPureOneSuit(
+  c: number[],
+  melds: Array<{ tiles: number[] }> = [],
+  wild = -1,
+): boolean {
+  if (total(c) % 3 !== 2) return false;
+  let suit = -1;
+  for (let t = 0; t < 34; t++) {
+    if (c[t] <= 0 || t === wild) continue;
+    if (t >= 27) return false;
+    const s = Math.floor(t / 9);
+    if (suit === -1) suit = s;
+    else if (suit !== s) return false;
+  }
+  for (const m of melds) {
+    for (const id of m.tiles) {
+      const t = Math.floor(id / 4);
+      if (t >= 27) return false;
+      const s = Math.floor(t / 9);
+      if (suit === -1) suit = s;
+      else if (suit !== s) return false;
+    }
+  }
+  return suit >= 0;
+}
+
+export function pureSuitChaseInfo(
+  ids: number[],
+  melds: Array<{ tiles: number[] }> = [],
+  wild = -1,
+): { targetSuit: number; offTiles: number[] } | null {
+  let meldSuit = -1;
+  for (const m of melds) {
+    for (const id of m.tiles) {
+      const t = Math.floor(id / 4);
+      if (t >= 27) return null;
+      const s = Math.floor(t / 9);
+      if (meldSuit === -1) meldSuit = s;
+      else if (meldSuit !== s) return null;
+    }
+  }
+  const suitsToTry = meldSuit >= 0 ? [meldSuit] : [0, 1, 2];
+  let bestSuit = -1;
+  let bestOff: number[] = [];
+  for (const s of suitsToTry) {
+    const off: number[] = [];
+    for (const id of ids) {
+      const t = Math.floor(id / 4);
+      if (t === wild) continue;
+      if (t >= 27 || Math.floor(t / 9) !== s) off.push(t);
+    }
+    if (bestSuit === -1 || off.length < bestOff.length) {
+      bestSuit = s;
+      bestOff = off;
+    }
+  }
+  return bestSuit >= 0 ? { targetSuit: bestSuit, offTiles: bestOff } : null;
+}
+
 export function isJingDiao(
   c: number[],
   wild: number,
@@ -735,6 +794,8 @@ export function suggestDiscard(
   wild = -1,
   allowLan13 = false,
   honorSeq: HonorSeqMode = 'off',
+  allowQingFake = false,
+  melds: Array<{ tiles: number[] }> = [],
 ): number {
   if (ids.length === 0) return -1;
   const c = countsOf(ids);
@@ -749,6 +810,10 @@ export function suggestDiscard(
       }
     }
     if (bt >= 0) return idOf(ids, bt);
+  }
+  const chase = allowQingFake ? pureSuitChaseInfo(ids, melds, wild) : null;
+  if (chase && chase.offTiles.length === 1) {
+    return idOf(ids, chase.offTiles[0]);
   }
   const hasNonWild = ids.some((i) => Math.floor(i / 4) !== wild);
   if (wild >= 0 && hasNonWild) {
@@ -769,7 +834,12 @@ export function suggestDiscard(
       for (let u = 0; u < nTypes; u++) {
         if (c[u] >= 4) continue;
         c[u]++;
-        if (isWinWild(c, ex, wild, ex === 0, true, allowLan13, honorSeq)) waits += 4 - c[u] + 1;
+        if (
+          isWinWild(c, ex, wild, ex === 0, true, allowLan13, honorSeq) ||
+          (allowQingFake && isPureOneSuit(c, melds, wild))
+        ) {
+          waits += 4 - c[u] + 1;
+        }
         c[u]--;
       }
       if (waits > bestWaits) {
@@ -787,6 +857,18 @@ export function suggestDiscard(
       }
     }
     if (bestTenpaiTile >= 0) return idOf(ids, bestTenpaiTile);
+    if (chase && chase.offTiles.length <= 2 && best >= 2) {
+      let pickOff = chase.offTiles[0];
+      let worstIso = 999999;
+      for (const ot of chase.offTiles) {
+        const sc = iso(base, ot, honorSeq);
+        if (sc < worstIso) {
+          worstIso = sc;
+          pickOff = ot;
+        }
+      }
+      return idOf(ids, pickOff);
+    }
     let pick = cands[0] ?? Math.floor(ids[0] / 4);
     if (cands.length > 1) {
       let bk = -999999;
@@ -814,6 +896,18 @@ export function suggestDiscard(
     } else if (s === best) {
       cands.push(t);
     }
+  }
+  if (chase && chase.offTiles.length <= 2 && best >= 2) {
+    let pickOff = chase.offTiles[0];
+    let worstIso = 999999;
+    for (const ot of chase.offTiles) {
+      const sc = iso(c, ot, honorSeq);
+      if (sc < worstIso) {
+        worstIso = sc;
+        pickOff = ot;
+      }
+    }
+    return idOf(ids, pickOff);
   }
   let pick = cands[0];
   if (cands.length > 1) {
