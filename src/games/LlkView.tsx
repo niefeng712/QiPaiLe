@@ -28,7 +28,7 @@ export function llkStatusText(s: Record<string, unknown>, seat: number, names: s
     const res = w.includes(seat) ? '挑战成功！' : '挑战结束';
     return `${modeName} ｜ ${res} ｜ ${ev}`;
   }
-  const mode = String(s.mode ?? 'triple_tower');
+  const mode = String(s.mode ?? 'triple_chaos');
   const tip = isTripleMode(mode)
     ? '点击顶层未压住图案放入下方7槽，凑齐3个相同图案自动消除'
     : mode === 'classic_link'
@@ -110,7 +110,7 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
   const stackHitsRef = useRef<StackHit[]>([]);
   const holdHitsRef = useRef<HoldHit[]>([]);
 
-  const mode = String(state.mode ?? 'triple_tower');
+  const mode = String(state.mode ?? 'triple_chaos');
   const diff = String(state.difficulty ?? 'hard');
   const theme = (String(state.theme ?? 'all') as PatternTheme);
   const isTriple = isTripleMode(mode);
@@ -196,11 +196,11 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
       stackHitsRef.current = [];
       holdHitsRef.current = [];
       const compact = w < 740;
-      const panelW = compact ? 0 : 226;
-      const bottomBar = compact ? 62 : 0;
-      const topBar = compact ? 38 : 0;
-      const areaW = w - panelW - 14;
-      const areaH = h - bottomBar - 12;
+      const panelW = compact ? 0 : 206;
+      const bottomBar = compact ? 58 : 0;
+      const topBar = compact ? 36 : 0;
+      const areaW = w - panelW - 10;
+      const areaH = h - bottomBar - 8;
 
       // Felt tabletop vignette background (60% calm deep spruce felt)
       ctx.save();
@@ -215,7 +215,7 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
       bgGrad.addColorStop(0, '#175e3c');
       bgGrad.addColorStop(1, '#082718');
       ctx.fillStyle = bgGrad;
-      roundRectPath(ctx, 6, 6, Math.max(40, areaW - 4), Math.max(40, areaH - 4), 16);
+      roundRectPath(ctx, 4, 4, Math.max(40, areaW - 2), Math.max(40, areaH - 2), 14);
       ctx.fill();
       ctx.strokeStyle = 'rgba(217, 165, 33, 0.35)';
       ctx.lineWidth = 2;
@@ -223,7 +223,7 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
       ctx.restore();
 
       const hint = (state.hint as number[]) ?? [];
-      const aspect = theme === 'mahjong' ? 1.32 : 1.16;
+      const aspect = theme === 'mahjong' ? 1.32 : 1.14;
 
       // Compact top HUD bar when width < 740
       if (compact) {
@@ -235,18 +235,18 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
           (p) => Number(p.seat) === mySeat,
         );
         const remLeft = Number(meObj?.left ?? 0);
-        drawText(ctx, `${DIFF_LABEL[diff] ?? '高难'} · 剩${remLeft}张`, 18, 25, {
+        drawText(ctx, `${DIFF_LABEL[diff] ?? '高难'} · 剩${remLeft}张`, 14, 24, {
           size: 13.5,
           color: '#ffe066',
           bold: true,
         });
-        drawText(ctx, `分 ${Number(state.score ?? 0)}`, areaW * 0.54, 25, {
+        drawText(ctx, `分 ${Number(state.score ?? 0)}`, areaW * 0.54, 24, {
           size: 13.5,
           color: '#ffffff',
           align: 'center',
           bold: true,
         });
-        drawText(ctx, `${mins}:${String(secs).padStart(2, '0')}`, areaW - 16, 25, {
+        drawText(ctx, `${mins}:${String(secs).padStart(2, '0')}`, areaW - 14, 24, {
           size: 14.5,
           color: tNow <= 30 ? '#ff6b6b' : '#a5d6a7',
           align: 'right',
@@ -258,12 +258,12 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
         // =================== CLASSIC FLAT LINK MODE ===================
         const gw = Number(state.w ?? 14) + 2;
         const gh = Number(state.h ?? 8) + 2;
-        const maxTw = (areaW - 24) / gw;
-        const maxTh = (areaH - topBar - 20) / gh;
+        const maxTw = (areaW - 20) / gw;
+        const maxTh = (areaH - topBar - 16) / gh;
         const tw = Math.min(maxTw, maxTh / aspect);
         const th = tw * aspect;
-        const ox = 6 + (areaW - gw * tw) / 2;
-        const oy = 6 + topBar + (areaH - topBar - gh * th) / 2;
+        const ox = 4 + (areaW - gw * tw) / 2;
+        const oy = 4 + topBar + (areaH - topBar - gh * th) / 2;
         classicLayoutRef.current = { ox, oy, tw, th, gw, gh };
 
         const b = (state.board as number[]) ?? [];
@@ -330,26 +330,26 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
         let dockW = 360;
 
         if (isTriple) {
-          slotW = Math.max(34, Math.min(58, (areaW - 64) / 7 - 7));
+          slotW = Math.max(34, Math.min(56, (areaW - 64) / 7 - 7));
           slotH = slotW * aspect;
-          dockW = slotW * 7 + 7 * 6 + 24;
-          dockH = slotH + 26;
-          dockY = areaH - dockH - 10;
-          dockX = 6 + (areaW - dockW) / 2;
+          dockW = slotW * 7 + 7 * 6 + 22;
+          dockH = slotH + 24;
+          dockY = areaH - dockH - 6;
+          dockX = 4 + (areaW - dockW) / 2;
           if (holding.length > 0) {
-            holdH = slotH * 0.86 + 22;
+            holdH = slotH * 0.82 + 20;
           }
         }
 
-        const boardX = 12;
-        const boardY = 10 + topBar;
-        const boardW = Math.max(120, areaW - 20);
-        const boardH = Math.max(120, areaH - topBar - 16 - (isTriple ? dockH + holdH + (holding.length > 0 ? 16 : 8) : 0));
+        const boardX = 8;
+        const boardY = 6 + topBar;
+        const boardW = Math.max(120, areaW - 12);
+        const boardH = Math.max(120, areaH - topBar - 10 - (isTriple ? dockH + holdH + (holding.length > 0 ? 10 : 6) : 0));
 
-        // Exact rendered bounding box across all slots with compressed side-deck elevation
-        const visZ = (z: number) => Math.min(z, 8) + Math.max(0, z - 8) * 0.22;
-        const dxFrac = 0.095;
-        const dyFrac = 0.085;
+        // Exact rendered bounding box across all slots with compact Z-elevation for maximum tile clarity
+        const visZ = (z: number) => Math.min(z, 7) + Math.max(0, z - 7) * 0.24;
+        const dxFrac = 0.08;
+        const dyFrac = 0.072;
 
         let minNX = 999;
         let maxNX = -999;
@@ -375,7 +375,7 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
 
         const spanX = Math.max(3, maxNX - minNX);
         const spanY = Math.max(3, maxNY - minNY);
-        const tileW = Math.max(22, Math.min((boardW - 24) / spanX, (boardH - 22) / (spanY * aspect), 66));
+        const tileW = Math.max(24, Math.min((boardW - 12) / spanX, (boardH - 10) / (spanY * aspect), 86));
         const tileH = tileW * aspect;
         const unitX = tileW * 0.5;
         const unitY = tileH * 0.5;
@@ -570,49 +570,50 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
 
       // =================== SIDE STATUS PANEL (DESKTOP) ===================
       if (!compact) {
-        const px = w - 218;
+        const px = w - 202;
         const players = (state.players as Array<Record<string, unknown>>) ?? [];
-        const cardH = 224 + players.length * 28;
+        const cardH = 220 + players.length * 28;
         ctx.save();
-        roundRectPath(ctx, px, 6, 212, cardH, 14);
+        roundRectPath(ctx, px, 4, 198, cardH, 14);
         ctx.fillStyle = 'rgba(0,0,0,0.44)';
         ctx.fill();
         ctx.strokeStyle = 'rgba(217,165,33,0.45)';
         ctx.lineWidth = 1.5;
         ctx.stroke();
 
-        drawText(ctx, String(state.mode_name ?? '七槽三消连连看'), px + 14, 28, {
-          size: 16.5,
+        drawText(ctx, String(state.mode_name ?? '七槽三消 · 乱序迷阵'), px + 12, 26, {
+          size: 15.5,
           color: '#ffe066',
           bold: true,
-          maxWidth: 186,
+          maxWidth: 174,
         });
 
-        drawText(ctx, `${DIFF_LABEL[diff] ?? '高难'} · ${THEME_LABEL[theme] ?? '全图案'}`, px + 14, 49, {
+        drawText(ctx, `${DIFF_LABEL[diff] ?? '高难'} · ${THEME_LABEL[theme] ?? '全图案'}`, px + 12, 49, {
           size: 12,
           color: '#b9f6ca',
-          maxWidth: 186,
+          maxWidth: 174,
         });
 
         const baseTime = Number(state.time_left ?? 0);
         const tNow = state.over ? baseTime : Math.max(0, baseTime - (now - animRef.current.recvMs) / 1000);
         const mins = Math.floor(tNow / 60);
         const secs = Math.floor(tNow % 60);
-        drawText(ctx, `剩余时间 ${mins}:${String(secs).padStart(2, '0')}`, px + 14, 79, {
-          size: 20,
+        drawText(ctx, `剩余时间 ${mins}:${String(secs).padStart(2, '0')}`, px + 12, 79, {
+          size: 19,
           color: tNow <= 30 ? '#ff6b6b' : '#ffffff',
           bold: true,
+          maxWidth: 174,
         });
 
         const combo = Number(state.combo ?? 0);
-        drawText(ctx, `得分 ${Number(state.score ?? 0)}`, px + 14, 110, {
-          size: 18.5,
+        drawText(ctx, `得分 ${Number(state.score ?? 0)}`, px + 12, 110, {
+          size: 18,
           color: '#ffe066',
           bold: true,
         });
         if (combo > 1) {
-          drawText(ctx, `连击 ×${combo}`, px + 198, 110, {
-            size: 15,
+          drawText(ctx, `连击 ×${combo}`, px + 186, 110, {
+            size: 14.5,
             color: '#7bed9f',
             align: 'right',
             bold: true,
@@ -620,7 +621,7 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
         }
 
         if (isTriple) {
-          drawText(ctx, `顶层可选：${freeSet.size} 张`, px + 14, 138, {
+          drawText(ctx, `顶层可选：${freeSet.size} 张`, px + 12, 138, {
             size: 14,
             color: '#a5d6a7',
             bold: true,
@@ -630,34 +631,34 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
             hoverTile && hoverTile.kind >= 0 && theme !== 'mahjong'
               ? `当前指向：${PATTERN_NAMES[hoverTile.kind % PATTERN_NAMES.length]}`
               : '规则：凑齐3个相同图案自动消';
-          drawText(ctx, hoverName, px + 14, 162, {
+          drawText(ctx, hoverName, px + 12, 162, {
             size: 11.5,
             color: 'rgba(255,255,255,0.74)',
-            maxWidth: 186,
+            maxWidth: 174,
           });
         } else if (!isClassic && availablePairCount >= 0) {
-          drawText(ctx, `当前可消：${availablePairCount} 对`, px + 14, 138, {
+          drawText(ctx, `当前可消：${availablePairCount} 对`, px + 12, 138, {
             size: 14.5,
             color: availablePairCount <= 2 ? '#ffb74d' : '#a5d6a7',
             bold: true,
           });
-          drawText(ctx, '点两张外露相同图案即可消除', px + 14, 162, {
+          drawText(ctx, '点两张外露相同图案即可消除', px + 12, 162, {
             size: 11.5,
             color: 'rgba(255,255,255,0.7)',
-            maxWidth: 186,
+            maxWidth: 174,
           });
         } else {
           const shName =
             state.shift === 'down' ? '模式：消除下落' : state.shift === 'inward' ? '模式：向中靠拢' : '模式：经典固定';
-          drawText(ctx, shName, px + 14, 138, {
+          drawText(ctx, shName, px + 12, 138, {
             size: 14,
             color: '#a5d6a7',
             bold: true,
           });
-          drawText(ctx, '最多拐两个弯连线消除相同图案', px + 14, 162, {
+          drawText(ctx, '最多拐两个弯连线消除相同图案', px + 12, 162, {
             size: 11.5,
             color: 'rgba(255,255,255,0.7)',
-            maxWidth: 186,
+            maxWidth: 174,
           });
         }
 
@@ -669,10 +670,10 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
             : p.failed
               ? `${nm(names, s)} 槽位爆满`
               : `${nm(names, s)}${s === mySeat ? '（你）' : ''} 剩 ${Number(p.left ?? 0)} 张`;
-          drawText(ctx, txt, px + 14, py, {
-            size: 14.5,
+          drawText(ctx, txt, px + 12, py, {
+            size: 14,
             color: p.failed ? '#ff8a80' : s === mySeat ? '#ffe066' : '#ffffff',
-            maxWidth: 186,
+            maxWidth: 174,
           });
           py += 28;
         }

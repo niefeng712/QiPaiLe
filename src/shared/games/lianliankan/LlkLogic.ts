@@ -15,7 +15,7 @@ export interface TrayTile {
   fromHold?: boolean;
 }
 
-export type LlkMode = 'triple_tower' | 'triple_pyramid' | 'turtle' | 'classic_link';
+export type LlkMode = 'triple_chaos' | 'triple_tower' | 'triple_pyramid' | 'turtle' | 'classic_link';
 export type LlkShift = 'none' | 'down' | 'inward';
 export type LlkDifficulty = 'easy' | 'normal' | 'hard' | 'hell';
 export type LlkTheme = 'all' | 'fruit_sweet' | 'animal_nature' | 'mahjong';
@@ -42,15 +42,16 @@ const THEME_POOLS: Record<LlkTheme, number[]> = {
 
 const DIFF_CONFIG: Record<
   LlkDifficulty,
-  { kinds: number; hints: number; shuffles: number; shiftOuts: number; undos: number }
+  { tripleTotal: number; kinds: number; hints: number; shuffles: number; shiftOuts: number; undos: number }
 > = {
-  easy: { kinds: 10, hints: 4, shuffles: 3, shiftOuts: 3, undos: 4 },
-  normal: { kinds: 16, hints: 3, shuffles: 2, shiftOuts: 2, undos: 3 },
-  hard: { kinds: 22, hints: 2, shuffles: 2, shiftOuts: 2, undos: 2 },
-  hell: { kinds: 28, hints: 1, shuffles: 1, shiftOuts: 1, undos: 1 },
+  easy: { tripleTotal: 90, kinds: 12, hints: 4, shuffles: 3, shiftOuts: 3, undos: 4 },
+  normal: { tripleTotal: 150, kinds: 18, hints: 3, shuffles: 3, shiftOuts: 2, undos: 3 },
+  hard: { tripleTotal: 216, kinds: 24, hints: 2, shuffles: 2, shiftOuts: 2, undos: 2 },
+  hell: { tripleTotal: 276, kinds: 30, hints: 2, shuffles: 2, shiftOuts: 1, undos: 1 },
 };
 
 export const LLK_MODE_NAMES: Record<LlkMode, string> = {
+  triple_chaos: '七槽三消 · 乱序迷阵',
   triple_tower: '七槽三消 · 立体圣殿',
   triple_pyramid: '七槽三消 · 叠层金字塔',
   turtle: '立体龟背双消阵',
@@ -58,7 +59,7 @@ export const LLK_MODE_NAMES: Record<LlkMode, string> = {
 };
 
 export function isTripleMode(mode: string): boolean {
-  return mode === 'triple_tower' || mode === 'triple_pyramid';
+  return mode === 'triple_chaos' || mode === 'triple_tower' || mode === 'triple_pyramid';
 }
 
 export function tilesMatch(a: number, b: number, theme: LlkTheme = 'all'): boolean {
@@ -70,10 +71,119 @@ export function tilesMatch(a: number, b: number, theme: LlkTheme = 'all'): boole
   return a === b;
 }
 
+function buildChaosFormation(diff: LlkDifficulty): Array<{ hx: number; hy: number; z: number }> {
+  const target = DIFF_CONFIG[diff].tripleTotal;
+  const maxHx = diff === 'easy' ? 16 : diff === 'normal' ? 18 : 20;
+  const maxHy = diff === 'easy' ? 10 : diff === 'normal' ? 10 : 12;
+  const maxZCap = diff === 'easy' ? 5 : diff === 'normal' ? 7 : diff === 'hard' ? 10 : 12;
+
+  const slots: Array<{ hx: number; hy: number; z: number }> = [];
+
+  const dropTile = (hx: number, hy: number, zLimit = maxZCap): boolean => {
+    const cx = Math.max(0, Math.min(maxHx, hx));
+    const cy = Math.max(0, Math.min(maxHy, hy));
+    let topZ = -1;
+    for (const s of slots) {
+      if (Math.abs(s.hx - cx) < 1.96 && Math.abs(s.hy - cy) < 1.96) {
+        if (s.z > topZ) topZ = s.z;
+      }
+    }
+    const nz = topZ + 1;
+    if (nz > zLimit) return false;
+    slots.push({ hx: cx, hy: cy, z: nz });
+    return true;
+  };
+
+  // 1) Irregular sprawling base islands (non-uniform gaps & diagonal/half-tile stagger)
+  const baseCoords: Array<[number, number]> = [];
+  for (let hx = 0; hx <= maxHx; hx += 2) {
+    for (let hy = 0; hy <= maxHy; hy += 2) {
+      // Leave organic holes and asymmetric edges so it never looks like a clean rectangle/pyramid
+      if (Math.random() < 0.78) {
+        const jx = Math.random() < 0.3 ? (Math.random() < 0.5 ? 1 : -1) : 0;
+        const jy = Math.random() < 0.3 ? (Math.random() < 0.5 ? 1 : -1) : 0;
+        baseCoords.push([Math.max(0, Math.min(maxHx, hx + jx)), Math.max(0, Math.min(maxHy, hy + jy))]);
+      }
+    }
+  }
+  shuffle(baseCoords);
+  const baseQuota = Math.min(baseCoords.length, Math.floor(target * 0.36));
+  for (let i = 0; i < baseQuota && slots.length < target; i++) {
+    dropTile(baseCoords[i][0], baseCoords[i][1], 1);
+  }
+
+  // 2) Random off-center asymmetric clusters & winding bridges with half-tile overlapping
+  const numClusters = diff === 'easy' ? 4 : diff === 'normal' ? 6 : 8;
+  const anchors: Array<[number, number]> = [];
+  for (let c = 0; c < numClusters; c++) {
+    anchors.push([
+      Math.floor(Math.random() * (maxHx - 2)) + 1,
+      Math.floor(Math.random() * (maxHy - 2)) + 1,
+    ]);
+  }
+
+  let guard = 0;
+  while (slots.length < target - (diff === 'easy' ? 0 : 18) && guard < 4000) {
+    guard++;
+    const [ax, ay] = anchors[Math.floor(Math.random() * anchors.length)];
+    // Randomize staggered steps (-3..+3 in half-units) for messy interlocked overlap
+    const dx = Math.floor(Math.random() * 7) - 3;
+    const dy = Math.floor(Math.random() * 5) - 2;
+    dropTile(ax + dx, ay + dy, maxZCap);
+  }
+
+  // 3) Asymmetric edge blind stacks (not symmetrical left/right!)
+  const blindCount = diff === 'easy' ? 0 : diff === 'normal' ? 12 : diff === 'hard' ? 20 : 28;
+  const blindSpots: Array<[number, number]> = [
+    [0, Math.floor(Math.random() * Math.max(2, maxHy - 2))],
+    [maxHx, Math.floor(Math.random() * Math.max(2, maxHy - 2))],
+    [Math.floor(maxHx * 0.5) + (Math.random() < 0.5 ? -2 : 2), maxHy],
+  ];
+  let placedBlind = 0;
+  let bGuard = 0;
+  while (placedBlind < blindCount && slots.length < target && bGuard < 400) {
+    bGuard++;
+    const spot = blindSpots[bGuard % blindSpots.length];
+    if (dropTile(spot[0], spot[1] + (placedBlind % 3) * 0.08, maxZCap + 4)) {
+      placedBlind++;
+    }
+  }
+
+  // 4) Fill any remainder across random scattered spots on board
+  let fillGuard = 0;
+  while (slots.length < target && fillGuard < 5000) {
+    fillGuard++;
+    const hx = Math.floor(Math.random() * (maxHx + 1));
+    const hy = Math.floor(Math.random() * (maxHy + 1));
+    dropTile(hx, hy, maxZCap + 2);
+  }
+
+  while (slots.length % 3 !== 0) slots.pop();
+
+  // Normalize minHx / minHy to 0
+  let minX = 999;
+  let minY = 999;
+  for (const s of slots) {
+    if (s.hx < minX) minX = s.hx;
+    if (s.hy < minY) minY = s.hy;
+  }
+  if (minX > 0 || minY > 0) {
+    for (const s of slots) {
+      s.hx -= minX;
+      s.hy -= minY;
+    }
+  }
+  return slots;
+}
+
 function buildTripleFormation(
-  mode: 'triple_tower' | 'triple_pyramid',
+  mode: 'triple_chaos' | 'triple_tower' | 'triple_pyramid',
   diff: LlkDifficulty,
 ): Array<{ hx: number; hy: number; z: number }> {
+  if (mode === 'triple_chaos') {
+    return buildChaosFormation(diff);
+  }
+
   const slots: Array<{ hx: number; hy: number; z: number }> = [];
   const addRect = (x0: number, y0: number, cols: number, rows: number, z: number) => {
     for (let r = 0; r < rows; r++) {
@@ -91,77 +201,82 @@ function buildTripleFormation(
 
   if (mode === 'triple_tower') {
     if (diff === 'easy') {
-      // 72 tiles: 6x5 + 5x4 + 4x4 + 3x2 = 72
-      addRect(0, 0, 6, 5, 0);
-      addRect(1, 1, 5, 4, 1);
-      addRect(2, 1, 4, 4, 2);
-      addRect(3, 3, 3, 2, 3);
+      // 90 tiles: 7x5 + 5x5 + 4x4 + 3x3 + 5 top = 90
+      addRect(0, 0, 7, 5, 0); // 35
+      addRect(2, 0, 5, 5, 1); // 25
+      addRect(3, 1, 4, 4, 2); // 16
+      addRect(4, 2, 3, 3, 3); // 9
+      addRect(5, 3, 2, 2, 4); // 4
+      slots.push({ hx: 6, hy: 4, z: 5 }); // +1 = 90
     } else if (diff === 'normal') {
-      // 114 tiles: 84 center + 15*2 side blind decks
-      addRect(3.2, 0, 6, 5, 0); // 30
-      addRect(4.2, 1, 5, 4, 1); // 20
-      addRect(5.2, 1, 4, 4, 2); // 16
-      addRect(5.2, 2, 4, 3, 3); // 12
-      addRect(6.2, 3, 3, 2, 4); // 6
-      addSideDecks(0, 16.4, 3.4, 15); // +30 = 114
-    } else if (diff === 'hard') {
-      // 165 tiles: 125 center + 20*2 side decks
-      addRect(3.2, 0, 7, 5, 0); // 35
-      addRect(4.2, 0, 6, 5, 1); // 30
+      // 150 tiles: 114 center + 18*2 side decks
+      addRect(3.2, 0, 7, 6, 0); // 42
+      addRect(4.2, 1, 6, 5, 1); // 30
       addRect(5.2, 1, 5, 4, 2); // 20
-      addRect(5.2, 2, 5, 3, 3); // 15
-      addRect(6.2, 2, 4, 3, 4); // 12
-      addRect(7.2, 2, 3, 3, 5); // 9
-      addRect(8.2, 3, 2, 2, 6); // 4
-      addSideDecks(0, 18.4, 3.4, 20); // +40 = 165
+      addRect(6.2, 2, 4, 4, 3); // 16
+      addRect(7.2, 3, 3, 2, 4); // 6
+      addSideDecks(0, 18.4, 4.4, 18); // +36 = 150
+    } else if (diff === 'hard') {
+      // 216 tiles: 168 center + 24*2 side decks
+      addRect(3.2, 0, 8, 6, 0); // 48
+      addRect(4.2, 0, 7, 6, 1); // 42
+      addRect(5.2, 1, 6, 5, 2); // 30
+      addRect(6.2, 2, 5, 4, 3); // 20
+      addRect(7.2, 2, 4, 4, 4); // 16
+      addRect(8.2, 3, 3, 3, 5); // 9
+      addRect(9.2, 4, 3, 1, 6); // 3
+      addSideDecks(0, 20.4, 4.4, 24); // +48 = 216
     } else {
-      // hell: 216 tiles: 164 center (9 overlapping tiers!) + 26*2 side blind decks
-      addRect(3.2, 0, 8, 5, 0); // 40
-      addRect(4.2, 0, 7, 5, 1); // 35
-      addRect(5.2, 1, 6, 4, 2); // 24
-      addRect(6.2, 1, 5, 4, 3); // 20
-      addRect(6.2, 2, 5, 3, 4); // 15
-      addRect(7.2, 2, 4, 3, 5); // 12
-      addRect(8.2, 2, 3, 3, 6); // 9
-      addRect(8.2, 3, 3, 2, 7); // 6
-      addRect(8.2, 4, 3, 1, 8); // 3
-      addSideDecks(0, 20.4, 3.2, 26); // +52 = 216
+      // hell: 276 tiles: 216 center + 30*2 side decks
+      addRect(3.2, 0, 9, 6, 0); // 54
+      addRect(4.2, 0, 8, 6, 1); // 48
+      addRect(5.2, 1, 7, 5, 2); // 35
+      addRect(6.2, 1, 6, 5, 3); // 30
+      addRect(7.2, 2, 5, 4, 4); // 20
+      addRect(8.2, 2, 4, 4, 5); // 16
+      addRect(9.2, 3, 3, 3, 6); // 9
+      addRect(9.2, 4, 2, 2, 7); // 4
+      addSideDecks(0, 22.4, 4.4, 30); // +60 = 276
     }
   } else {
     // triple_pyramid
     if (diff === 'easy') {
-      // 72 tiles
-      addRect(0, 0, 6, 6, 0); // 36
-      addRect(2, 2, 4, 4, 1); // 16
-      addRect(2, 3, 4, 3, 2); // 12
-      addRect(4, 4, 2, 2, 3); // 4
-      slots.push({ hx: 0, hy: 0, z: 1 }, { hx: 10, hy: 0, z: 1 }, { hx: 0, hy: 10, z: 1 }, { hx: 10, hy: 10, z: 1 }); // +4 = 72
-    } else if (diff === 'normal') {
-      // 114 tiles
+      // 90 tiles
       addRect(0, 0, 7, 6, 0); // 42
-      addRect(1, 1, 6, 5, 1); // 30
-      addRect(2, 2, 5, 4, 2); // 20
-      addRect(3, 3, 4, 3, 3); // 12
-      addRect(2, 4, 5, 2, 4); // 10
-    } else if (diff === 'hard') {
-      // 165 tiles
+      addRect(1, 1, 6, 4, 1); // 24
+      addRect(2, 2, 4, 4, 2); // 16
+      addRect(4, 3, 2, 3, 3); // 6
+      addRect(5, 4, 1, 2, 4); // 2 -> 90
+    } else if (diff === 'normal') {
+      // 150 tiles
       addRect(0, 0, 8, 6, 0); // 48
       addRect(1, 1, 7, 5, 1); // 35
       addRect(2, 1, 6, 5, 2); // 30
       addRect(3, 2, 5, 4, 3); // 20
-      addRect(4, 2, 4, 4, 4); // 16
-      addRect(4, 3, 4, 3, 5); // 12
-      addRect(6, 4, 2, 2, 6); // 4
+      addRect(4, 3, 4, 3, 4); // 12
+      addRect(4, 4, 3, 1, 5); // 3
+      slots.push({ hx: 0, hy: 0, z: 2 }, { hx: 14, hy: 0, z: 2 }); // +2 = 150
+    } else if (diff === 'hard') {
+      // 216 tiles
+      addRect(0, 0, 9, 6, 0); // 54
+      addRect(1, 0, 8, 6, 1); // 48
+      addRect(2, 1, 7, 5, 2); // 35
+      addRect(3, 1, 6, 5, 3); // 30
+      addRect(4, 2, 5, 4, 4); // 20
+      addRect(5, 3, 4, 4, 5); // 16
+      addRect(6, 4, 3, 3, 6); // 9
+      slots.push({ hx: 0, hy: 0, z: 2 }, { hx: 16, hy: 0, z: 2 }, { hx: 0, hy: 10, z: 2 }, { hx: 16, hy: 10, z: 2 }); // +4 = 216
     } else {
-      // hell: 216 tiles
-      addRect(0, 0, 8, 7, 0); // 56
-      addRect(1, 1, 7, 6, 1); // 42
-      addRect(2, 1, 6, 6, 2); // 36
-      addRect(2, 2, 6, 5, 3); // 30
-      addRect(3, 3, 5, 4, 4); // 20
-      addRect(4, 3, 4, 4, 5); // 16
-      addRect(4, 4, 4, 3, 6); // 12
-      addRect(6, 5, 2, 2, 7); // 4
+      // hell: 276 tiles
+      addRect(0, 0, 9, 7, 0); // 63
+      addRect(1, 1, 8, 6, 1); // 48
+      addRect(2, 1, 7, 6, 2); // 42
+      addRect(3, 2, 6, 6, 3); // 36
+      addRect(3, 2, 6, 5, 4); // 30
+      addRect(4, 3, 5, 4, 5); // 20
+      addRect(5, 3, 4, 4, 6); // 16
+      addRect(6, 4, 4, 3, 7); // 12
+      addRect(7, 5, 3, 3, 8); // 9 -> 276
     }
   }
 
@@ -260,7 +375,7 @@ function buildSolvableTripleStack(
     kind: 0,
   }));
 
-  for (let guard = 0; guard < 16; guard++) {
+  for (let guard = 0; guard < 24; guard++) {
     for (const t of tiles) t.kind = 0;
     const assigned = new Array(n).fill(-1);
     let ok = true;
@@ -275,14 +390,17 @@ function buildSolvableTripleStack(
         ok = false;
         break;
       }
-      // On harder difficulties, spread triples across different Z depths & wide X spacing
-      open.sort((a, b) => tiles[b].z - tiles[a].z + (Math.random() - 0.5) * (diff === 'easy' ? 1.0 : 3.2));
-      const spreadCap = diff === 'easy' ? Math.min(open.length, 6) : open.length;
+      // Always peel higher layers first with controlled spread so final remaining tiles are flat & solvable
+      const jitter = open.length <= 12 ? 0.25 : diff === 'easy' ? 1.0 : 2.6;
+      open.sort((a, b) => tiles[b].z - tiles[a].z + (Math.random() - 0.5) * jitter);
+      const spreadCap = open.length <= 9 ? Math.min(open.length, 4) : diff === 'easy' ? Math.min(open.length, 6) : Math.min(open.length, 14);
       const p0 = open[Math.floor(Math.random() * spreadCap)];
       const rem1 = open.filter((idx) => idx !== p0);
-      const p1 = rem1[Math.floor(Math.random() * rem1.length)];
+      const cap1 = Math.min(rem1.length, spreadCap);
+      const p1 = rem1[Math.floor(Math.random() * cap1)];
       const rem2 = rem1.filter((idx) => idx !== p1);
-      const p2 = rem2[Math.floor(Math.random() * rem2.length)];
+      const cap2 = Math.min(rem2.length, spreadCap);
+      const p2 = rem2[Math.floor(Math.random() * cap2)];
       assigned[p0] = k0;
       assigned[p1] = k1;
       assigned[p2] = k2;
@@ -401,7 +519,7 @@ interface UndoEntry {
 
 export class LlkLogic implements GameLogic {
   rules: Record<string, unknown> = {};
-  mode: LlkMode = 'triple_tower';
+  mode: LlkMode = 'triple_chaos';
   diff: LlkDifficulty = 'hard';
   theme: LlkTheme = 'all';
   shift: LlkShift = 'none';
@@ -436,8 +554,8 @@ export class LlkLogic implements GameLogic {
 
   setup(seatList: number[], gameRules: Record<string, unknown>): void {
     this.rules = { ...gameRules };
-    const m = String(this.rules.mode ?? 'triple_tower') as LlkMode;
-    this.mode = LLK_MODE_NAMES[m] ? m : 'triple_tower';
+    const m = String(this.rules.mode ?? 'triple_chaos') as LlkMode;
+    this.mode = LLK_MODE_NAMES[m] ? m : 'triple_chaos';
 
     const df = String(this.rules.difficulty ?? 'hard') as LlkDifficulty;
     this.diff = df === 'easy' || df === 'normal' || df === 'hard' || df === 'hell' ? df : 'hard';
@@ -481,7 +599,10 @@ export class LlkLogic implements GameLogic {
       totalTiles = this.W * this.H;
       for (const s of this.players) this.boards[s] = [...base];
     } else if (isTripleMode(this.mode)) {
-      const slots = buildTripleFormation(this.mode as 'triple_tower' | 'triple_pyramid', this.diff);
+      const slots = buildTripleFormation(
+        this.mode as 'triple_chaos' | 'triple_tower' | 'triple_pyramid',
+        this.diff,
+      );
       const baseStack = buildSolvableTripleStack(slots, this.theme, this.diff);
       totalTiles = baseStack.length;
       for (const s of this.players) {
