@@ -22,6 +22,7 @@ const SETTINGS_KEY = 'qipaile_settings';
 const STATS_KEY = 'qipaile_stats';
 const ROUND_PTS_KEY = 'qipaile_round_pts';
 const MATCH_LEN_KEY = 'qipaile_match_len';
+const RULE_DRAFTS_KEY = 'qipaile_rule_drafts';
 
 interface StoredSettings {
   name: string;
@@ -133,6 +134,35 @@ function saveMatchLenMap(map: Record<string, string>): void {
   }
 }
 
+function loadRuleDraftsMap(): Record<string, Record<string, string>> {
+  try {
+    const raw = localStorage.getItem(RULE_DRAFTS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const out: Record<string, Record<string, string>> = {};
+    for (const [gid, obj] of Object.entries(parsed)) {
+      if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+        const clean: Record<string, string> = {};
+        for (const [rk, rv] of Object.entries(obj as Record<string, unknown>)) {
+          if (typeof rv === 'string') clean[rk] = rv;
+        }
+        out[gid] = clean;
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function saveRuleDraftsMap(map: Record<string, Record<string, string>>): void {
+  try {
+    localStorage.setItem(RULE_DRAFTS_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 const SCORE_PRESETS = ['1', '5', '10', '20', '50', '100'];
 
 interface NumberPresetControlProps {
@@ -187,13 +217,13 @@ function NumberPresetControl({
           variant === 'room'
             ? `px-3 py-1.5 rounded-lg text-sm font-bold border whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-65 tabular-nums ${
                 active
-                  ? 'bg-[#d9a521] border-[#ffe066] text-[#2b1d00]'
-                  : 'bg-[#103a27] border-white/25 text-white hover:bg-white/15'
+                  ? 'bg-[#f3b62d] border-[#ffe066] text-[#1c1300]'
+                  : 'bg-[#0b2347] border-[#2e5f9e] text-white hover:bg-[#173d75]'
               }`
-            : `px-2.5 py-0.5 rounded-lg border text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors tabular-nums ${
+            : `px-2.5 py-0.5 rounded-md border text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors tabular-nums ${
                 active
-                  ? 'bg-[#d9a521] border-[#ffe066] text-[#2b1d00]'
-                  : 'bg-black/35 border-white/20 text-white/85 hover:bg-white/15'
+                  ? 'bg-[#f3b62d] border-[#ffe066] text-[#1c1300]'
+                  : 'bg-[#091c3a] border-[#2b5792] text-white/90 hover:bg-[#163a70]'
               }`;
         return (
           <button
@@ -240,8 +270,8 @@ function NumberPresetControl({
           }}
           className={
             variant === 'room'
-              ? 'w-16 px-2 py-1.5 rounded-lg bg-[#103a27] border border-white/25 focus:border-[#ffe066] focus:outline-none text-white text-sm text-center font-bold tabular-nums disabled:opacity-65'
-              : 'w-16 px-2 py-0.5 rounded-lg bg-black/40 border border-white/25 focus:border-[#ffe066] focus:outline-none text-white text-xs text-center font-bold tabular-nums'
+              ? 'w-16 px-2 py-1.5 rounded-lg bg-[#091c3a] border border-[#2e5f9e] focus:border-[#ffe066] focus:outline-none text-white text-sm text-center font-bold tabular-nums disabled:opacity-65'
+              : 'w-16 px-2 py-0.5 rounded-md bg-[#091c3a] border border-[#2b5792] focus:border-[#ffe066] focus:outline-none text-white text-xs text-center font-bold tabular-nums'
           }
         />
       </label>
@@ -315,6 +345,7 @@ export function App() {
   const [stats, setStats] = useState<GameStatsMap>(() => loadStats());
   const [roundPtsMap, setRoundPtsMap] = useState<Record<string, string>>(() => loadRoundPtsMap());
   const [matchLenMap, setMatchLenMap] = useState<Record<string, string>>(() => loadMatchLenMap());
+  const [ruleDraftMap, setRuleDraftMap] = useState<Record<string, Record<string, string>>>(() => loadRuleDraftsMap());
   const [statsOpen, setStatsOpen] = useState<boolean>(false);
   const [scoreBoardOpen, setScoreBoardOpen] = useState<boolean>(false);
   const [chatOpen, setChatOpen] = useState<boolean>(false);
@@ -340,12 +371,25 @@ export function App() {
       : 'room'
     : 'hall';
 
-  // Sync initial audio & nickname once on mount and connect lobby WebSocket
+  // Sync initial audio & nickname once on mount, connect lobby WebSocket, and handle ?room= invite links
   useEffect(() => {
     Sfx.enabled = initialSettings.sfx;
     Music.setEnabled(initialSettings.music);
     Net.setPlayerName(initialSettings.name);
     Net.connectLobby();
+
+    const params = new URLSearchParams(window.location.search);
+    const inviteRoom = params.get('room')?.trim().toUpperCase();
+    if (inviteRoom) {
+      setRoomCodeInput(inviteRoom);
+      Net.joinRoom(inviteRoom);
+      try {
+        const cleanUrl = `${window.location.pathname}${window.location.hash}`;
+        window.history.replaceState({}, '', cleanUrl);
+      } catch {
+        // ignore history error
+      }
+    }
 
     const unlock = () => {
       Sfx.unlock();
@@ -617,6 +661,28 @@ export function App() {
   const selectedCountCfg = getMatchCountConfig(selectedGame);
   const selectedRoundPts = roundPtsMap[selectedGame] ?? defaultRoundPoints(selectedGame);
   const selectedMatchLen = matchLenMap[selectedGame] ?? selectedCountCfg.defaultVal;
+  const selectedRuleValues = useMemo(
+    () => ({
+      ...defaultRules(selectedGame),
+      ...(ruleDraftMap[selectedGame] ?? {}),
+      round_points: selectedRoundPts,
+      [selectedCountCfg.key]: selectedMatchLen,
+    }),
+    [selectedGame, ruleDraftMap, selectedRoundPts, selectedCountCfg.key, selectedMatchLen],
+  );
+  const updateSelectedRule = (key: string, val: string) => {
+    setRuleDraftMap((prev) => {
+      const next = {
+        ...prev,
+        [selectedGame]: {
+          ...(prev[selectedGame] ?? {}),
+          [key]: val,
+        },
+      };
+      saveRuleDraftsMap(next);
+      return next;
+    });
+  };
   const updateSelectedRoundPts = (val: string) => {
     const n = Math.trunc(Number(val));
     const nextVal = Number.isFinite(n) && n >= 1 ? String(Math.min(9999, n)) : defaultRoundPoints(selectedGame);
@@ -637,8 +703,8 @@ export function App() {
   };
   const selectedStatLine =
     selectedStat[0] > 0
-      ? `战绩：${selectedStat[0]}局 胜${selectedStat[1]}局（胜率${Math.round((100 * selectedStat[1]) / Math.max(1, selectedStat[0]))}%）· 累计 ${(selectedStat[2] ?? 0) >= 0 ? '+' : ''}${selectedStat[2] ?? 0}分`
-      : '还没玩过，来一局吧';
+      ? `战绩：${selectedStat[0]}局 胜${selectedStat[1]}局（胜率${Math.round((100 * selectedStat[1]) / Math.max(1, selectedStat[0]))}%）· ${(selectedStat[2] ?? 0) >= 0 ? '+' : ''}${selectedStat[2] ?? 0}分`
+      : '暂无战绩，立即开局';
 
   const visibleGames = useMemo(
     () =>
@@ -676,33 +742,38 @@ export function App() {
 
   return (
     <div className="relative w-full h-full overflow-hidden text-white flex flex-col">
-      {/* ======================= HALL SCREEN ======================= */}
+      {/* ======================= HALL SCREEN (QQ游戏大厅布局) ======================= */}
       {screen === 'hall' && (
-        <div className="flex-1 min-h-0 flex flex-col gap-3 p-3 md:p-4">
-          {/* Header */}
-          <header className="flex flex-wrap items-center gap-3 rounded-2xl bg-black/25 border border-white/10 px-4 py-2.5 shrink-0">
-            <div className="flex items-center gap-3 min-w-0">
+        <div className="flex-1 min-h-0 flex flex-col gap-2.5 p-2.5 md:p-3.5">
+          {/* QQ Hall Top Toolbar */}
+          <header className="flex flex-wrap items-center gap-3 rounded-xl bg-gradient-to-r from-[#0c2347] via-[#143970] to-[#0c2347] border border-[#3569ad] px-3.5 py-2 shadow-lg shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
               <img
                 src="/icon.svg"
                 alt="棋牌乐"
-                className="w-12 h-12 md:w-14 md:h-14 rounded-xl shrink-0"
+                className="w-10 h-10 md:w-11 md:h-11 rounded-lg border border-[#ffe066]/60 shrink-0"
               />
               <div className="min-w-0">
-                <h1 className="text-2xl md:text-4xl font-bold text-[#ffe066] drop-shadow-[0_3px_2px_rgba(0,0,0,0.5)] leading-tight">
-                  棋牌乐
-                </h1>
-                <p className="text-xs md:text-sm text-white/80 truncate">
-                  单机 + 在线房间 · {readyCount()} 款游戏 · Web 经典版
+                <div className="flex items-baseline gap-2">
+                  <h1 className="text-xl md:text-2xl font-bold text-[#ffe066] tracking-wide leading-tight whitespace-nowrap">
+                    棋牌乐游戏大厅
+                  </h1>
+                  <span className="hidden md:inline text-xs text-[#9ec7ff] whitespace-nowrap">
+                    {readyCount()} 款经典棋牌休闲游戏
+                  </span>
+                </div>
+                <p className="text-xs text-white/75 truncate">
+                  经典对战 · 单机练习 · 联机好友房
                 </p>
               </div>
             </div>
 
             <div className="flex-1" />
 
-            <div className="flex flex-wrap items-center gap-2.5 md:gap-3">
-              <span className="text-sm md:text-base text-white/85 hidden sm:inline">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs md:text-sm text-[#d6e7ff] hidden xl:inline tabular-nums whitespace-nowrap">
                 {totalStats.played > 0
-                  ? `总战绩：${totalStats.played}局 胜${totalStats.won}局 · 积分 ${totalStats.points >= 0 ? '+' : ''}${totalStats.points}`
+                  ? `总战绩 ${totalStats.played}局 ${totalStats.won}胜 · 积分 ${totalStats.points >= 0 ? '+' : ''}${totalStats.points}`
                   : '还没有战绩'}
               </span>
 
@@ -712,7 +783,7 @@ export function App() {
                   clickSfx();
                   setStatsOpen(true);
                 }}
-                className="px-4 py-2 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] text-sm md:text-base font-medium cursor-pointer transition-colors"
+                className="px-3.5 py-1.5 rounded-lg bg-[#1b4b8f] hover:bg-[#235cad] border border-[#3f75bf] text-sm font-medium cursor-pointer transition-colors whitespace-nowrap"
               >
                 我的战绩
               </button>
@@ -725,10 +796,10 @@ export function App() {
                   Sfx.enabled = next;
                   if (next) Sfx.play('start');
                 }}
-                className={`px-3.5 py-2 rounded-xl text-sm md:text-base font-medium cursor-pointer transition-colors border ${
+                className={`px-3 py-1.5 rounded-lg text-sm font-medium cursor-pointer transition-colors border whitespace-nowrap ${
                   sfxEnabled
-                    ? 'bg-[#2b7a4f] border-[#ffe066]/60 text-white'
-                    : 'bg-black/30 border-white/15 text-white/55'
+                    ? 'bg-[#1b4b8f] border-[#ffe066]/70 text-white'
+                    : 'bg-[#091a36] border-[#25497a] text-white/55'
                 }`}
               >
                 音效 {sfxEnabled ? '开' : '关'}
@@ -742,34 +813,105 @@ export function App() {
                   setMusicEnabled(next);
                   Music.setEnabled(next);
                 }}
-                className={`px-3.5 py-2 rounded-xl text-sm md:text-base font-medium cursor-pointer transition-colors border ${
+                className={`px-3 py-1.5 rounded-lg text-sm font-medium cursor-pointer transition-colors border whitespace-nowrap ${
                   musicEnabled
-                    ? 'bg-[#2b7a4f] border-[#ffe066]/60 text-white'
-                    : 'bg-black/30 border-white/15 text-white/55'
+                    ? 'bg-[#1b4b8f] border-[#ffe066]/70 text-white'
+                    : 'bg-[#091a36] border-[#25497a] text-white/55'
                 }`}
               >
                 音乐 {musicEnabled ? '开' : '关'}
               </button>
 
-              <label className="flex items-center gap-2 text-sm md:text-base">
-                <span className="text-white/90">昵称</span>
+              <label className="flex items-center gap-1.5 text-sm">
+                <span className="text-[#9ec7ff] whitespace-nowrap">昵称</span>
                 <input
                   type="text"
                   maxLength={12}
                   value={nameInput}
                   onChange={(e) => handleNameChange(e.target.value)}
-                  className="w-32 md:w-40 px-3 py-1.5 rounded-lg bg-black/35 border border-white/25 focus:border-[#ffe066] focus:outline-none text-white text-sm md:text-base"
+                  className="w-28 md:w-36 px-2.5 py-1 rounded-lg bg-[#081730] border border-[#3263a4] focus:border-[#ffe066] focus:outline-none text-white text-sm"
                 />
               </label>
             </div>
           </header>
 
-          {/* Body: Left (Games + Detail) + Right (Rooms) */}
-          <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-3.5">
-            {/* Left column */}
-            <section className="flex-[1.8] min-h-0 flex flex-col gap-2.5 min-w-0">
-              {/* Category tabs */}
-              <div className="flex flex-wrap gap-2 shrink-0">
+          {/* QQ Hall 3-Column Body: Left Tree + Center Showcase/Launch + Right Room Table List */}
+          <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-3">
+            {/* Left Sidebar: QQ Category & Quick Game List */}
+            <aside className="hidden lg:flex w-[220px] shrink-0 min-h-0 rounded-xl bg-[#0a1f3e]/95 border border-[#2c5997] p-2.5 flex-col gap-2">
+              <div className="text-xs font-bold text-[#ffe066] px-2 py-1 border-b border-[#244b82] flex items-center justify-between">
+                <span>游戏分类目录</span>
+                <span className="text-[#8cb9f5] tabular-nums">{readyCount()}款</span>
+              </div>
+              <div className="space-y-1 shrink-0">
+                {CATS.map((cat) => {
+                  const active = currentCat === cat;
+                  const count = GAMES.filter(
+                    (g) => g.ready && (cat === '全部' || gameIcon(g.id)[1] === cat),
+                  ).length;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => {
+                        clickSfx();
+                        setCurrentCat(cat);
+                      }}
+                      className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-sm font-medium cursor-pointer transition-colors whitespace-nowrap ${
+                        active
+                          ? 'bg-gradient-to-r from-[#f3b62d] to-[#d99b18] text-[#1f1500] font-bold shadow'
+                          : 'bg-[#102b54] hover:bg-[#193e77] text-white/90 border border-[#234a80]'
+                      }`}
+                    >
+                      <span>{cat}</span>
+                      <span className={`text-xs tabular-nums ${active ? 'text-[#3b2800]' : 'text-[#8cb9f5]'}`}>
+                        {count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="text-xs font-bold text-[#9ec7ff] px-2 pt-1 border-t border-[#244b82] shrink-0">
+                快捷列表（点选切换）
+              </div>
+              <div className="flex-1 min-h-0 overflow-y-auto space-y-1 pr-0.5">
+                {visibleGames
+                  .filter((g) => g.ready)
+                  .map((g) => {
+                    const [glyph, , hexColor] = gameIcon(g.id);
+                    const isSel = selectedGame === g.id;
+                    return (
+                      <button
+                        key={g.id}
+                        type="button"
+                        onClick={() => {
+                          clickSfx();
+                          setSelectedGame(g.id);
+                        }}
+                        className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-left text-sm cursor-pointer transition-colors ${
+                          isSel
+                            ? 'bg-[#1e5094] border border-[#ffe066] text-[#ffe066] font-bold'
+                            : 'hover:bg-[#133363] text-white/85 border border-transparent'
+                        }`}
+                      >
+                        <span
+                          className="w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold text-white shrink-0"
+                          style={{ backgroundColor: hexColor }}
+                        >
+                          {glyph === '🚜' ? '拖' : glyph.slice(0, 1)}
+                        </span>
+                        <span className="truncate flex-1">{g.name}</span>
+                      </button>
+                    );
+                  })}
+              </div>
+            </aside>
+
+            {/* Center Area: Mobile Cat Tabs + Showcase Grid + Quick Rule/Launch Dock */}
+            <section className="flex-1 min-h-0 flex flex-col gap-2.5 min-w-0">
+              {/* Mobile/tablet category tabs */}
+              <div className="flex lg:hidden flex-wrap gap-1.5 shrink-0">
                 {CATS.map((cat) => {
                   const active = currentCat === cat;
                   return (
@@ -780,10 +922,10 @@ export function App() {
                         clickSfx();
                         setCurrentCat(cat);
                       }}
-                      className={`px-5 py-2 rounded-xl text-base md:text-lg font-medium cursor-pointer transition-colors ${
+                      className={`px-3.5 py-1.5 rounded-lg text-sm font-medium cursor-pointer transition-colors whitespace-nowrap ${
                         active
-                          ? 'bg-[#d9a521] text-[#2b1d00] font-bold shadow'
-                          : 'bg-[#2b7a4f] hover:bg-[#35935f] text-white'
+                          ? 'bg-[#f3b62d] text-[#1c1300] font-bold shadow'
+                          : 'bg-[#123364] hover:bg-[#1b488a] border border-[#2c5c9e] text-white'
                       }`}
                     >
                       {cat}
@@ -793,7 +935,7 @@ export function App() {
               </div>
 
               {/* Game card grid */}
-              <div className="flex-1 min-h-0 overflow-y-auto pr-1">
+              <div className="flex-1 min-h-0 rounded-xl bg-[#091c38]/80 border border-[#28538e] p-2.5 overflow-y-auto">
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-2.5">
                   {visibleGames.map((g) => (
                     <GameCard
@@ -810,12 +952,12 @@ export function App() {
                 </div>
               </div>
 
-              {/* Selected game detail & action buttons */}
+              {/* Selected game detail, quick rules & QQ launch dock */}
               {selectedDef && (
-                <div className="rounded-2xl bg-black/25 border border-white/10 p-3.5 flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5 shrink-0">
+                <div className="rounded-xl bg-gradient-to-b from-[#113160] to-[#0a1e3d] border border-[#3569ad] p-3.5 flex flex-col md:flex-row items-stretch md:items-center gap-3.5 shrink-0 shadow-lg">
                   <div className="flex-1 min-w-0">
-                    <div className="flex flex-wrap items-baseline gap-3">
-                      <h2 className="text-xl md:text-2xl font-bold text-[#ffe066]">
+                    <div className="flex flex-wrap items-baseline gap-2.5">
+                      <h2 className="text-lg md:text-xl font-bold text-[#ffe066] whitespace-nowrap">
                         {selectedDef.name} ·{' '}
                         {(() => {
                           const n = selectedDef.seats ?? 0;
@@ -823,20 +965,46 @@ export function App() {
                           return mn === n ? `${n}人` : `${mn}~${n}人`;
                         })()}
                       </h2>
-                      <span className="text-sm text-white/85">{selectedStatLine}</span>
+                      <span className="text-xs md:text-sm text-[#9ec7ff] tabular-nums">{selectedStatLine}</span>
                     </div>
-                    <p className="text-sm text-white/90 mt-1.5 leading-relaxed line-clamp-3">
+                    <p className="text-xs md:text-sm text-white/90 mt-1 leading-relaxed line-clamp-2">
                       {selectedDef.desc}
                     </p>
-                    {selectedDef.match_desc && (
-                      <p className="text-xs md:text-sm text-[#ffe066]/95 mt-1 font-medium">
-                        完整一局：{selectedDef.match_desc}
-                      </p>
-                    )}
-                    <div className="mt-2.5 space-y-2 text-sm">
+
+                    {/* Quick rule selectors + score + match count */}
+                    <div className="mt-2 space-y-1.5 text-sm">
+                      {(selectedDef.rules ?? []).filter((r) => r.key !== 'timer').length > 0 && (
+                        <div className="flex flex-wrap items-center gap-2">
+                          {(selectedDef.rules ?? [])
+                            .filter((r) => r.key !== 'timer')
+                            .slice(0, 2)
+                            .map((rule) => (
+                              <label key={rule.key} className="flex items-center gap-1.5 text-xs md:text-sm">
+                                <span className="text-[#ffe066] font-semibold whitespace-nowrap">
+                                  {rule.label}：
+                                </span>
+                                <select
+                                  value={selectedRuleValues[rule.key] ?? rule.default}
+                                  onChange={(e) => {
+                                    clickSfx();
+                                    updateSelectedRule(rule.key, e.target.value);
+                                  }}
+                                  className="max-w-[260px] px-2 py-1 rounded-md bg-[#081730] border border-[#2f60a2] focus:border-[#ffe066] focus:outline-none text-white text-xs md:text-sm cursor-pointer"
+                                >
+                                  {rule.options.map(([val, optLabel]) => (
+                                    <option key={val} value={val}>
+                                      {optLabel}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                            ))}
+                        </div>
+                      )}
+
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[#ffe066] font-semibold">
-                          {isMultiplierScoreGame(selectedGame) ? '每盘底分倍率：' : '每盘计分：'}
+                        <span className="text-xs md:text-sm text-[#ffe066] font-semibold whitespace-nowrap">
+                          {isMultiplierScoreGame(selectedGame) ? '每盘底分：' : '每盘计分：'}
                         </span>
                         <NumberPresetControl
                           value={selectedRoundPts}
@@ -849,8 +1017,9 @@ export function App() {
                           onCommit={updateSelectedRoundPts}
                         />
                       </div>
+
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[#ffe066] font-semibold">
+                        <span className="text-xs md:text-sm text-[#ffe066] font-semibold whitespace-nowrap">
                           {selectedCountCfg.label}：
                         </span>
                         <NumberPresetControl
@@ -867,43 +1036,28 @@ export function App() {
                     </div>
                   </div>
 
-                  <div className="flex flex-row sm:flex-col gap-2 shrink-0">
+                  <div className="flex flex-row md:flex-col gap-2 shrink-0">
                     <button
                       type="button"
                       onClick={() => {
                         clickSfx();
-                        Net.hostRoom(
-                          selectedGame,
-                          {
-                            ...defaultRules(selectedGame),
-                            round_points: selectedRoundPts,
-                            [selectedCountCfg.key]: selectedMatchLen,
-                          },
-                          true,
-                        );
+                        Net.hostRoom(selectedGame, selectedRuleValues, true);
                       }}
-                      className="flex-1 sm:w-56 py-3 px-4 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] font-semibold text-base whitespace-nowrap cursor-pointer transition-colors"
+                      className="flex-1 md:w-52 py-2.5 px-4 rounded-lg bg-gradient-to-b from-[#f7c543] to-[#d99614] hover:from-[#ffd15c] hover:to-[#e5a31d] border border-[#ffe899] text-[#211500] font-bold text-base whitespace-nowrap cursor-pointer shadow-md transition-all"
                     >
-                      {selectedDef.seats === 1 ? '开始单机游戏' : '单机游戏（和电脑玩）'}
+                      {selectedDef.seats === 1 ? '开始单机游戏' : '单机游戏（电脑桌）'}
                     </button>
                     {selectedDef.seats !== 1 && (
                       <button
                         type="button"
+                        disabled={snap.creatingRoom || snap.joiningRoom}
                         onClick={() => {
                           clickSfx();
-                          Net.hostRoom(
-                            selectedGame,
-                            {
-                              ...defaultRules(selectedGame),
-                              round_points: selectedRoundPts,
-                              [selectedCountCfg.key]: selectedMatchLen,
-                            },
-                            false,
-                          );
+                          Net.hostRoom(selectedGame, selectedRuleValues, false);
                         }}
-                        className="flex-1 sm:w-56 py-3 px-4 rounded-xl bg-[#c27c0e] hover:bg-[#d98e1a] font-semibold text-base whitespace-nowrap cursor-pointer transition-colors"
+                        className="flex-1 md:w-52 py-2.5 px-4 rounded-lg bg-gradient-to-b from-[#2566bd] to-[#17468a] hover:from-[#2f78d9] hover:to-[#1d54a3] disabled:opacity-60 border border-[#5b98e6] text-white font-semibold text-base whitespace-nowrap cursor-pointer disabled:cursor-wait shadow-md transition-all"
                       >
-                        创建联机房间
+                        {snap.creatingRoom ? '正在创建联机房间…' : '创建联机房间'}
                       </button>
                     )}
                   </div>
@@ -911,51 +1065,64 @@ export function App() {
               )}
             </section>
 
-            {/* Right column: Online rooms */}
-            <aside className="flex-1 min-h-0 rounded-2xl bg-black/25 border border-white/10 p-4 flex flex-col gap-3 min-w-[280px]">
-              <div className="flex items-center justify-between gap-2 shrink-0">
-                <h2 className="text-xl md:text-2xl font-bold text-[#ffe066]">在线联机房间</h2>
-                <span className="text-xs text-white/75">
-                  {snap.connected ? '大厅已连接' : '连接大厅中…'}
-                </span>
+            {/* Right Column: Online QQ Tables / Rooms */}
+            <aside className="w-full lg:w-[295px] shrink-0 min-h-0 rounded-xl bg-[#0a1f3e]/95 border border-[#2c5997] p-3 flex flex-col gap-2.5">
+              <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#244b82] shrink-0">
+                <h2 className="text-lg font-bold text-[#ffe066] whitespace-nowrap">在线游戏桌</h2>
+                <div className="flex items-center gap-2">
+                  <span className={`text-xs whitespace-nowrap ${snap.connected ? 'text-[#7bed9f]' : 'text-[#ffe066]'}`}>
+                    {snap.connected ? '大厅已连接' : '连接大厅中…'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clickSfx();
+                      Net.refreshRooms();
+                    }}
+                    className="px-2 py-0.5 rounded bg-[#133568] hover:bg-[#1c4b8f] border border-[#3569ad] text-[11px] text-[#c4ddff] cursor-pointer whitespace-nowrap"
+                  >
+                    {snap.connected ? '刷新' : '重连'}
+                  </button>
+                </div>
               </div>
 
-              <div className="flex-1 min-h-0 overflow-y-auto space-y-2 pr-1">
+              <div className="flex-1 min-h-0 overflow-y-auto space-y-2 pr-0.5">
                 {snap.rooms.length === 0 ? (
-                  <p className="text-base text-white/70 leading-relaxed pt-2">
-                    当前暂无公开房间…
+                  <p className="text-sm text-white/75 leading-relaxed pt-2">
+                    当前暂无公开游戏桌…
                     <br />
-                    （点击左侧「创建联机房间」，或让好友发给你 6 位房间号）
+                    点击中间「创建联机房间」，或输入好友 6 位房间号直接上桌。
                   </p>
                 ) : (
                   snap.rooms.map((r) => (
                     <div
                       key={r.id}
-                      className="flex items-center gap-2 rounded-xl bg-black/25 border border-white/10 px-3 py-2.5"
+                      className="flex items-center gap-2 rounded-lg bg-[#102b54] border border-[#2b5896] px-2.5 py-2"
                     >
                       <div className="flex-1 min-w-0">
-                        <div className="font-semibold text-base truncate">{r.room}</div>
-                        <div className="text-xs md:text-sm text-white/80 truncate mt-0.5">
-                          {r.game_name} · {r.players}/{r.seats} 人
-                          {r.playing ? '（游戏中）' : ''} · 房号 {r.id}
+                        <div className="font-semibold text-sm text-white truncate">{r.room}</div>
+                        <div className="text-xs text-[#9ec7ff] truncate mt-0.5 tabular-nums">
+                          {r.game_name} · {r.players}/{r.seats}人
+                          {r.playing ? '（对局中）' : '（等待中）'} · {r.id}
                         </div>
                       </div>
                       <button
                         type="button"
+                        disabled={snap.joiningRoom || snap.creatingRoom}
                         onClick={() => {
                           clickSfx();
                           Net.joinRoom(r.id);
                         }}
-                        className="px-4 py-2 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] font-semibold text-sm md:text-base cursor-pointer shrink-0"
+                        className="px-3 py-1.5 rounded-lg bg-[#1e5aa8] hover:bg-[#2870cc] disabled:opacity-60 border border-[#4c89d9] font-semibold text-xs cursor-pointer shrink-0 whitespace-nowrap"
                       >
-                        加入
+                        上桌
                       </button>
                     </div>
                   ))
                 )}
               </div>
 
-              <div className="flex gap-2 shrink-0">
+              <div className="flex gap-1.5 shrink-0">
                 <input
                   type="text"
                   maxLength={8}
@@ -967,23 +1134,24 @@ export function App() {
                       Net.joinRoom(roomCodeInput);
                     }
                   }}
-                  placeholder="输入房间号，如 A1B2C3"
-                  className="flex-1 min-w-0 px-3 py-2.5 rounded-lg bg-black/35 border border-white/25 focus:border-[#ffe066] focus:outline-none text-white text-base"
+                  placeholder="输入房号如 A1B2C3"
+                  className="flex-1 min-w-0 px-2.5 py-2 rounded-lg bg-[#081730] border border-[#2f60a2] focus:border-[#ffe066] focus:outline-none text-white text-sm"
                 />
                 <button
                   type="button"
+                  disabled={snap.joiningRoom || snap.creatingRoom}
                   onClick={() => {
                     clickSfx();
                     Net.joinRoom(roomCodeInput);
                   }}
-                  className="px-4 py-2.5 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] font-semibold text-base cursor-pointer shrink-0"
+                  className="px-3.5 py-2 rounded-lg bg-[#1e5aa8] hover:bg-[#2870cc] disabled:opacity-60 border border-[#4c89d9] font-semibold text-sm cursor-pointer shrink-0 whitespace-nowrap"
                 >
-                  按号加入
+                  {snap.joiningRoom ? '加入中…' : '加入'}
                 </button>
               </div>
 
-              <p className="text-xs text-white/70 leading-relaxed shrink-0">
-                提示：桌面和手机浏览器均可直接打开本页面游玩；把房间号发给好友即可同桌联机。
+              <p className="text-[11.5px] text-[#8cb9f5]/85 leading-relaxed shrink-0">
+                支持桌面端与手机浏览器同桌联机，发房间号给好友即可入座开局。
               </p>
             </aside>
           </div>
@@ -992,43 +1160,68 @@ export function App() {
 
       {/* ======================= ROOM SCREEN ======================= */}
       {screen === 'room' && snap.room && (
-        <div className="flex-1 min-h-0 flex flex-col gap-3 p-4 md:p-5">
-          <div className="shrink-0">
-            <div className="flex flex-wrap items-center gap-3">
-              <h1 className="text-2xl md:text-3xl font-bold text-[#ffe066]">
+        <div className="flex-1 min-h-0 flex flex-col gap-3 p-3.5 md:p-5">
+          <div className="shrink-0 rounded-xl bg-[#0c2347]/95 border border-[#3263a4] px-4 py-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="text-xl md:text-2xl font-bold text-[#ffe066]">
                 {snap.room.title}
               </h1>
-              {snap.mode !== 'offline' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    clickSfx();
-                    if (navigator.clipboard && snap.room) {
-                      navigator.clipboard.writeText(snap.room.id).catch(() => {});
-                    }
-                    Net.showToast(`房间号 ${snap.room?.id} 已复制`);
-                  }}
-                  className="px-3 py-1 rounded-lg bg-[#d9a521]/20 border border-[#ffe066] text-[#ffe066] text-sm md:text-base font-bold cursor-pointer hover:bg-[#d9a521]/30"
-                >
-                  房间号：{snap.room.id}（点击复制）
-                </button>
+              {snap.mode !== 'offline' ? (
+                <>
+                  <span className="px-2.5 py-0.5 rounded bg-[#14532d]/90 border border-[#4ade80]/60 text-[#86efac] text-xs md:text-sm font-bold whitespace-nowrap">
+                    {isHost ? '联机房间创建成功 · 已公布到大厅' : '已连接联机房间'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clickSfx();
+                      if (navigator.clipboard && snap.room) {
+                        navigator.clipboard.writeText(snap.room.id).catch(() => {});
+                      }
+                      Net.showToast(`房间号 ${snap.room?.id} 已复制`);
+                    }}
+                    className="px-3 py-1 rounded-lg bg-[#f3b62d]/20 border border-[#ffe066] text-[#ffe066] text-sm font-bold cursor-pointer hover:bg-[#f3b62d]/30 whitespace-nowrap tabular-nums"
+                  >
+                    房间号：{snap.room.id}（复制）
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clickSfx();
+                      if (snap.room) {
+                        const inviteUrl = `${window.location.origin}${window.location.pathname}?room=${snap.room.id}`;
+                        if (navigator.clipboard) {
+                          navigator.clipboard.writeText(inviteUrl).catch(() => {});
+                        }
+                        Net.showToast(`邀请链接已复制（含房号 ${snap.room.id}）`);
+                      }
+                    }}
+                    className="px-3 py-1 rounded-lg bg-[#1b4b8f] hover:bg-[#235cad] border border-[#4c89d9] text-white text-sm font-semibold cursor-pointer whitespace-nowrap"
+                  >
+                    复制邀请链接
+                  </button>
+                </>
+              ) : (
+                <span className="px-2.5 py-0.5 rounded bg-[#133568] border border-[#3f75bf] text-[#c4ddff] text-xs font-semibold whitespace-nowrap">
+                  单机电脑桌
+                </span>
               )}
             </div>
-            <p className="text-base md:text-lg text-white/90 mt-1.5">
+            <p className="text-sm md:text-base text-[#c4ddff] mt-1.5">
               {snap.mode === 'offline'
                 ? snap.room.seats.length === 1
-                  ? '单人纸牌模式：选好玩法规则后点「开始游戏」。'
-                  : '单机模式：空位可以设为电脑，选好玩法后点「开始游戏」。'
+                  ? '单人模式：确认玩法规则后点击「开始游戏」。'
+                  : '单机电脑桌：空位可设为电脑，选好玩法后点击「开始游戏」。'
                 : isHost
-                  ? `你是房主。好友打开大厅可直接看到本房间，或输入房间号 ${snap.room.id} 加入。`
-                  : '已加入房间，等待房主开始游戏…'}
+                  ? `你是房主。当前已入座 ${snap.room.seats.filter((s) => s.kind !== 'empty').length}/${snap.room.seats.length} 人；好友可在大厅「在线游戏桌」直接点「上桌」、输入房号 ${snap.room.id}、或打开邀请链接加入。不足人数时点「开始游戏」会自动补电脑。`
+                  : '已入座，等待房主设置规则并开始游戏…'}
             </p>
           </div>
 
-          <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-2 gap-4">
             {/* Seats */}
-            <div className="rounded-2xl bg-black/25 border border-white/10 p-4 flex flex-col gap-3 min-h-0 overflow-y-auto">
-              <h2 className="text-2xl font-bold">座位</h2>
+            <div className="rounded-xl bg-[#0a1f3e]/95 border border-[#2c5997] p-4 flex flex-col gap-3 min-h-0 overflow-y-auto">
+              <h2 className="text-xl font-bold text-[#ffe066] border-b border-[#244b82] pb-2">牌桌座位</h2>
               <div className="space-y-2.5">
                 {snap.room.seats.map((s, idx) => {
                   let label = '';
@@ -1045,14 +1238,14 @@ export function App() {
                   return (
                     <div
                       key={idx}
-                      className="flex flex-wrap items-center gap-2.5 rounded-xl bg-black/20 px-3 py-2"
+                      className="flex flex-wrap items-center gap-2.5 rounded-lg bg-[#112d58] border border-[#295490] px-3 py-2"
                     >
-                      <span className="w-20 text-lg font-medium text-white/90">
+                      <span className="w-16 text-base font-semibold text-[#9ec7ff]">
                         座位{idx + 1}
                       </span>
                       <span
-                        className={`flex-1 min-w-[140px] text-lg ${
-                          s.kind === 'empty' ? 'text-white/55' : 'text-white'
+                        className={`flex-1 min-w-[140px] text-base font-medium ${
+                          s.kind === 'empty' ? 'text-white/50' : 'text-white'
                         }`}
                       >
                         {label}
@@ -1066,7 +1259,7 @@ export function App() {
                                 clickSfx();
                                 Net.setSeatKind(idx, 'bot');
                               }}
-                              className="px-3.5 py-2 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] text-sm md:text-base font-medium cursor-pointer"
+                              className="px-3 py-1.5 rounded-lg bg-[#1e5aa8] hover:bg-[#2870cc] border border-[#4c89d9] text-sm font-medium cursor-pointer whitespace-nowrap"
                             >
                               设为电脑
                             </button>
@@ -1078,7 +1271,7 @@ export function App() {
                                 clickSfx();
                                 Net.setSeatKind(idx, 'empty');
                               }}
-                              className="px-3.5 py-2 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] text-sm md:text-base font-medium cursor-pointer"
+                              className="px-3 py-1.5 rounded-lg bg-[#1e5aa8] hover:bg-[#2870cc] border border-[#4c89d9] text-sm font-medium cursor-pointer whitespace-nowrap"
                             >
                               {s.kind === 'human' ? '移出' : '设为空位'}
                             </button>
@@ -1092,12 +1285,14 @@ export function App() {
             </div>
 
             {/* Rules */}
-            <div className="rounded-2xl bg-black/25 border border-white/10 p-4 flex flex-col gap-3 min-h-0">
-              <h2 className="text-2xl font-bold shrink-0">玩法规则与计分设置</h2>
+            <div className="rounded-xl bg-[#0a1f3e]/95 border border-[#2c5997] p-4 flex flex-col gap-3 min-h-0">
+              <h2 className="text-xl font-bold text-[#ffe066] border-b border-[#244b82] pb-2 shrink-0">
+                玩法规则与计分设置
+              </h2>
               <div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 pr-1">
                 {/* Universal per-round score & match count configuration */}
-                <div className="flex flex-wrap items-center gap-2.5 pb-2 border-b border-white/10">
-                  <label className="w-32 text-lg text-[#ffe066] font-semibold shrink-0">
+                <div className="flex flex-wrap items-center gap-2.5 pb-2 border-b border-[#234a80]">
+                  <label className="w-32 text-base text-[#ffe066] font-semibold shrink-0">
                     {isMultiplierScoreGame(snap.room.game_id) ? '底分倍率：' : '每盘计分：'}
                   </label>
                   <div className="flex-1 min-w-[200px]">
@@ -1120,8 +1315,8 @@ export function App() {
                   const roomCfg = getMatchCountConfig(snap.room.game_id);
                   const roomCountVal = snap.room.rules[roomCfg.key] ?? roomCfg.defaultVal;
                   return (
-                    <div className="flex flex-wrap items-center gap-2.5 pb-2 border-b border-white/10">
-                      <label className="w-32 text-lg text-[#ffe066] font-semibold shrink-0">
+                    <div className="flex flex-wrap items-center gap-2.5 pb-2 border-b border-[#234a80]">
+                      <label className="w-32 text-base text-[#ffe066] font-semibold shrink-0">
                         {roomCfg.label}：
                       </label>
                       <div className="flex-1 min-w-[200px]">
@@ -1146,7 +1341,7 @@ export function App() {
                   const currentVal = snap.room?.rules[rule.key] ?? rule.default;
                   return (
                     <div key={rule.key} className="flex flex-wrap items-center gap-2.5">
-                      <label className="w-32 text-lg text-white/90 shrink-0">
+                      <label className="w-32 text-base text-[#c4ddff] shrink-0">
                         {rule.label}：
                       </label>
                       <select
@@ -1156,7 +1351,7 @@ export function App() {
                           clickSfx();
                           Net.setRule(rule.key, e.target.value);
                         }}
-                        className="flex-1 min-w-[200px] px-3 py-2.5 rounded-lg bg-[#103a27] border border-white/25 focus:border-[#ffe066] focus:outline-none text-white text-base disabled:opacity-65 cursor-pointer disabled:cursor-not-allowed"
+                        className="flex-1 min-w-[200px] px-3 py-2 rounded-lg bg-[#081730] border border-[#2e5f9e] focus:border-[#ffe066] focus:outline-none text-white text-sm md:text-base disabled:opacity-65 cursor-pointer disabled:cursor-not-allowed"
                       >
                         {rule.options.map(([val, optLabel]) => (
                           <option key={val} value={val}>
@@ -1169,7 +1364,7 @@ export function App() {
                 })}
               </div>
               {(snap.room.round_history?.length ?? 0) > 0 && (
-                <div className="rounded-xl bg-black/30 border border-white/10 px-3 py-2 text-sm text-white/90 flex flex-wrap items-center gap-3 shrink-0">
+                <div className="rounded-lg bg-[#081730] border border-[#244b82] px-3 py-2 text-sm text-white/90 flex flex-wrap items-center gap-3 shrink-0 tabular-nums">
                   <span className="text-[#ffe066] font-bold">
                     已赛 {snap.room.round_history?.length ?? 0} 盘累计：
                   </span>
@@ -1188,11 +1383,11 @@ export function App() {
                 </div>
               )}
               {roomGameDef?.desc && (
-                <div className="text-sm md:text-base text-white/80 leading-relaxed shrink-0 pt-2 border-t border-white/10 space-y-1">
+                <div className="text-xs md:text-sm text-[#c4ddff]/90 leading-relaxed shrink-0 pt-2 border-t border-[#234a80] space-y-1">
                   <p>{roomGameDef.desc}</p>
                   {roomGameDef.match_desc && (
-                    <p className="text-xs md:text-sm text-[#ffe066]">
-                      完整一局结束条件：{roomGameDef.match_desc}
+                    <p className="text-xs text-[#ffe066]">
+                      完整一局：{roomGameDef.match_desc}
                     </p>
                   )}
                 </div>
@@ -1208,7 +1403,7 @@ export function App() {
                   clickSfx();
                   Net.startGame();
                 }}
-                className="min-w-[200px] py-3.5 px-6 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] text-xl font-bold cursor-pointer transition-colors"
+                className="min-w-[180px] py-3 px-6 rounded-lg bg-gradient-to-b from-[#f7c543] to-[#d99614] hover:from-[#ffd15c] hover:to-[#e5a31d] border border-[#ffe899] text-[#211500] text-lg font-bold cursor-pointer shadow-md transition-all whitespace-nowrap"
               >
                 开始游戏
               </button>
@@ -1219,7 +1414,7 @@ export function App() {
                 clickSfx();
                 Net.leaveRoom();
               }}
-              className="min-w-[160px] py-3.5 px-6 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] text-xl font-semibold cursor-pointer transition-colors"
+              className="min-w-[140px] py-3 px-5 rounded-lg bg-[#1b4b8f] hover:bg-[#235cad] border border-[#3f75bf] text-lg font-semibold cursor-pointer transition-colors whitespace-nowrap"
             >
               离开房间
             </button>
@@ -1229,7 +1424,7 @@ export function App() {
                 clickSfx();
                 setChatOpen(true);
               }}
-              className="min-w-[150px] py-3.5 px-6 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] text-xl font-semibold cursor-pointer transition-colors"
+              className="min-w-[140px] py-3 px-5 rounded-lg bg-[#1b4b8f] hover:bg-[#235cad] border border-[#3f75bf] text-lg font-semibold cursor-pointer transition-colors whitespace-nowrap"
             >
               快捷聊天
             </button>
@@ -1239,13 +1434,13 @@ export function App() {
 
       {/* ======================= GAME SCREEN ======================= */}
       {screen === 'game' && snap.state && (
-        <div className="flex-1 min-h-0 flex flex-col gap-2 p-2.5 md:p-3.5">
-          {/* Top game bar */}
-          <div className="rounded-xl bg-black/35 border border-white/10 px-3 py-2 flex flex-wrap items-center gap-2.5 shrink-0">
-            <span className="text-xl md:text-2xl font-bold text-[#ffe066] shrink-0">
+        <div className="flex-1 min-h-0 flex flex-col gap-1.5 p-2 md:p-3">
+          {/* Top game bar (QQ Navy & Gold) */}
+          <div className="rounded-xl bg-gradient-to-r from-[#0c2347] via-[#133568] to-[#0c2347] border border-[#3263a4] px-3 py-1.5 flex flex-wrap items-center gap-2 shrink-0 shadow">
+            <span className="text-lg md:text-xl font-bold text-[#ffe066] shrink-0 whitespace-nowrap">
               {gameDef?.name ?? ''}
             </span>
-            <span className="flex-1 min-w-[160px] text-sm md:text-lg text-white/95 leading-snug">
+            <span className="flex-1 min-w-[160px] text-xs md:text-base text-white/95 leading-snug">
               {(isAuto ? '[托管中] ' : '') +
                 getStatusText(
                   String(snap.state.game_id ?? snap.room?.game_id ?? ''),
@@ -1257,15 +1452,15 @@ export function App() {
 
             {countdownLeft !== null && (
               <span
-                className={`text-lg md:text-2xl font-bold min-w-[92px] text-center ${
-                  countdownRed ? 'text-[#ff6b6b]' : 'text-white'
+                className={`text-base md:text-xl font-bold min-w-[84px] text-center tabular-nums whitespace-nowrap ${
+                  countdownRed ? 'text-[#ff6b6b]' : 'text-[#ffe066]'
                 }`}
               >
-                倒计时{countdownLeft}
+                倒计时 {countdownLeft}s
               </span>
             )}
 
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
               {mySeat >= 0 && !gameOver && (
                 <button
                   type="button"
@@ -1273,10 +1468,10 @@ export function App() {
                     clickSfx();
                     Net.setAuto(!isAuto);
                   }}
-                  className={`px-3.5 py-2 rounded-xl text-sm md:text-base font-semibold cursor-pointer transition-colors ${
+                  className={`px-3 py-1.5 rounded-lg text-xs md:text-sm font-semibold cursor-pointer transition-colors whitespace-nowrap border ${
                     isAuto
-                      ? 'bg-[#d9a521] text-[#2b1d00]'
-                      : 'bg-[#2b7a4f] hover:bg-[#35935f] text-white'
+                      ? 'bg-[#f3b62d] border-[#ffe066] text-[#211500]'
+                      : 'bg-[#1b4b8f] hover:bg-[#235cad] border-[#3f75bf] text-white'
                   }`}
                 >
                   {isAuto ? '取消托管' : '托管'}
@@ -1289,7 +1484,7 @@ export function App() {
                   clickSfx();
                   setScoreBoardOpen(true);
                 }}
-                className="px-3.5 py-2 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] text-sm md:text-base font-semibold cursor-pointer"
+                className="px-3 py-1.5 rounded-lg bg-[#1b4b8f] hover:bg-[#235cad] border border-[#3f75bf] text-xs md:text-sm font-semibold cursor-pointer whitespace-nowrap"
               >
                 每盘计分
               </button>
@@ -1300,7 +1495,7 @@ export function App() {
                   clickSfx();
                   setChatOpen(true);
                 }}
-                className="px-3.5 py-2 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] text-sm md:text-base font-semibold cursor-pointer"
+                className="px-3 py-1.5 rounded-lg bg-[#1b4b8f] hover:bg-[#235cad] border border-[#3f75bf] text-xs md:text-sm font-semibold cursor-pointer whitespace-nowrap"
               >
                 聊天
               </button>
@@ -1313,7 +1508,7 @@ export function App() {
                       clickSfx();
                       Net.startGame();
                     }}
-                    className="px-4 py-2 rounded-xl bg-[#d9a521] hover:bg-[#e8b632] text-[#2b1d00] text-sm md:text-base font-bold whitespace-nowrap cursor-pointer tabular-nums"
+                    className="px-3.5 py-1.5 rounded-lg bg-[#f3b62d] hover:bg-[#ffd15c] border border-[#ffe899] text-[#211500] text-xs md:text-sm font-bold whitespace-nowrap cursor-pointer tabular-nums"
                   >
                     {seriesSubOver
                       ? `继续下一局 (${seriesRound + 1}/${seriesTotal})`
@@ -1327,7 +1522,7 @@ export function App() {
                       clickSfx();
                       Net.backToRoom();
                     }}
-                    className="px-3.5 py-2 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] text-sm md:text-base font-semibold whitespace-nowrap cursor-pointer"
+                    className="px-3 py-1.5 rounded-lg bg-[#1b4b8f] hover:bg-[#235cad] border border-[#3f75bf] text-xs md:text-sm font-semibold whitespace-nowrap cursor-pointer"
                   >
                     返回房间
                   </button>
@@ -1340,32 +1535,32 @@ export function App() {
                   clickSfx();
                   Net.leaveRoom();
                 }}
-                className="px-3.5 py-2 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] text-sm md:text-base font-semibold cursor-pointer"
+                className="px-3 py-1.5 rounded-lg bg-[#1b4b8f] hover:bg-[#235cad] border border-[#3f75bf] text-xs md:text-sm font-semibold cursor-pointer whitespace-nowrap"
               >
                 离开
               </button>
             </div>
           </div>
 
-          {/* Live Match Scoreboard Strip (Always visible as soon as game starts) */}
+          {/* Live Match Scoreboard Strip */}
           {snap.room && (
-            <div className="rounded-xl bg-black/30 border border-white/10 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs md:text-sm shrink-0">
+            <div className="rounded-xl bg-[#091c38]/90 border border-[#28538e] px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs md:text-sm shrink-0">
               <div className="flex flex-wrap items-center gap-3">
-                <span className="px-2.5 py-0.5 rounded bg-[#d9a521]/20 border border-[#d9a521]/50 text-[#ffe066] font-bold">
+                <span className="px-2 py-0.5 rounded bg-[#f3b62d]/15 border border-[#f3b62d]/45 text-[#ffe066] font-bold tabular-nums">
                   {matchProgressLabel(
                     String(snap.state.game_id ?? snap.room.game_id),
                     snap.state,
                   )}
                 </span>
-                <span className="text-white/80">
+                <span className="text-[#9ec7ff] tabular-nums">
                   {isMultiplierScoreGame(snap.room.game_id) ? '底分倍率' : '每盘分值'}：
                   <strong className="text-[#ffe066]">
                     {snap.room.rules.round_points ?? defaultRoundPoints(snap.room.game_id)}
                     {isMultiplierScoreGame(snap.room.game_id) ? '倍' : '分'}
                   </strong>
                 </span>
-                <span className="text-white/30">|</span>
-                <div className="flex flex-wrap items-center gap-3">
+                <span className="text-white/25">|</span>
+                <div className="flex flex-wrap items-center gap-3 tabular-nums">
                   {snap.room.seats.map((s, idx) => {
                     if (s.kind === 'empty') return null;
                     const tot = Number(snap.room?.scores[String(idx)] ?? 0);
@@ -1402,7 +1597,7 @@ export function App() {
                   clickSfx();
                   setScoreBoardOpen(true);
                 }}
-                className="text-xs text-[#ffe066] hover:underline cursor-pointer shrink-0"
+                className="text-xs text-[#ffe066] hover:underline cursor-pointer shrink-0 whitespace-nowrap"
               >
                 {(snap.room.round_history?.length ?? 0) > 0
                   ? `查看 ${snap.room.round_history?.length} 盘记录 ▸`
@@ -1413,7 +1608,7 @@ export function App() {
 
           {/* Game board / table viewport */}
           {snap.room && (
-            <div className="flex-1 min-h-0 relative">
+            <div className="flex-1 min-h-0 relative rounded-xl overflow-hidden border border-[#234a80]/60 bg-[#0d3b27]">
               <GameViewSwitch
                 gameId={String(snap.state.game_id ?? snap.room.game_id)}
                 state={snap.state}
@@ -1423,7 +1618,7 @@ export function App() {
               />
               {gameOver && seriesSubOver && (
                 <div
-                  className={`absolute left-1/2 -translate-x-1/2 z-30 flex items-center gap-3 rounded-xl bg-[#0e2d1f]/95 border border-[#d9a521] px-4 py-2 shadow-xl ${
+                  className={`absolute left-1/2 -translate-x-1/2 z-30 flex items-center gap-3 rounded-xl bg-[#0a1f3e]/95 border border-[#f3b62d] px-4 py-2 shadow-xl ${
                     ['solitaire', 'spider', 'freecell', 'minesweeper', 'wintractor'].includes(
                       String(snap.state.game_id ?? snap.room.game_id),
                     )
@@ -1441,7 +1636,7 @@ export function App() {
                         clickSfx();
                         Net.startGame();
                       }}
-                      className="px-3.5 py-1.5 rounded-lg bg-[#d9a521] hover:bg-[#e8b632] text-[#2b1d00] text-sm font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors tabular-nums"
+                      className="px-3.5 py-1.5 rounded-lg bg-[#f3b62d] hover:bg-[#ffd15c] text-[#211500] text-sm font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors tabular-nums"
                     >
                       继续第 {seriesRound + 1}/{seriesTotal} 局
                     </button>
@@ -1463,7 +1658,7 @@ export function App() {
           {snap.chats.map((c) => (
             <div
               key={c.id}
-              className="rounded-xl bg-[#0d1a14]/85 border-l-4 border-[#ffe066] px-3.5 py-2 text-base md:text-lg shadow-lg"
+              className="rounded-lg bg-[#091c38]/90 border-l-4 border-[#ffe066] px-3.5 py-2 text-base shadow-lg"
             >
               <span className="font-semibold text-[#ffe066]">{c.name}：</span>
               <span>{c.text}</span>
@@ -1474,7 +1669,7 @@ export function App() {
 
       {/* ======================= CENTER BOTTOM TOAST ======================= */}
       {snap.toast && (
-        <div className="fixed bottom-10 left-1/2 -translate-x-1/2 max-w-[min(780px,calc(100vw-2rem))] rounded-xl bg-black/80 px-5 py-3 text-lg md:text-xl text-center shadow-xl pointer-events-none z-50 border border-white/15">
+        <div className="fixed bottom-10 left-1/2 -translate-x-1/2 max-w-[min(780px,calc(100vw-2rem))] rounded-xl bg-[#091c38]/95 px-5 py-3 text-lg text-center shadow-xl pointer-events-none z-50 border border-[#ffe066]/45">
           {snap.toast.text}
         </div>
       )}
@@ -1486,12 +1681,12 @@ export function App() {
           onClick={() => setStatsOpen(false)}
         >
           <div
-            className="w-full max-w-[660px] rounded-2xl bg-[#103a27] border-2 border-[#d9a521] p-5 flex flex-col gap-3 shadow-2xl"
+            className="w-full max-w-[660px] rounded-xl bg-[#0b2347] border-2 border-[#f3b62d] p-5 flex flex-col gap-3 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <h2 className="text-2xl font-bold text-[#ffe066]">我的战绩与积分</h2>
             <div className="max-h-[380px] overflow-y-auto pr-1">
-              <div className="grid grid-cols-5 gap-x-3 gap-y-2 text-base md:text-lg">
+              <div className="grid grid-cols-5 gap-x-3 gap-y-2 text-sm md:text-base tabular-nums">
                 <div className="text-[#ffe066] font-semibold">游戏</div>
                 <div className="text-[#ffe066] font-semibold">局数</div>
                 <div className="text-[#ffe066] font-semibold">胜</div>
@@ -1534,7 +1729,7 @@ export function App() {
                   setStatsOpen(false);
                   Net.showToast('战绩已清空');
                 }}
-                className="px-5 py-2.5 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] text-base font-semibold cursor-pointer"
+                className="px-5 py-2 rounded-lg bg-[#1b4b8f] hover:bg-[#235cad] border border-[#3f75bf] text-base font-semibold cursor-pointer"
               >
                 清空战绩
               </button>
@@ -1544,7 +1739,7 @@ export function App() {
                   clickSfx();
                   setStatsOpen(false);
                 }}
-                className="px-5 py-2.5 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] text-base font-semibold cursor-pointer"
+                className="px-5 py-2 rounded-lg bg-[#1b4b8f] hover:bg-[#235cad] border border-[#3f75bf] text-base font-semibold cursor-pointer"
               >
                 关闭
               </button>
@@ -1560,7 +1755,7 @@ export function App() {
           onClick={() => setScoreBoardOpen(false)}
         >
           <div
-            className="w-full max-w-[720px] rounded-2xl bg-[#103a27] border-2 border-[#d9a521] p-5 flex flex-col gap-3 shadow-2xl"
+            className="w-full max-w-[720px] rounded-xl bg-[#0b2347] border-2 border-[#f3b62d] p-5 flex flex-col gap-3 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             {(() => {
@@ -1572,17 +1767,17 @@ export function App() {
                     <h2 className="text-2xl font-bold text-[#ffe066]">
                       每盘计分记录 · {gameDef?.name ?? ''}
                     </h2>
-                    <div className="flex flex-wrap items-center gap-3 text-sm text-white/80">
+                    <div className="flex flex-wrap items-center gap-3 text-sm text-white/85 tabular-nums">
                       <span>
                         对局设定：
-                        <strong className="text-[#ffe066] tabular-nums">
+                        <strong className="text-[#ffe066]">
                           {scoreCountVal}
                           {scoreCfg.unit}
                         </strong>
                       </span>
                       <span>
                         每盘计分：
-                        <strong className="text-[#ffe066] tabular-nums">
+                        <strong className="text-[#ffe066]">
                           {snap.room.rules.round_points ?? defaultRoundPoints(snap.room.game_id)}
                           {isMultiplierScoreGame(snap.room.game_id) ? '倍' : '分'}
                         </strong>
@@ -1591,7 +1786,7 @@ export function App() {
                   </div>
 
                   {isHost && gameOver && (
-                    <div className="space-y-2 rounded-xl bg-black/30 border border-white/10 px-3 py-2.5 text-sm">
+                    <div className="space-y-2 rounded-lg bg-[#081730] border border-[#2c5997] px-3 py-2.5 text-sm">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-[#ffe066] font-semibold">调整下一盘计分：</span>
                         <NumberPresetControl
@@ -1624,16 +1819,16 @@ export function App() {
               );
             })()}
 
-            <div className="max-h-[340px] overflow-auto rounded-xl bg-black/25 border border-white/10 p-3">
+            <div className="max-h-[340px] overflow-auto rounded-lg bg-[#081730] border border-[#2c5997] p-3">
               {(() => {
                 const activeSeats = snap.room.seats
                   .map((s, idx) => ({ s, idx }))
                   .filter((x) => x.s.kind !== 'empty');
                 const hist = snap.room.round_history ?? [];
                 return (
-                  <table className="w-full text-sm md:text-base text-left border-collapse">
+                  <table className="w-full text-sm md:text-base text-left border-collapse tabular-nums">
                     <thead>
-                      <tr className="border-b border-white/15 text-[#ffe066]">
+                      <tr className="border-b border-[#2c5997] text-[#ffe066]">
                         <th className="py-1.5 pr-3">盘次</th>
                         {activeSeats.map(({ s, idx }) => (
                           <th key={idx} className="py-1.5 px-2">
@@ -1644,7 +1839,7 @@ export function App() {
                     </thead>
                     <tbody>
                       {hist.map((entry) => (
-                        <tr key={entry.round} className="border-b border-white/10">
+                        <tr key={entry.round} className="border-b border-[#1c3d70]">
                           <td className="py-1.5 pr-3 text-white/85 font-semibold">第{entry.round}盘</td>
                           {activeSeats.map(({ idx }) => {
                             const d = Number(entry.deltas[String(idx)] ?? 0);
@@ -1662,7 +1857,7 @@ export function App() {
                         </tr>
                       ))}
                       {!gameOver && (
-                        <tr className="border-b border-white/10 bg-white/5">
+                        <tr className="border-b border-[#1c3d70] bg-white/5">
                           <td className="py-1.5 pr-3 text-[#ffe066] font-semibold">
                             第{Number(snap.state?.round ?? hist.length + 1)}盘
                           </td>
@@ -1675,7 +1870,7 @@ export function App() {
                       )}
                     </tbody>
                     <tfoot>
-                      <tr className="font-bold text-white bg-black/25">
+                      <tr className="font-bold text-white bg-[#0d274f]">
                         <td className="py-2 pr-3 text-[#ffe066]">累计总分</td>
                         {activeSeats.map(({ idx }) => {
                           const tot = Number(snap.room?.scores[String(idx)] ?? 0);
@@ -1704,7 +1899,7 @@ export function App() {
                   clickSfx();
                   setScoreBoardOpen(false);
                 }}
-                className="px-5 py-2 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] text-base font-semibold cursor-pointer"
+                className="px-5 py-2 rounded-lg bg-[#1b4b8f] hover:bg-[#235cad] border border-[#3f75bf] text-base font-semibold cursor-pointer"
               >
                 关闭
               </button>
@@ -1720,7 +1915,7 @@ export function App() {
           onClick={() => setChatOpen(false)}
         >
           <div
-            className="w-full max-w-[680px] rounded-2xl bg-[#103a27] border-2 border-[#d9a521] p-5 flex flex-col gap-3 shadow-2xl"
+            className="w-full max-w-[680px] rounded-xl bg-[#0b2347] border-2 border-[#f3b62d] p-5 flex flex-col gap-3 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <h2 className="text-2xl font-bold text-[#ffe066]">快捷聊天</h2>
@@ -1733,7 +1928,7 @@ export function App() {
                     clickSfx();
                     handleSendChat(phrase);
                   }}
-                  className="px-4 py-2.5 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] text-left text-base cursor-pointer transition-colors"
+                  className="px-4 py-2 rounded-lg bg-[#14376c] hover:bg-[#1d4c91] border border-[#2c5c9e] text-left text-sm md:text-base cursor-pointer transition-colors"
                 >
                   {phrase}
                 </button>
@@ -1749,7 +1944,7 @@ export function App() {
                   if (e.key === 'Enter') handleSendChat(chatInput);
                 }}
                 placeholder="自己输入（最多30个字）"
-                className="flex-1 min-w-0 px-3 py-2.5 rounded-lg bg-black/35 border border-white/25 focus:border-[#ffe066] focus:outline-none text-white text-base"
+                className="flex-1 min-w-0 px-3 py-2 rounded-lg bg-[#081730] border border-[#2e5f9e] focus:border-[#ffe066] focus:outline-none text-white text-base"
               />
               <button
                 type="button"
@@ -1757,7 +1952,7 @@ export function App() {
                   clickSfx();
                   handleSendChat(chatInput);
                 }}
-                className="px-5 py-2.5 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] text-base font-semibold cursor-pointer"
+                className="px-5 py-2 rounded-lg bg-[#1b4b8f] hover:bg-[#235cad] border border-[#3f75bf] text-base font-semibold cursor-pointer"
               >
                 发送
               </button>

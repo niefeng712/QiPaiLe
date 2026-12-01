@@ -17,6 +17,8 @@ export interface NetSnapshot {
   toast: { id: number; text: string } | null;
   chats: ChatMessage[];
   connected: boolean;
+  creatingRoom: boolean;
+  joiningRoom: boolean;
 }
 
 class NetClientStore {
@@ -29,11 +31,16 @@ class NetClientStore {
   private toast: { id: number; text: string } | null = null;
   private chats: ChatMessage[] = [];
   private connected = false;
+  private creatingRoom = false;
+  private joiningRoom = false;
 
   private offlineEngine: RoomEngine | null = null;
   private ws: WebSocket | null = null;
   private pendingOnOpen: (() => void) | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+  private createTimer: ReturnType<typeof setTimeout> | null = null;
+  private joinTimer: ReturnType<typeof setTimeout> | null = null;
   private toastSeq = 1;
   private chatSeq = 1;
   private rejectReason = '';
@@ -74,6 +81,8 @@ class NetClientStore {
       toast: this.toast,
       chats: this.chats,
       connected: this.connected,
+      creatingRoom: this.creatingRoom,
+      joiningRoom: this.joiningRoom,
     };
   }
 
@@ -119,7 +128,37 @@ class NetClientStore {
     return Boolean(this.room.seats[seat].auto);
   }
 
-  connectLobby(): void {
+  private clearActionTimers(): void {
+    if (this.createTimer) {
+      clearTimeout(this.createTimer);
+      this.createTimer = null;
+    }
+    if (this.joinTimer) {
+      clearTimeout(this.joinTimer);
+      this.joinTimer = null;
+    }
+  }
+
+  private clearHeartbeat(): void {
+    if (this.heartbeatTimer) {
+      clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = null;
+    }
+  }
+
+  refreshRooms(): void {
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      try {
+        this.ws.send(JSON.stringify({ t: 'list_rooms' }));
+        return;
+      } catch {
+        // fall through to reconnect
+      }
+    }
+    this.connectLobby(true);
+  }
+
+  connectLobby(forceReconnect = false): void {
     if (typeof window === 'undefined') return;
     const { protocol, hostname, port } = window.location;
     if (
@@ -127,7 +166,27 @@ class NetClientStore {
       protocol === 'capacitor:' ||
       (hostname === 'localhost' && !port)
     ) {
+      if (this.creatingRoom || this.joiningRoom) {
+        this.clearActionTimers();
+        this.creatingRoom = false;
+        this.joiningRoom = false;
+        this.pendingOnOpen = null;
+        this.mode = 'none';
+        this.showToast('当前为本地离线环境，无法连接联机服务器');
+        this.emit();
+      }
       return;
+    }
+    if (forceReconnect && this.ws) {
+      const oldWs = this.ws;
+      this.ws = null;
+      this.connected = false;
+      this.clearHeartbeat();
+      try {
+        oldWs.close();
+      } catch {
+        // ignore
+      }
     }
     if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
       return;
@@ -141,6 +200,14 @@ class NetClientStore {
     try {
       ws = new WebSocket(`${proto}//${window.location.host}/ws`);
     } catch {
+      this.connected = false;
+      this.clearActionTimers();
+      this.creatingRoom = false;
+      this.joiningRoom = false;
+      this.pendingOnOpen = null;
+      this.mode = 'none';
+      this.showToast('无法连接联机服务器，请确认服务正常运行');
+      this.emit();
       return;
     }
     this.ws = ws;
@@ -148,13 +215,27 @@ class NetClientStore {
     ws.onopen = () => {
       if (this.ws !== ws) return;
       this.connected = true;
+      this.clearHeartbeat();
+      this.heartbeatTimer = setInterval(() => {
+        if (this.ws === ws && ws.readyState === WebSocket.OPEN) {
+          try {
+            ws.send(JSON.stringify({ t: 'ping' }));
+          } catch {
+            // ignore
+          }
+        }
+      }, 20_000);
       this.emit();
       if (this.pendingOnOpen) {
         const fn = this.pendingOnOpen;
         this.pendingOnOpen = null;
         fn();
       } else {
-        ws.send(JSON.stringify({ t: 'list_rooms' }));
+        try {
+          ws.send(JSON.stringify({ t: 'list_rooms' }));
+        } catch {
+          // ignore
+        }
       }
     };
 
@@ -169,12 +250,30 @@ class NetClientStore {
       this.handleServerMessage(msg);
     };
 
+    ws.onerror = () => {
+      if (this.ws !== ws) return;
+      if (this.creatingRoom || this.joiningRoom) {
+        this.clearActionTimers();
+        const wasCreate = this.creatingRoom;
+        this.creatingRoom = false;
+        this.joiningRoom = false;
+        this.pendingOnOpen = null;
+        this.mode = 'none';
+        this.showToast(wasCreate ? '创建联机房间失败：无法连接到联机服务器' : '加入房间失败：无法连接到联机服务器');
+        this.emit();
+      }
+    };
+
     ws.onclose = () => {
       if (this.ws !== ws) return;
       this.ws = null;
       this.connected = false;
-      if (this.mode === 'host' || this.mode === 'client') {
-        const reason = this.rejectReason || '与服务器的连接已断开';
+      this.clearHeartbeat();
+      if (this.mode === 'host' || this.mode === 'client' || this.creatingRoom || this.joiningRoom) {
+        const wasCreate = this.creatingRoom && !this.room;
+        const reason =
+          this.rejectReason ||
+          (wasCreate ? '创建联机房间失败：服务器连接已断开' : '与联机服务器的连接已断开');
         this.resetRoomState();
         this.showToast(reason);
       } else {
@@ -188,6 +287,7 @@ class NetClientStore {
 
   private handleServerMessage(msg: Record<string, unknown>): void {
     const t = String(msg.t ?? '');
+    if (t === 'pong') return;
     if (t === 'rooms') {
       this.rooms = Array.isArray(msg.rooms) ? (msg.rooms as PublicRoomSummary[]) : [];
       this.emit();
@@ -200,6 +300,10 @@ class NetClientStore {
       return;
     }
     if (t === 'room_closed') {
+      const closedId = String(msg.room_id ?? '');
+      if (closedId && this.room && closedId !== this.room.id) {
+        return;
+      }
       const reason = String(msg.reason ?? '房间已关闭');
       this.resetRoomState();
       this.showToast(reason);
@@ -214,13 +318,24 @@ class NetClientStore {
         this.myPeer = msg.peer;
         this.emit();
         break;
-      case 'room':
+      case 'room': {
+        const wasCreating = this.creatingRoom;
+        const wasJoining = this.joiningRoom;
+        this.clearActionTimers();
+        this.creatingRoom = false;
+        this.joiningRoom = false;
         this.room = msg.room;
         if (!msg.room.playing) {
           this.state = null;
         }
+        if (wasCreating) {
+          this.showToast(`联机房间创建成功！房间号：${msg.room.id}`);
+        } else if (wasJoining) {
+          this.showToast(`已成功加入房间 ${msg.room.id}`);
+        }
         this.emit();
         break;
+      }
       case 'state':
         this.state = msg.state;
         this.emit();
@@ -229,10 +344,15 @@ class NetClientStore {
         this.showToast(msg.text);
         break;
       case 'reject':
+        this.clearActionTimers();
+        this.creatingRoom = false;
+        this.joiningRoom = false;
         this.rejectReason = msg.reason;
         this.showToast(msg.reason);
-        if (this.mode === 'client') {
+        if (this.mode === 'client' || !this.room) {
           this.resetRoomState();
+        } else {
+          this.emit();
         }
         break;
       case 'chat':
@@ -247,6 +367,10 @@ class NetClientStore {
   }
 
   hostRoom(gameId: string, rules: Record<string, string>, offline: boolean): boolean {
+    if (this.creatingRoom || this.joiningRoom) {
+      this.showToast('正在处理联机请求，请稍候…');
+      return false;
+    }
     const g = getGame(gameId);
     if (!g || !g.ready) {
       this.showToast('这个游戏还没上线');
@@ -281,24 +405,49 @@ class NetClientStore {
 
     this.mode = 'host';
     this.myPeer = 0;
+    this.creatingRoom = true;
+    const payload = JSON.stringify({
+      t: 'host',
+      game_id: gameId,
+      name: this.playerName,
+      rules,
+    });
     const sendHost = () => {
       if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-        this.ws.send(
-          JSON.stringify({
-            t: 'host',
-            game_id: gameId,
-            name: this.playerName,
-            rules,
-          }),
-        );
+        try {
+          this.ws.send(payload);
+          return true;
+        } catch {
+          return false;
+        }
       }
+      return false;
     };
+
+    this.createTimer = setTimeout(() => {
+      if (this.creatingRoom && !this.room) {
+        this.resetRoomState();
+        this.showToast('创建联机房间超时：未收到服务器响应，正在重连大厅…');
+        this.connectLobby(true);
+      }
+    }, 7000);
+
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      sendHost();
+      if (sendHost()) {
+        this.showToast('正在创建联机房间…');
+      } else {
+        this.pendingOnOpen = () => {
+          sendHost();
+        };
+        this.connectLobby(true);
+        this.showToast('连接已重置，正在重新创建联机房间…');
+      }
     } else {
-      this.pendingOnOpen = sendHost;
+      this.pendingOnOpen = () => {
+        sendHost();
+      };
       this.connectLobby();
-      this.showToast('正在连接联机大厅…');
+      this.showToast('正在连接联机大厅并创建房间…');
     }
     this.emit();
     return true;
@@ -310,44 +459,77 @@ class NetClientStore {
       this.showToast('请输入房间号或点击右侧房间加入');
       return;
     }
+    if (this.creatingRoom || this.joiningRoom) {
+      this.showToast('正在处理联机请求，请稍候…');
+      return;
+    }
     this.resetRoomState();
     this.rejectReason = '';
     this.mode = 'client';
+    this.joiningRoom = true;
+    const payload = JSON.stringify({
+      t: 'join',
+      room_id: clean,
+      name: this.playerName,
+    });
     const sendJoin = () => {
       if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-        this.ws.send(
-          JSON.stringify({
-            t: 'join',
-            room_id: clean,
-            name: this.playerName,
-          }),
-        );
+        try {
+          this.ws.send(payload);
+          return true;
+        } catch {
+          return false;
+        }
       }
+      return false;
     };
+
+    this.joinTimer = setTimeout(() => {
+      if (this.joiningRoom && !this.room) {
+        this.resetRoomState();
+        this.showToast(`加入房间 ${clean} 超时：服务器未响应`);
+        this.connectLobby(true);
+      }
+    }, 7000);
+
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      sendJoin();
+      if (!sendJoin()) {
+        this.pendingOnOpen = () => {
+          sendJoin();
+        };
+        this.connectLobby(true);
+      }
     } else {
-      this.pendingOnOpen = sendJoin;
+      this.pendingOnOpen = () => {
+        sendJoin();
+      };
       this.connectLobby();
     }
-    this.showToast(`正在加入房间 ${clean} ...`);
+    this.showToast(`正在加入房间 ${clean}…`);
     this.emit();
   }
 
   leaveRoom(): void {
     const was = this.mode;
     if ((was === 'host' || was === 'client') && this.ws && this.ws.readyState === WebSocket.OPEN) {
-      this.ws.send(JSON.stringify({ t: 'leave' }));
+      try {
+        this.ws.send(JSON.stringify({ t: 'leave' }));
+      } catch {
+        // ignore
+      }
     }
     this.resetRoomState();
   }
 
   private resetRoomState(): void {
+    this.clearActionTimers();
     if (this.offlineEngine) {
       this.offlineEngine.destroy();
       this.offlineEngine = null;
     }
     this.pendingOnOpen = null;
+    this.creatingRoom = false;
+    this.joiningRoom = false;
     this.mode = 'none';
     this.myPeer = 0;
     this.room = null;
@@ -360,7 +542,11 @@ class NetClientStore {
     if (this.mode === 'offline' && this.offlineEngine) {
       this.offlineEngine.handleMessage(1, msg);
     } else if ((this.mode === 'host' || this.mode === 'client') && this.ws && this.ws.readyState === WebSocket.OPEN) {
-      this.ws.send(JSON.stringify(msg));
+      try {
+        this.ws.send(JSON.stringify(msg));
+      } catch {
+        this.showToast('发送指令失败：网络未连接');
+      }
     }
   }
 

@@ -137,7 +137,7 @@ export function classify(cnt: Map<number, number>, n: number, twoDecks = false):
     rk2.level = 9;
     out.push(rk2);
   }
-  if (n === 4 && ranks.length === 2) {
+  if (!twoDecks && n === 4 && ranks.length === 2) {
     for (const r of ranks) {
       if ((cnt.get(r) ?? 0) === 3 && r < 16) {
         out.push(pat('triple_1', r, 1, 4));
@@ -198,7 +198,7 @@ export function classify(cnt: Map<number, number>, n: number, twoDecks = false):
         if (!ok2) continue;
         const tTop = start + k - 1;
         if (n === 4 * k) {
-          out.push(pat('plane_1', tTop, k, n));
+          if (!twoDecks) out.push(pat('plane_1', tTop, k, n));
         } else {
           let restOk = true;
           for (const r of ranks) {

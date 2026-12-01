@@ -61,7 +61,7 @@ function broadcastRoomList(): void {
   }
 }
 
-function destroyRoom(roomId: string, reason?: string): void {
+function destroyRoom(roomId: string, reason?: string, excludePeerId?: number): void {
   const managed = rooms.get(roomId);
   if (!managed) return;
   if (managed.cleanupTimer) clearTimeout(managed.cleanupTimer);
@@ -70,9 +70,9 @@ function destroyRoom(roomId: string, reason?: string): void {
     const conn = peers.get(pid);
     if (conn) {
       conn.roomId = null;
-      if (reason) {
+      if (reason && pid !== excludePeerId) {
         sendRaw(conn.ws, { t: 'reject', reason });
-        sendRaw(conn.ws, { t: 'room_closed', reason });
+        sendRaw(conn.ws, { t: 'room_closed', reason, room_id: roomId });
       }
     }
   }
@@ -81,7 +81,7 @@ function destroyRoom(roomId: string, reason?: string): void {
   broadcastRoomList();
 }
 
-function detachPeerFromRoom(conn: PeerConn, explicitLeave: boolean): void {
+function detachPeerFromRoom(conn: PeerConn, explicitLeave: boolean, excludeSelfNotice = false): void {
   if (!conn.roomId) return;
   const rid = conn.roomId;
   conn.roomId = null;
@@ -89,7 +89,7 @@ function detachPeerFromRoom(conn: PeerConn, explicitLeave: boolean): void {
   if (!managed) return;
 
   if (explicitLeave && conn.id === managed.engine.hostPeer) {
-    destroyRoom(rid, '房主已离开，房间已关闭');
+    destroyRoom(rid, '房主已离开，房间已关闭', excludeSelfNotice ? conn.id : undefined);
     return;
   }
 
@@ -157,13 +157,18 @@ async function main(): Promise<void> {
       }
       const t = String(msg.t ?? '');
 
+      if (t === 'ping') {
+        sendRaw(ws, { t: 'pong' });
+        return;
+      }
+
       if (t === 'list_rooms') {
         sendRaw(ws, { t: 'rooms', rooms: listRooms() });
         return;
       }
 
       if (t === 'host') {
-        detachPeerFromRoom(conn, true);
+        detachPeerFromRoom(conn, true, true);
         const gameId = String(msg.game_id ?? '');
         const name = String(msg.name ?? '玩家');
         const rules = (msg.rules as Record<string, string>) ?? {};
@@ -196,13 +201,14 @@ async function main(): Promise<void> {
           engine.broadcastRoom();
           broadcastRoomList();
         } catch (err) {
-          sendRaw(ws, { t: 'toast', text: (err as Error).message || '创建房间失败' });
+          const reason = (err as Error).message || '创建房间失败';
+          sendRaw(ws, { t: 'reject', reason });
         }
         return;
       }
 
       if (t === 'join') {
-        detachPeerFromRoom(conn, true);
+        detachPeerFromRoom(conn, true, true);
         const roomId = String(msg.room_id ?? '').trim().toUpperCase();
         const managed = rooms.get(roomId);
         if (!managed) {
@@ -224,7 +230,7 @@ async function main(): Promise<void> {
       }
 
       if (t === 'leave') {
-        detachPeerFromRoom(conn, true);
+        detachPeerFromRoom(conn, true, true);
         sendRaw(ws, { t: 'left', reason: '' });
         sendRaw(ws, { t: 'rooms', rooms: listRooms() });
         return;

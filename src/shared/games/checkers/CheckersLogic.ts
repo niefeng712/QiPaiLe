@@ -27,6 +27,7 @@ export class CheckersLogic implements GameLogic {
   lastPath: number[] = [];
   lastSeat = -1;
   ranking: number[] = [];
+  resigned: number[] = [];
   capped = false;
   matchLen = 5;
   matchMode: 'total' | 'bo' = 'total';
@@ -59,7 +60,8 @@ export class CheckersLogic implements GameLogic {
     this.targetWins = this.matchMode === 'bo' ? Math.floor(this.matchLen / 2) + 1 : this.matchLen;
     this.subRound = 1;
     this.pieces = String(this.rules.pieces ?? '10') === '6' ? 6 : 10;
-    this.far = String(this.rules.jump ?? 'adjacent') === 'far';
+    const jumpRule = String(this.rules.jump ?? 'fly');
+    this.far = jumpRule === 'fly' || jumpRule === 'far';
     this.endMode = String(this.rules.end ?? 'first') === 'all' ? 'all' : 'first';
     let ps = players.map((p) => Number(p)).sort((a, b) => a - b);
     let n = ps.length;
@@ -101,9 +103,11 @@ export class CheckersLogic implements GameLogic {
     this.lastPath = [];
     this.lastSeat = -1;
     this.ranking = [];
+    this.resigned = [];
     this.capped = false;
     const prefix = this.matchLen > 1 ? `第${this.subRound}/${this.matchLen}盘 · ` : '';
-    this.event = `${prefix}游戏开始，${this._lbl(this.order[this.turnI])}（${this._cname(this.order[this.turnI])}）先走`;
+    const modeTag = this.far ? '飞棋模式' : '传统模式';
+    this.event = `${prefix}游戏开始（${modeTag}），${this._lbl(this.order[this.turnI])}（${this._cname(this.order[this.turnI])}）先走`;
   }
 
   targetPoint(s: number): number {
@@ -180,6 +184,28 @@ export class CheckersLogic implements GameLogic {
       this._initBoard();
       return '';
     }
+    if (t === 'resign') {
+      if (!this.order.includes(seat) || this.finished.includes(seat) || this.resigned.includes(seat)) {
+        return '你当前无法认输';
+      }
+      this.resigned.push(seat);
+      for (let i = 0; i < this.occ.length; i++) {
+        if (this.occ[i] === seat) this.occ[i] = -1;
+      }
+      this.event = `${this._lbl(seat)}（${this._cname(seat)}）认输退出本盘`;
+      const activeLeft = this.order.filter((s) => !this.finished.includes(s) && !this.resigned.includes(s));
+      if (activeLeft.length <= 1) {
+        if (activeLeft.length === 1 && !this.finished.includes(activeLeft[0])) {
+          this.finished.push(activeLeft[0]);
+        }
+        this._finish(false);
+        return '';
+      }
+      if (seat === this.currentSeat()) {
+        this._next();
+      }
+      return '';
+    }
     if (seat !== this.currentSeat()) return '还没轮到你';
     if (t === 'pass') {
       if (this._hasAnyMove(seat)) return '还有棋可以走';
@@ -206,12 +232,24 @@ export class CheckersLogic implements GameLogic {
     this.lastSeat = seat;
     this.moves++;
     const hops = this.lastPath.length - 1;
+    let hasFlyHop = false;
+    if (this.far && !this._adjacent(from, to)) {
+      for (let k = 0; k < hops; k++) {
+        const ca = C.cell(this.lastPath[k]);
+        const cb = C.cell(this.lastPath[k + 1]);
+        const hexDist = Math.max(Math.abs(ca[0] - cb[0]), Math.abs(ca[1] - cb[1]), Math.abs(ca[2] - cb[2]));
+        if (hexDist > 2) {
+          hasFlyHop = true;
+          break;
+        }
+      }
+    }
     if (hops >= 2) {
-      this.event = `${this._lbl(seat)} 连跳${hops}次`;
+      this.event = `${this._lbl(seat)} ${hasFlyHop ? '连续飞跳' : '连跳'}${hops}次`;
     } else if (this._adjacent(from, to)) {
       this.event = `${this._lbl(seat)} 走了一步`;
     } else {
-      this.event = `${this._lbl(seat)} 跳了一步`;
+      this.event = `${this._lbl(seat)} ${hasFlyHop ? '隔空飞跳了一步' : '跳了一步'}`;
     }
     if (this._done(seat)) {
       this.finished.push(seat);
@@ -239,7 +277,8 @@ export class CheckersLogic implements GameLogic {
   private _next(): void {
     for (let k = 0; k < this.order.length; k++) {
       this.turnI = (this.turnI + 1) % this.order.length;
-      if (!this.finished.includes(this.order[this.turnI])) return;
+      const cand = this.order[this.turnI];
+      if (!this.finished.includes(cand) && !this.resigned.includes(cand)) return;
     }
   }
 
@@ -266,12 +305,17 @@ export class CheckersLogic implements GameLogic {
     this.ranking = [...this.finished];
     const rest: Array<[number, number]> = [];
     for (const s of this.order) {
-      if (!this.ranking.includes(s)) {
+      if (!this.ranking.includes(s) && !this.resigned.includes(s)) {
         rest.push([this.inTargetCount(s) * -1000 + this.remaining(s), s]);
       }
     }
     rest.sort((a, b) => a[0] - b[0]);
     for (const r of rest) this.ranking.push(r[1]);
+    for (let i = this.resigned.length - 1; i >= 0; i--) {
+      if (!this.ranking.includes(this.resigned[i])) {
+        this.ranking.push(this.resigned[i]);
+      }
+    }
     if (cap) {
       this.event = `已走满${MAX_ROUNDS}轮，按离终点的远近排名`;
     }
@@ -337,6 +381,7 @@ export class CheckersLogic implements GameLogic {
       last_path: [...this.lastPath],
       last_seat: this.lastSeat,
       finished: [...this.finished],
+      resigned: [...this.resigned],
       moves: this.moves,
       rounds: Math.floor(this.moves / Math.max(this.order.length, 1)),
       max_rounds: MAX_ROUNDS,

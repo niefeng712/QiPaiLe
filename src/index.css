@@ -9,7 +9,7 @@
     margin: 0;
     padding: 0;
     font-family: "Microsoft YaHei", "Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", "Source Han Sans SC", system-ui, sans-serif;
-    background: radial-gradient(ellipse at 50% 25%, #1d7148 0%, #052417 95%);
+    background: radial-gradient(ellipse at 50% 15%, #19447e 0%, #0d254a 55%, #07152b 100%);
     color: #ffffff;
     user-select: none;
     -webkit-user-select: none;

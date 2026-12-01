@@ -31,27 +31,30 @@ export function GameCard({ game, statText, selected, onSelect }: GameCardProps) 
       disabled={!isReady}
       onClick={onSelect}
       className={[
-        'group relative flex flex-col items-center justify-between rounded-2xl px-2 py-3 min-h-[132px] transition-all duration-150 select-none',
+        'group relative flex flex-col items-center justify-between rounded-xl px-2.5 py-2.5 min-h-[126px] transition-all duration-150 select-none',
         isReady
-          ? 'cursor-pointer hover:scale-[1.04] active:scale-[0.98]'
-          : 'cursor-not-allowed opacity-70',
+          ? 'cursor-pointer hover:-translate-y-0.5 active:translate-y-0'
+          : 'cursor-not-allowed opacity-65',
         selected
-          ? 'bg-amber-400/20 border-[3px] border-[#ffd54f] shadow-[0_0_16px_rgba(255,213,79,0.28)]'
+          ? 'bg-gradient-to-b from-[#1f559c] to-[#123364] border-2 border-[#ffe066] shadow-[0_0_16px_rgba(255,224,102,0.32)] ring-1 ring-[#f5b935]/50'
           : isReady
-            ? 'bg-black/30 border border-white/10 hover:bg-white/10 hover:border-white/35'
-            : 'bg-black/20 border border-white/5',
+            ? 'bg-gradient-to-b from-[#133466]/90 to-[#0b2144]/95 border border-[#2c5c9e]/80 hover:border-[#63a0e8] hover:from-[#194280] hover:to-[#0f2b57]'
+            : 'bg-[#091a35]/80 border border-[#1d3b68]/60',
       ].join(' ')}
     >
+      {selected && (
+        <span className="pointer-events-none absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#ffe066]" />
+      )}
       <div className="relative flex items-center justify-center w-14 h-14 mt-0.5">
         <div
           className="absolute inset-0 rounded-full translate-x-[2px] translate-y-[4px]"
-          style={{ backgroundColor: 'rgba(0,0,0,0.35)' }}
+          style={{ backgroundColor: 'rgba(0,0,0,0.42)' }}
         />
         <div
           className="relative w-14 h-14 rounded-full flex items-center justify-center"
           style={{
             backgroundColor: rimColor,
-            border: selected ? '3px solid #ffd54f' : '1.5px solid rgba(255,255,255,0.55)',
+            border: selected ? '3px solid #ffe066' : '2px solid rgba(255,255,255,0.65)',
           }}
         >
           <div
@@ -60,7 +63,7 @@ export function GameCard({ game, statText, selected, onSelect }: GameCardProps) 
           >
             <span
               className="pointer-events-none absolute top-1.5 left-2.5 w-3 h-3 rounded-full"
-              style={{ backgroundColor: 'rgba(255,255,255,0.18)' }}
+              style={{ backgroundColor: 'rgba(255,255,255,0.22)' }}
             />
             {glyph === '🚜' ? (
               <TractorIcon size={32} className="drop-shadow" />
@@ -79,15 +82,15 @@ export function GameCard({ game, statText, selected, onSelect }: GameCardProps) 
 
       <div className="w-full text-center mt-2">
         <div
-          className={`text-[18px] font-semibold leading-tight truncate ${
-            isReady ? 'text-white' : 'text-white/45'
+          className={`text-[16px] md:text-[17px] font-bold leading-tight truncate ${
+            isReady ? (selected ? 'text-[#ffe066]' : 'text-white') : 'text-white/45'
           }`}
         >
           {game.name}
         </div>
         <div
-          className={`text-[12.5px] leading-tight mt-1 truncate ${
-            isReady ? 'text-[#ffe066]' : 'text-white/40'
+          className={`text-[12px] leading-tight mt-1 truncate tabular-nums ${
+            isReady ? 'text-[#9ec7ff]' : 'text-white/40'
           }`}
         >
           {sub}
@@ -96,3 +99,4 @@ export function GameCard({ game, statText, selected, onSelect }: GameCardProps) 
     </button>
   );
 }
+

@@ -42,6 +42,7 @@ export function checkersStatusText(s: Record<string, unknown>, seat: number, nam
   const mm = String(s.match_mode ?? 'total');
   const tw = Number(s.target_wins ?? 1);
   const sr = Number(s.sub_round ?? 1);
+  const modeTag = s.far ? '飞棋' : '传统';
   const prog =
     ml > 1
       ? mm === 'bo'
@@ -61,7 +62,7 @@ export function checkersStatusText(s: Record<string, unknown>, seat: number, nam
   const cur = Number(s.current_seat ?? -1);
   const mh = homeOf(s, seat);
   const ch = homeOf(s, cur);
-  const me = mh >= 0 ? `你是${CNAMES[mh]}。` : '';
+  const me = mh >= 0 ? `你是${CNAMES[mh]}(${modeTag})。` : `(${modeTag})`;
   const curColor = ch >= 0 ? CNAMES[ch] : '?';
   const tip = cur === seat ? '轮到你：点自己的棋子，再点要去的位置' : `等待 ${nm(names, cur)}（${curColor}）走棋…`;
   return `${prog}${me}${tip} ｜ 第${Number(s.rounds ?? 0) + 1}轮 ｜ ${ev}`;
@@ -75,6 +76,7 @@ function easeOutCubic(t: number): number {
 export const CheckersView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
   const [sel, setSel] = useState(-1);
   const [dests, setDests] = useState<Record<number, number[]>>({});
+  const [hoverDest, setHoverDest] = useState(-1);
   const posRef = useRef<{ pts: [number, number][]; r: number }>({ pts: [], r: 10 });
   const animRef = useRef<{ lastKey: string; moveMs: number; until: number }>({
     lastKey: '',
@@ -82,7 +84,40 @@ export const CheckersView: React.FC<PokerViewProps> = ({ state, mySeat, names })
     until: 0,
   });
 
+  const order = (state.order as number[]) ?? [];
+  const finished = (state.finished as number[]) ?? [];
+  const resigned = (state.resigned as number[]) ?? [];
   const myTurn = !state.over && !state.sub_over && mySeat >= 0 && Number(state.current_seat ?? -1) === mySeat;
+  const canResign =
+    !state.over &&
+    !state.sub_over &&
+    mySeat >= 0 &&
+    order.includes(mySeat) &&
+    !finished.includes(mySeat) &&
+    !resigned.includes(mySeat);
+
+  let hasAnyMove = true;
+  if (myTurn) {
+    const occ = (state.occ as number[]) ?? [];
+    const tp = (homeOf(state, mySeat) + 3) % 6;
+    const md = minDepth(Number(state.pieces ?? 10));
+    hasAnyMove = false;
+    for (let i = 0; i < occ.length; i++) {
+      if (Number(occ[i]) !== mySeat) continue;
+      const dMap = reachable(occ, i, Boolean(state.far));
+      if (depth(i, tp) >= md) {
+        for (const k of Object.keys(dMap)) {
+          if (depth(Number(k), tp) >= md) {
+            hasAnyMove = true;
+            break;
+          }
+        }
+      } else if (Object.keys(dMap).length > 0) {
+        hasAnyMove = true;
+      }
+      if (hasAnyMove) break;
+    }
+  }
 
   useEffect(() => {
     const lp = (state.last_path as number[]) ?? [];
@@ -96,6 +131,7 @@ export const CheckersView: React.FC<PokerViewProps> = ({ state, mySeat, names })
     if (sel >= 0 && (Number(occ[sel]) !== mySeat || !myTurn)) {
       setSel(-1);
       setDests({});
+      setHoverDest(-1);
     }
   }, [state, mySeat, myTurn, sel]);
 
@@ -103,7 +139,6 @@ export const CheckersView: React.FC<PokerViewProps> = ({ state, mySeat, names })
     (ctx, w, h, now) => {
       let mine = homeOf(state, mySeat);
       if (mine < 0) {
-        const order = (state.order as number[]) ?? [];
         mine = order.length > 0 ? homeOf(state, Number(order[0])) : 0;
       }
       const raw = cells().map(
@@ -134,13 +169,16 @@ export const CheckersView: React.FC<PokerViewProps> = ({ state, mySeat, names })
         if (wx > hiX) hiX = wx;
         if (wy > hiY) hiY = wy;
       }
-      const areaX = 240;
-      const areaY = 4;
-      const areaW = Math.max(120, w - 250);
-      const areaH = Math.max(120, h - 8);
+
+      const compact = w < 720;
+      const topBarH = compact ? 58 : 0;
+      const areaX = compact ? 6 : 242;
+      const areaY = compact ? topBarH + 4 : 6;
+      const areaW = Math.max(120, w - areaX - 8);
+      const areaH = Math.max(120, h - areaY - 8);
       const spanX = hiX - loX;
       const spanY = hiY - loY;
-      const sc = Math.min((areaW - 30) / spanX, (areaH - 30) / spanY);
+      const sc = Math.min((areaW - 24) / spanX, (areaH - 24) / spanY);
       const centerX = areaX + areaW / 2;
       const centerY = areaY + areaH / 2;
       const midX = (loX + hiX) / 2;
@@ -152,11 +190,21 @@ export const CheckersView: React.FC<PokerViewProps> = ({ state, mySeat, names })
       const r = sc * 0.42;
       posRef.current = { pts, r };
 
-      const order = (state.order as number[]) ?? [];
       const usedPts = new Set<number>();
       for (const s of order) {
         usedPts.add(homeOf(state, Number(s)));
       }
+
+      // Subtle star wood platter behind board
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, Math.min(areaW, areaH) * 0.485, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(244, 228, 193, 0.08)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 224, 102, 0.22)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.restore();
 
       // 6 corner zones
       for (let p = 0; p < 6; p++) {
@@ -171,10 +219,10 @@ export const CheckersView: React.FC<PokerViewProps> = ({ state, mySeat, names })
       }
 
       // Holes
-      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.fillStyle = 'rgba(0,0,0,0.38)';
       for (const [px, py] of pts) {
         ctx.beginPath();
-        ctx.arc(px, py, r * 0.55, 0, Math.PI * 2);
+        ctx.arc(px, py, r * 0.54, 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -198,6 +246,31 @@ export const CheckersView: React.FC<PokerViewProps> = ({ state, mySeat, names })
         ctx.arc(pts[Number(lp[0])][0], pts[Number(lp[0])][1], r * 0.75, 0, Math.PI * 2);
         ctx.lineWidth = 2;
         ctx.stroke();
+        ctx.restore();
+      }
+
+      // Hover path preview (shows symmetric fly-jump / multi-hop route in bright gold)
+      if (hoverDest >= 0 && dests[hoverDest] && dests[hoverDest].length >= 2) {
+        const hp = dests[hoverDest];
+        ctx.save();
+        ctx.strokeStyle = '#ffe066';
+        ctx.lineWidth = Math.max(r * 0.26, 2.5);
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        for (let k = 0; k < hp.length; k++) {
+          const [px, py] = pts[Number(hp[k])];
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+        for (let k = 1; k < hp.length - 1; k++) {
+          const [px, py] = pts[Number(hp[k])];
+          ctx.beginPath();
+          ctx.arc(px, py, r * 0.34, 0, Math.PI * 2);
+          ctx.fillStyle = '#ffe066';
+          ctx.fill();
+        }
         ctx.restore();
       }
 
@@ -238,8 +311,8 @@ export const CheckersView: React.FC<PokerViewProps> = ({ state, mySeat, names })
 
         if (i === sel) {
           ctx.beginPath();
-          ctx.arc(pts[i][0], pts[i][1], r * 1.05, 0, Math.PI * 2);
-          ctx.strokeStyle = '#ffffff';
+          ctx.arc(pts[i][0], pts[i][1], r * 1.08, 0, Math.PI * 2);
+          ctx.strokeStyle = '#ffe066';
           ctx.lineWidth = 3;
           ctx.stroke();
         }
@@ -249,65 +322,137 @@ export const CheckersView: React.FC<PokerViewProps> = ({ state, mySeat, names })
       for (const dk of Object.keys(dests)) {
         const d = Number(dk);
         const [dx, dy] = pts[d];
+        const isHover = d === hoverDest;
         ctx.beginPath();
-        ctx.arc(dx, dy, r * 0.45, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(255,255,255,0.9)';
+        ctx.arc(dx, dy, r * (isHover ? 0.62 : 0.45), 0, Math.PI * 2);
+        ctx.fillStyle = isHover ? '#ffe066' : 'rgba(255,255,255,0.92)';
         ctx.fill();
         ctx.beginPath();
-        ctx.arc(dx, dy, r * 0.6, 0, Math.PI * 2);
-        ctx.strokeStyle = '#181818';
+        ctx.arc(dx, dy, r * (isHover ? 0.78 : 0.6), 0, Math.PI * 2);
+        ctx.strokeStyle = isHover ? '#ffffff' : '#181818';
         ctx.lineWidth = 2;
         ctx.stroke();
       }
 
-      // Left info panel
+      // QQ Navy & Gold player panel
       const prog = (state.progress as Record<string, number>) ?? {};
       const cur = Number(state.current_seat ?? -1);
-      const fin = (state.finished as number[]) ?? [];
       const pieces = Number(state.pieces ?? 10);
-      ctx.fillStyle = 'rgba(0,0,0,0.35)';
-      ctx.fillRect(6, 6, 226, 46 + order.length * 44);
-      drawText(ctx, `${state.far ? '隔空跳' : '相邻跳'} · ${pieces}颗棋子`, 16, 32, {
-        size: 17,
-        color: 'rgba(255,255,255,0.85)',
-        maxWidth: 205,
-      });
       const tw = Number(state.target_wins ?? 1);
       const mw = (state.match_wins as Record<string, number>) ?? {};
-      let py = 72;
-      for (const sv of order) {
-        const s = Number(sv);
-        const hs = homeOf(state, s);
-        ctx.beginPath();
-        ctx.arc(26, py - 6, 10, 0, Math.PI * 2);
-        ctx.fillStyle = COLORS[hs >= 0 ? hs : 0];
-        ctx.fill();
-        let txt = `${nm(names, s)}${s === mySeat ? '（你）' : ''} ${Number(prog[String(s)] ?? 0)}/${pieces}`;
-        if (tw > 1) txt += ` [${Number(mw[String(s)] ?? 0)}/${tw}胜]`;
-        const finIdx = fin.indexOf(s);
-        if (finIdx >= 0) txt += ` 第${finIdx + 1}名`;
-        drawText(ctx, txt, 44, py, {
-          size: 16,
-          color: s === cur ? '#ffe066' : '#ffffff',
-          bold: s === cur,
-          maxWidth: 182,
+
+      if (compact) {
+        ctx.fillStyle = 'rgba(10, 31, 62, 0.92)';
+        ctx.fillRect(4, 4, w - 8, 52);
+        ctx.strokeStyle = '#2c5997';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(4, 4, w - 8, 52);
+        drawText(ctx, state.far ? '飞棋' : '传统', 12, 34, {
+          size: 13,
+          color: '#ffe066',
+          bold: true,
         });
-        py += 44;
+        const slotW = Math.max(70, (w - 64) / Math.max(order.length, 1));
+        order.forEach((sv, idx) => {
+          const s = Number(sv);
+          const hs = homeOf(state, s);
+          const sx = 58 + idx * slotW;
+          ctx.beginPath();
+          ctx.arc(sx + 8, 22, 6, 0, Math.PI * 2);
+          ctx.fillStyle = COLORS[hs >= 0 ? hs : 0];
+          ctx.fill();
+          drawText(ctx, `${nm(names, s)}`, sx + 18, 26, {
+            size: 12,
+            color: s === cur ? '#ffe066' : '#ffffff',
+            bold: s === cur,
+            maxWidth: slotW - 22,
+          });
+          drawText(ctx, `${Number(prog[String(s)] ?? 0)}/${pieces}`, sx + 18, 44, {
+            size: 11,
+            color: 'rgba(216,232,255,0.85)',
+            maxWidth: slotW - 22,
+          });
+        });
+      } else {
+        const panelW = 228;
+        const panelH = 60 + order.length * 52;
+        ctx.fillStyle = 'rgba(10, 31, 62, 0.92)';
+        ctx.fillRect(6, 6, panelW, panelH);
+        ctx.strokeStyle = '#2c5997';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(6, 6, panelW, panelH);
+        drawText(ctx, state.far ? '飞棋玩法 · 隔空飞跳' : '传统玩法 · 相邻格跳', 16, 29, {
+          size: 15,
+          color: '#ffe066',
+          bold: true,
+          maxWidth: panelW - 20,
+        });
+        drawText(ctx, `每方 ${pieces} 颗棋子`, 16, 48, {
+          size: 12,
+          color: '#9dbfe9',
+          maxWidth: panelW - 20,
+        });
+        let py = 64;
+        for (const sv of order) {
+          const s = Number(sv);
+          const hs = homeOf(state, s);
+          const isCur = s === cur;
+          const isRes = resigned.includes(s);
+          const finIdx = finished.indexOf(s);
+          const pCount = Number(prog[String(s)] ?? 0);
+
+          ctx.fillStyle = isCur ? 'rgba(243, 182, 45, 0.14)' : 'rgba(19, 52, 102, 0.55)';
+          ctx.fillRect(12, py, panelW - 12, 44);
+          if (isCur) {
+            ctx.strokeStyle = '#ffe066';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(12, py, panelW - 12, 44);
+          }
+
+          ctx.beginPath();
+          ctx.arc(28, py + 17, 8, 0, Math.PI * 2);
+          ctx.fillStyle = COLORS[hs >= 0 ? hs : 0];
+          ctx.fill();
+
+          let title = `${nm(names, s)}${s === mySeat ? '（你）' : ''}`;
+          if (isRes) title += ' [认输]';
+          else if (finIdx >= 0) title += ` [第${finIdx + 1}名]`;
+          drawText(ctx, title, 42, py + 21, {
+            size: 14,
+            color: isCur ? '#ffe066' : '#ffffff',
+            bold: isCur,
+            maxWidth: 126,
+          });
+
+          const rightTxt = tw > 1 ? `${pCount}/${pieces} (${Number(mw[String(s)] ?? 0)}胜)` : `${pCount}/${pieces}`;
+          drawText(ctx, rightTxt, panelW - 8, py + 21, {
+            size: 12,
+            color: '#d8e8ff',
+            align: 'right',
+          });
+
+          // Mini progress bar
+          ctx.fillStyle = 'rgba(0,0,0,0.4)';
+          ctx.fillRect(42, py + 31, panelW - 52, 5);
+          ctx.fillStyle = COLORS[hs >= 0 ? hs : 0];
+          ctx.fillRect(42, py + 31, ((panelW - 52) * Math.min(pieces, pCount)) / Math.max(pieces, 1), 5);
+
+          py += 52;
+        }
       }
 
       return now < animRef.current.until;
     },
-    [state, mySeat, names, sel, dests],
+    [state, mySeat, names, sel, dests, hoverDest, order, finished, resigned],
   );
 
-  const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!myTurn) return;
+  const hitCell = (e: React.PointerEvent<HTMLCanvasElement>): number => {
     const rect = e.currentTarget.getBoundingClientRect();
     const px = e.clientX - rect.left;
     const py = e.clientY - rect.top;
     const { pts, r } = posRef.current;
     let best = -1;
-    let bd = r * 1.1;
+    let bd = r * 1.15;
     for (let i = 0; i < pts.length; i++) {
       const d = Math.hypot(px - pts[i][0], py - pts[i][1]);
       if (d < bd) {
@@ -315,6 +460,25 @@ export const CheckersView: React.FC<PokerViewProps> = ({ state, mySeat, names })
         best = i;
       }
     }
+    return best;
+  };
+
+  const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!myTurn || sel < 0) {
+      if (hoverDest !== -1) setHoverDest(-1);
+      return;
+    }
+    const best = hitCell(e);
+    if (best >= 0 && best in dests) {
+      if (hoverDest !== best) setHoverDest(best);
+    } else if (hoverDest !== -1) {
+      setHoverDest(-1);
+    }
+  };
+
+  const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!myTurn) return;
+    const best = hitCell(e);
     if (best < 0) return;
 
     const occ = (state.occ as number[]) ?? [];
@@ -322,6 +486,7 @@ export const CheckersView: React.FC<PokerViewProps> = ({ state, mySeat, names })
       Net.sendAction({ type: 'move', from: sel, to: best });
       setSel(-1);
       setDests({});
+      setHoverDest(-1);
       return;
     }
     if (Number(occ[best]) === mySeat) {
@@ -335,24 +500,54 @@ export const CheckersView: React.FC<PokerViewProps> = ({ state, mySeat, names })
       }
       setSel(best);
       setDests(dMap);
+      setHoverDest(-1);
       if (Object.keys(dMap).length === 0) {
         Net.showToast('这颗棋子现在走不了');
       }
     } else {
       setSel(-1);
       setDests({});
+      setHoverDest(-1);
     }
   };
 
   return (
     <div className="relative w-full h-full select-none">
-      <canvas ref={canvasRef} onPointerDown={onPointerDown} className="w-full h-full block cursor-pointer" />
+      <canvas
+        ref={canvasRef}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerLeave={() => setHoverDest(-1)}
+        className="w-full h-full block cursor-pointer"
+      />
+      {(myTurn && !hasAnyMove) || canResign ? (
+        <div className="absolute right-4 bottom-4 flex items-center gap-2">
+          {myTurn && !hasAnyMove && (
+            <button
+              type="button"
+              onClick={() => Net.sendAction({ type: 'pass' })}
+              className="h-10 px-4 rounded-lg bg-[#f3b62d] hover:bg-[#ffc642] text-[#2b1a00] font-bold text-sm shadow-lg border border-[#ffe066] whitespace-nowrap cursor-pointer"
+            >
+              无棋跳过
+            </button>
+          )}
+          {canResign && (
+            <button
+              type="button"
+              onClick={() => Net.sendAction({ type: 'resign' })}
+              className="h-10 px-4 rounded-lg bg-[#1b4b8f] hover:bg-[#245eb0] text-white font-bold text-sm shadow-lg border border-[#4b80cb] whitespace-nowrap cursor-pointer"
+            >
+              认输
+            </button>
+          )}
+        </div>
+      ) : null}
       {Boolean(state.sub_over) && mySeat >= 0 && (
         <div className="absolute inset-x-0 bottom-5 flex items-center justify-center pointer-events-none">
           <button
             type="button"
             onClick={() => Net.sendAction({ type: 'next_hand' })}
-            className="pointer-events-auto min-w-[160px] h-12 px-6 rounded-xl bg-[#d9a521] hover:bg-[#e8b632] text-[#2b1d00] font-bold text-lg shadow-xl border border-[#ffe066] whitespace-nowrap cursor-pointer"
+            className="pointer-events-auto min-w-[160px] h-11 px-6 rounded-lg bg-[#f3b62d] hover:bg-[#ffc642] text-[#2b1a00] font-bold text-base shadow-xl border border-[#ffe066] whitespace-nowrap cursor-pointer"
           >
             {String(state.match_mode ?? 'total') === 'bo'
               ? `继续第 ${Number(state.sub_round ?? 1) + 1} 盘（先赢${Number(state.target_wins ?? 2)}盘胜）`

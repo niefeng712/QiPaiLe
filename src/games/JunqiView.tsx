@@ -29,7 +29,12 @@ export function junqiStatusText(s: Record<string, unknown>, seat: number, names:
   if (ph === 'deploy') {
     const rd = (s.ready as boolean[]) ?? [];
     const mine = seat >= 0 && seat < rd.length && rd[seat];
-    return `${mine ? '布阵完成，等其他人…' : '布阵：点两个自己的棋子交换位置，摆好点「布阵完成」'} ｜ ${ev}`;
+    return `${mine ? '布阵完成，等其他人…' : '布阵：点两个自己的棋子交换，或点「一键重排」，摆好点「布阵完成」'} ｜ ${ev}`;
+  }
+  const req = s.pending_req as { kind: 'draw'; from: number; to: number } | null;
+  if (req) {
+    if (req.to === seat) return `${nm(names, req.from)} 请求和棋，请点击「同意和棋」或「拒绝」`;
+    return `等待 ${nm(names, req.to)} 回应和棋请求…`;
   }
   const cur = Number(s.current_seat ?? -1);
   const tip = cur === seat ? '轮到你走棋' : `等待 ${nm(names, cur)} 走棋…`;
@@ -58,7 +63,8 @@ export const JunqiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
   });
 
   const me = mySeat >= 0 && mySeat < n ? mySeat : 0;
-  const myTurn = !state.over && mySeat >= 0 && Number(state.current_seat ?? -1) === mySeat;
+  const req = (state.pending_req as { kind: 'draw'; from: number; to: number } | null) ?? null;
+  const myTurn = !state.over && !req && mySeat >= 0 && Number(state.current_seat ?? -1) === mySeat;
 
   const calcDestsFor = (nodeIdx: number): Record<number, number[]> => {
     const occ = (state.occ as number[]) ?? [];
@@ -117,19 +123,30 @@ export const JunqiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
         return [qx, qy] as [number, number];
       });
 
-      const availW = Math.max(120, w - 250);
-      const availH = Math.max(120, h - 12);
-      const offX = 240;
-      const offY = 6;
+      const compact = w < 720;
+      const topBarH = compact ? 60 : 0;
+      const offX = compact ? 8 : 240;
+      const offY = compact ? topBarH + 4 : 6;
+      const availW = Math.max(120, w - offX - 8);
+      const availH = Math.max(120, h - offY - 8);
       let cw = 30;
       let pw = 26;
       let ph = 18;
       let pts: [number, number][] = [];
+      let boardLeft = offX;
+      let boardTop = offY;
+      let boardW = availW;
+      let boardH = availH;
 
       if (n === 4) {
         cw = Math.min(availW, availH) / 17;
-        const ox = offX + (availW - 17 * cw) / 2 + cw / 2;
-        const oy = offY + (availH - 17 * cw) / 2 + cw / 2;
+        const side = 17 * cw;
+        boardLeft = offX + (availW - side) / 2;
+        boardTop = offY + (availH - side) / 2;
+        boardW = side;
+        boardH = side;
+        const ox = boardLeft + cw / 2;
+        const oy = boardTop + cw / 2;
         pts = raw.map(([qx, qy]) => [ox + qy * cw, oy + qx * cw]);
         pw = cw * 0.94;
         ph = cw * 0.66;
@@ -139,8 +156,12 @@ export const JunqiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
         const colw = cw * 1.6;
         const totalW = 5 * colw;
         const totalH = (12 + gap) * cw;
-        const ox = offX + (availW - totalW) / 2 + colw / 2;
-        const oy = offY + (availH - totalH) / 2 + cw / 2;
+        boardLeft = offX + (availW - totalW) / 2;
+        boardTop = offY + (availH - totalH) / 2;
+        boardW = totalW;
+        boardH = totalH;
+        const ox = boardLeft + colw / 2;
+        const oy = boardTop + cw / 2;
         pts = raw.map(([qx, qy]) => [ox + qy * colw, oy + qx * cw + (qx >= 6 ? gap * cw : 0)]);
         pw = colw * 0.86;
         ph = cw * 0.72;
@@ -148,7 +169,10 @@ export const JunqiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
       layoutRef.current = { pts, pw, ph };
 
       ctx.fillStyle = '#d9c39a';
-      ctx.fillRect(236, 0, Math.max(0, w - 236), h);
+      ctx.fillRect(boardLeft - 6, boardTop - 6, boardW + 12, boardH + 12);
+      ctx.strokeStyle = '#8a5a2b';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(boardLeft - 6, boardTop - 6, boardW + 12, boardH + 12);
 
       const roadCol = 'rgb(89, 64, 31)';
       for (let i = 0; i < board.count(); i++) {
@@ -242,7 +266,7 @@ export const JunqiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
           });
         }
         if (i === sel) {
-          ctx.strokeStyle = '#ffffff';
+          ctx.strokeStyle = '#ffe066';
           ctx.lineWidth = 3;
           ctx.strokeRect(rx - 2, ry - 2, pw + 4, ph + 4);
         }
@@ -271,43 +295,95 @@ export const JunqiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
         ctx.stroke();
       }
 
-      // Left info panel
+      // QQ Navy & Gold player panel
       const alive = (state.alive as boolean[]) ?? [];
       const rd = (state.ready as boolean[]) ?? [];
       const cur = Number(state.current_seat ?? -1);
-      ctx.fillStyle = 'rgba(0,0,0,0.35)';
-      ctx.fillRect(6, 6, 226, 40 + n * 50);
       const modeMap: Record<string, string> = {
         dark: '暗棋',
-        team: '暗棋（看得到队友）',
+        team: '暗棋（可见队友）',
         open: '明棋',
       };
-      drawText(ctx, (n === 4 ? '四国军棋 · ' : '两国军棋 · ') + (modeMap[String(state.view ?? 'dark')] ?? ''), 14, 30, {
-        size: 16,
-        color: 'rgba(255,255,255,0.88)',
-        maxWidth: 212,
-      });
-      let py = 64;
-      for (let s = 0; s < n; s++) {
-        ctx.fillStyle = COLORS[s];
-        ctx.fillRect(14, py - 15, 18, 18);
-        const tag = n === 4 ? (mySeat >= 0 && s % 2 === mySeat % 2 ? '我方' : '对方') : '';
-        let stt = '';
-        if (s < alive.length && !alive[s]) stt = ' 出局';
-        else if (String(state.phase ?? '') === 'deploy') stt = rd[s] ? ' 已布阵' : ' 布阵中';
-        drawText(ctx, `${nm(names, s)}${s === mySeat ? '（你）' : ''} ${tag}${stt}`, 40, py, {
-          size: 16,
-          color: s === cur ? '#ffe066' : '#ffffff',
-          bold: s === cur,
-          maxWidth: 186,
+      const modeTitle = (n === 4 ? '四国军棋 · ' : '两国军棋 · ') + (modeMap[String(state.view ?? 'dark')] ?? '');
+
+      if (compact) {
+        ctx.fillStyle = 'rgba(10, 31, 62, 0.92)';
+        ctx.fillRect(4, 4, w - 8, 54);
+        ctx.strokeStyle = '#2c5997';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(4, 4, w - 8, 54);
+        const slotW = Math.max(76, (w - 16) / Math.max(n, 1));
+        for (let s = 0; s < n; s++) {
+          const sx = 8 + s * slotW;
+          ctx.fillStyle = COLORS[s];
+          ctx.fillRect(sx + 2, 12, 10, 10);
+          const isCur = s === cur;
+          drawText(ctx, `${nm(names, s)}`, sx + 15, 22, {
+            size: 12,
+            color: isCur ? '#ffe066' : '#ffffff',
+            bold: isCur,
+            maxWidth: slotW - 18,
+          });
+          let stt = '';
+          if (s < alive.length && !alive[s]) stt = '出局';
+          else if (String(state.phase ?? '') === 'deploy') stt = rd[s] ? '已布阵' : '布阵中';
+          else if (n === 4) stt = mySeat >= 0 && s % 2 === mySeat % 2 ? '我方' : '对方';
+          drawText(ctx, stt, sx + 15, 42, {
+            size: 11,
+            color: '#9dbfe9',
+            maxWidth: slotW - 18,
+          });
+        }
+      } else {
+        const panelW = 226;
+        const panelH = 72 + n * 52;
+        ctx.fillStyle = 'rgba(10, 31, 62, 0.92)';
+        ctx.fillRect(6, 6, panelW, panelH);
+        ctx.strokeStyle = '#2c5997';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(6, 6, panelW, panelH);
+        drawText(ctx, modeTitle, 14, 28, {
+          size: 15,
+          color: '#ffe066',
+          bold: true,
+          maxWidth: panelW - 16,
         });
-        py += 50;
+        let py = 46;
+        for (let s = 0; s < n; s++) {
+          const isCur = s === cur && !state.over && String(state.phase ?? '') === 'play';
+          ctx.fillStyle = isCur ? 'rgba(243, 182, 45, 0.14)' : 'rgba(19, 52, 102, 0.55)';
+          ctx.fillRect(12, py, panelW - 12, 44);
+          if (isCur) {
+            ctx.strokeStyle = '#ffe066';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(12, py, panelW - 12, 44);
+          }
+
+          ctx.fillStyle = COLORS[s];
+          ctx.fillRect(20, py + 13, 16, 16);
+          const tag = n === 4 ? (mySeat >= 0 && s % 2 === mySeat % 2 ? '我方' : '对方') : '';
+          let stt = '';
+          if (s < alive.length && !alive[s]) stt = '出局';
+          else if (String(state.phase ?? '') === 'deploy') stt = rd[s] ? '已布阵' : '布阵中';
+          drawText(ctx, `${nm(names, s)}${s === mySeat ? '（你）' : ''}`, 42, py + 21, {
+            size: 14,
+            color: isCur ? '#ffe066' : '#ffffff',
+            bold: isCur,
+            maxWidth: 168,
+          });
+          drawText(ctx, `${tag}${tag && stt ? ' · ' : ''}${stt}`, 42, py + 37, {
+            size: 11,
+            color: '#9dbfe9',
+            maxWidth: 168,
+          });
+          py += 52;
+        }
+        drawText(ctx, '粗线=铁路 · 圆=行营 · 方=大本营', 14, py + 12, {
+          size: 12,
+          color: '#9dbfe9',
+          maxWidth: panelW - 16,
+        });
       }
-      drawText(ctx, '粗线=铁路  圆圈=行营  方框=大本营', 14, py + 4, {
-        size: 13,
-        color: 'rgba(255,255,255,0.7)',
-        maxWidth: 220,
-      });
 
       return now < animRef.current.until;
     },
@@ -372,32 +448,75 @@ export const JunqiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
 
   const ph = String(state.phase ?? '');
   const rd = (state.ready as boolean[]) ?? [];
+  const alive = (state.alive as boolean[]) ?? [];
   const showReady = ph === 'deploy' && mySeat >= 0 && mySeat < rd.length && !rd[mySeat];
-  const showResign = ph === 'play' && myTurn;
+  const showPlayActs = ph === 'play' && !state.over && mySeat >= 0 && mySeat < alive.length && alive[mySeat];
 
   return (
     <div className="relative w-full h-full select-none">
       <canvas ref={canvasRef} onPointerDown={onPointerDown} className="w-full h-full block cursor-pointer" />
-      {(showReady || showResign) && (
-        <div className="absolute left-3 bottom-4">
-          {showReady && (
+
+      {req && req.to === mySeat && !state.over && (
+        <div className="absolute top-14 inset-x-0 flex justify-center pointer-events-none z-20 px-3">
+          <div className="pointer-events-auto flex items-center gap-3 px-4 py-2.5 rounded-xl bg-[#0a1f3e]/95 border border-[#ffe066] shadow-2xl">
+            <span className="text-sm font-bold text-[#ffe066]">{nm(names, req.from)} 请求和棋</span>
             <button
               type="button"
-              onClick={() => Net.sendAction({ type: 'ready' })}
-              className="w-40 h-13 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] text-white font-bold text-xl shadow-lg border border-white/15"
+              onClick={() => Net.sendAction({ type: 'draw_resp', accept: true })}
+              className="px-3 py-1 rounded bg-[#f3b62d] hover:bg-[#ffc642] text-[#2b1a00] font-bold text-xs whitespace-nowrap cursor-pointer"
             >
-              布阵完成
+              同意和棋
             </button>
-          )}
-          {showResign && (
             <button
               type="button"
-              onClick={() => Net.sendAction({ type: 'resign' })}
-              className="w-36 h-12 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] text-white font-bold text-lg shadow-lg border border-white/15"
+              onClick={() => Net.sendAction({ type: 'draw_resp', accept: false })}
+              className="px-3 py-1 rounded bg-[#1b4b8f] hover:bg-[#245eb0] text-white font-bold text-xs border border-[#4b80cb] whitespace-nowrap cursor-pointer"
             >
-              认输
+              拒绝
             </button>
-          )}
+          </div>
+        </div>
+      )}
+
+      {showReady && (
+        <div className="absolute left-3 bottom-4 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setSel(-1);
+              Net.sendAction({ type: 'shuffle_deploy' });
+            }}
+            className="h-11 px-4 rounded-lg bg-[#1b4b8f] hover:bg-[#245eb0] text-white font-bold text-sm shadow-lg border border-[#4b80cb] whitespace-nowrap cursor-pointer"
+          >
+            一键重排
+          </button>
+          <button
+            type="button"
+            onClick={() => Net.sendAction({ type: 'ready' })}
+            className="h-11 px-5 rounded-lg bg-[#f3b62d] hover:bg-[#ffc642] text-[#2b1a00] font-bold text-base shadow-lg border border-[#ffe066] whitespace-nowrap cursor-pointer"
+          >
+            布阵完成
+          </button>
+        </div>
+      )}
+
+      {showPlayActs && (
+        <div className="absolute left-3 bottom-4 flex items-center gap-2">
+          <button
+            type="button"
+            disabled={Boolean(req)}
+            onClick={() => Net.sendAction({ type: 'draw_offer' })}
+            className="h-9 px-3.5 rounded-lg bg-[#1b4b8f] hover:bg-[#245eb0] disabled:opacity-40 text-white font-bold text-sm shadow-lg border border-[#4b80cb] whitespace-nowrap cursor-pointer"
+          >
+            求和
+          </button>
+          <button
+            type="button"
+            onClick={() => Net.sendAction({ type: 'resign' })}
+            className="h-9 px-3.5 rounded-lg bg-[#9c2b2b] hover:bg-[#b83636] text-white font-bold text-sm shadow-lg border border-[#e07070]/40 whitespace-nowrap cursor-pointer"
+          >
+            认输
+          </button>
         </div>
       )}
     </div>

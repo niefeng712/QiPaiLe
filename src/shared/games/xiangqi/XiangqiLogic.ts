@@ -9,6 +9,16 @@ const LEVELS: Record<string, [number, number]> = {
   hard: [4, 18000],
 };
 
+interface XqSnap {
+  board: number[];
+  side: number;
+  plies: number;
+  last: number[];
+  check: boolean;
+  captured: { '1': number[]; '-1': number[] };
+  event: string;
+}
+
 export class XiangqiLogic implements GameLogic {
   board: number[] = [];
   players: number[] = [0, 1];
@@ -34,6 +44,9 @@ export class XiangqiLogic implements GameLogic {
   captured: { '1': number[]; '-1': number[] } = { '1': [], '-1': [] };
   level = 'normal';
   event = '';
+  history: XqSnap[] = [];
+  undoUsed: Record<number, number> = {};
+  pendingReq: { kind: 'undo' | 'draw'; from: number; to: number } | null = null;
 
   setup(players: number[], rules: Record<string, string>, rn: number): void {
     this.players = [Number(players[0]), Number(players[1])];
@@ -75,6 +88,9 @@ export class XiangqiLogic implements GameLogic {
     this.winner = -1;
     this.resigned = false;
     this.captured = { '1': [], '-1': [] };
+    this.history = [];
+    this.undoUsed = { [a]: 0, [b]: 0 };
+    this.pendingReq = null;
     const prefix = this.matchLen > 1 ? `第${this.subRound}/${this.matchLen}盘（${this.matchWins[0]}-${this.matchWins[1]}）：` : '';
     this.event = `${prefix}游戏开始，红方先走`;
   }
@@ -100,6 +116,7 @@ export class XiangqiLogic implements GameLogic {
   currentSeat(): number {
     if (this.over) return -1;
     if (this.phase === 'round_end') return 0;
+    if (this.pendingReq) return this.pendingReq.to;
     return this._seatOf(this.side);
   }
 
@@ -154,12 +171,72 @@ export class XiangqiLogic implements GameLogic {
     if (t === 'resign') {
       const sg = this._sideOf(seat);
       if (sg === 0) return '你不在对局中';
+      this.pendingReq = null;
       this.resigned = true;
       const winSeat = this._seatOf(-sg);
       this.event = `${sg > 0 ? '红方' : '黑方'}认输，${sg > 0 ? '黑方' : '红方'}获胜`;
       this._finishBoard(winSeat, false);
       return '';
     }
+    if (t === 'undo_req') {
+      if (this._sideOf(seat) === 0) return '你不在对局中';
+      if (this.pendingReq) return '当前有待处理的请求';
+      if (this.history.length === 0) return '还没有可悔的棋';
+      const to = seat === this.redSeat ? this.blackSeat : this.redSeat;
+      this.pendingReq = { kind: 'undo', from: seat, to };
+      this.event = `${seat === this.redSeat ? '红方' : '黑方'}请求悔棋，等待对方回应`;
+      return '';
+    }
+    if (t === 'undo_resp') {
+      if (!this.pendingReq || this.pendingReq.kind !== 'undo') return '当前没有悔棋请求';
+      if (seat !== this.pendingReq.to) return '等待对方回应悔棋';
+      const fromSeat = this.pendingReq.from;
+      const accept = Boolean(a.accept);
+      this.pendingReq = null;
+      if (!accept) {
+        this.event = '对方拒绝了悔棋请求，继续对弈';
+        return '';
+      }
+      const normalSeat = this._seatOf(this.side);
+      const steps = fromSeat === normalSeat && this.history.length >= 2 ? 2 : 1;
+      let snap: XqSnap | undefined;
+      for (let k = 0; k < steps && this.history.length > 0; k++) {
+        snap = this.history.pop();
+      }
+      if (snap) {
+        this.board = [...snap.board];
+        this.side = snap.side;
+        this.plies = snap.plies;
+        this.last = [...snap.last];
+        this.check = snap.check;
+        this.captured = { '1': [...snap.captured['1']], '-1': [...snap.captured['-1']] };
+        this.undoUsed[fromSeat] = (this.undoUsed[fromSeat] ?? 0) + 1;
+      }
+      this.event = `对方同意悔棋，轮到${this.side > 0 ? '红方' : '黑方'}走棋`;
+      return '';
+    }
+    if (t === 'draw_offer') {
+      if (this._sideOf(seat) === 0) return '你不在对局中';
+      if (this.pendingReq) return '当前有待处理的请求';
+      const to = seat === this.redSeat ? this.blackSeat : this.redSeat;
+      this.pendingReq = { kind: 'draw', from: seat, to };
+      this.event = `${seat === this.redSeat ? '红方' : '黑方'}请求和棋，等待对方回应`;
+      return '';
+    }
+    if (t === 'draw_resp') {
+      if (!this.pendingReq || this.pendingReq.kind !== 'draw') return '当前没有求和请求';
+      if (seat !== this.pendingReq.to) return '等待对方回应求和';
+      const accept = Boolean(a.accept);
+      this.pendingReq = null;
+      if (accept) {
+        this.event = '双方协议和棋';
+        this._finishBoard(-1, true);
+      } else {
+        this.event = '对方拒绝了和棋，继续对弈';
+      }
+      return '';
+    }
+    if (this.pendingReq) return '请先回应当前的请求';
     if (seat !== this.currentSeat()) return '还没轮到你';
     if (t !== 'move') return '无效操作';
     const f = Math.trunc(Number(a.from ?? -1));
@@ -170,6 +247,15 @@ export class XiangqiLogic implements GameLogic {
     if (!X.legalFrom(this.board, this.side, f).includes(to)) {
       return '这步棋不合规则（可能会被将军）';
     }
+    this.history.push({
+      board: [...this.board],
+      side: this.side,
+      plies: this.plies,
+      last: [...this.last],
+      check: this.check,
+      captured: { '1': [...this.captured['1']], '-1': [...this.captured['-1']] },
+      event: this.event,
+    });
     const cap = this.board[to];
     this.board[to] = p;
     this.board[f] = 0;
@@ -226,6 +312,8 @@ export class XiangqiLogic implements GameLogic {
       draw: this.draw,
       winners,
       hand_winner: this.winner,
+      pending_req: this.pendingReq ? { ...this.pendingReq } : null,
+      undo_used: { ...this.undoUsed },
       event: this.event,
     };
   }
@@ -235,9 +323,17 @@ export class XiangqiLogic implements GameLogic {
     return [0, 1].map((s) => (s === this.matchWinner ? 1 : -1));
   }
 
-  botAction(_seat: number): Record<string, unknown> {
+  botAction(seat: number): Record<string, unknown> {
     if (this.over) return {};
     if (this.phase === 'round_end') return { type: 'next_hand' };
+    if (this.pendingReq && this.pendingReq.to === seat) {
+      if (this.pendingReq.kind === 'undo') {
+        return { type: 'undo_resp', accept: (this.undoUsed[this.pendingReq.from] ?? 0) < 3 };
+      }
+      const sg = this._sideOf(seat);
+      const score = X.evaluate(this.board) * sg;
+      return { type: 'draw_resp', accept: this.plies >= 16 && score <= 120 };
+    }
     const lv = LEVELS[this.level] ?? LEVELS.normal;
     const m = X.bestMove(this.board, this.side, lv[0], lv[1]);
     if (!m) return {};

@@ -27,6 +27,7 @@ export class JunqiLogic implements GameLogic {
   view = 'dark';
   event = '';
   outOrder: number[] = [];
+  pendingReq: { kind: 'draw'; from: number; to: number } | null = null;
 
   private _lbl(s: number): string {
     return `座位${s + 1}`;
@@ -71,7 +72,8 @@ export class JunqiLogic implements GameLogic {
     this.over = false;
     this.winTeam = -1;
     this.outOrder = [];
-    this.event = '布阵：点自己的两个棋子可以交换位置，摆好后点「布阵完成」';
+    this.pendingReq = null;
+    this.event = '布阵：点两个棋子交换位置，或点「一键重排」随机换阵，摆好后点「布阵完成」';
   }
 
   isOver(): boolean {
@@ -86,6 +88,7 @@ export class JunqiLogic implements GameLogic {
       }
       return -1;
     }
+    if (this.pendingReq) return this.pendingReq.to;
     return this.turn;
   }
 
@@ -104,6 +107,16 @@ export class JunqiLogic implements GameLogic {
     if (this.phase === 'deploy') {
       if (this.ready[seat]) return '你已经布阵完成，等其他人';
       if (t === 'swap') return this._swap(seat, Math.trunc(Number(a.a ?? -1)), Math.trunc(Number(a.b ?? -1)));
+      if (t === 'shuffle_deploy') {
+        const lay = this.board.randomLayout(seat);
+        for (const [k, v] of Object.entries(lay)) {
+          const idx = Number(k);
+          this.occ[idx] = seat;
+          this.code[idx] = v;
+        }
+        this.event = `${this._lbl(seat)} 随机重排了阵型`;
+        return '';
+      }
       if (t === 'ready') {
         this.ready[seat] = true;
         this.event = `${this._lbl(seat)} 布阵完成`;
@@ -117,16 +130,52 @@ export class JunqiLogic implements GameLogic {
       }
       return '现在是布阵阶段';
     }
+    if (t === 'resign') {
+      if (!this.alive[seat]) return '你已经出局了';
+      this.pendingReq = null;
+      const wasTurn = seat === this.turn;
+      this._eliminate(seat, '认输');
+      if (!this.over && wasTurn) {
+        this._nextTurn();
+      }
+      return '';
+    }
+    if (t === 'draw_offer') {
+      if (!this.alive[seat]) return '你已经出局了';
+      if (this.pendingReq) return '当前有待处理的求和请求';
+      let target = -1;
+      for (let o = 0; o < this.n; o++) {
+        if (this.isEnemy(seat, o)) {
+          target = o;
+          break;
+        }
+      }
+      if (target < 0) return '没有可求和的对手';
+      this.pendingReq = { kind: 'draw', from: seat, to: target };
+      this.event = `${this._lbl(seat)} 请求和棋，等待对方回应`;
+      return '';
+    }
+    if (t === 'draw_resp') {
+      if (!this.pendingReq || this.pendingReq.kind !== 'draw') return '当前没有求和请求';
+      if (seat !== this.pendingReq.to) return '等待对方回应求和';
+      const accept = Boolean(a.accept);
+      this.pendingReq = null;
+      if (accept) {
+        this.over = true;
+        this.winTeam = -1;
+        this.phase = 'done';
+        this.event = '双方同意和棋';
+      } else {
+        this.event = `${this._lbl(seat)} 拒绝了和棋，继续战斗`;
+      }
+      return '';
+    }
+    if (this.pendingReq) return '请先回应当前的和棋请求';
     if (seat !== this.turn) return '还没轮到你';
     if (t === 'move') return this._move(seat, Math.trunc(Number(a.from ?? -1)), Math.trunc(Number(a.to ?? -1)));
     if (t === 'pass') {
       if (this._hasMove(seat)) return '你还有棋可以走';
       this._eliminate(seat, '无棋可走');
-      this._nextTurn();
-      return '';
-    }
-    if (t === 'resign') {
-      this._eliminate(seat, '认输');
       this._nextTurn();
       return '';
     }
@@ -350,6 +399,7 @@ export class JunqiLogic implements GameLogic {
       view: this.view,
       over: this.over,
       winners: this.winners(),
+      pending_req: this.pendingReq ? { ...this.pendingReq } : null,
       event: this.event,
     };
   }
@@ -394,6 +444,18 @@ export class JunqiLogic implements GameLogic {
   botAction(s: number): Record<string, unknown> {
     if (this.over) return {};
     if (this.phase === 'deploy') return { type: 'ready' };
+    if (this.pendingReq && this.pendingReq.to === s) {
+      const tot = [0, 0];
+      for (let i = 0; i < this.occ.length; i++) {
+        const o = this.occ[i];
+        if (o >= 0 && this.code[i] !== FLAG) {
+          tot[this.team(o)] += VALUE[this.code[i]] ?? 0;
+        }
+      }
+      const myT = this.team(s);
+      const diff = tot[myT] - tot[1 - myT];
+      return { type: 'draw_resp', accept: this.plies >= 20 && diff <= 50 };
+    }
     const moves = this.legalMoves(s);
     if (moves.length === 0) return { type: 'pass' };
     const hqs = this._enemyHqs(s);

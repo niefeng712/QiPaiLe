@@ -401,17 +401,26 @@ export class RoomEngine {
         return false;
       }
     }
-    seats[idx] = { kind: 'human', peer, name: pname, away: '' };
+    let finalName = pname;
+    if (!this.room.playing) {
+      const used = new Set(seats.filter((s) => s.kind === 'human').map((s) => s.name));
+      if (used.has(finalName)) {
+        let suffix = 2;
+        while (used.has(`${pname.slice(0, 9)}(${suffix})`)) suffix++;
+        finalName = `${pname.slice(0, 9)}(${suffix})`;
+      }
+    }
+    seats[idx] = { kind: 'human', peer, name: finalName, away: '' };
     if (idx === 0) {
       this.hostPeer = peer;
     }
     this.transport.sendToPeer(peer, { t: 'welcome', peer, seat: idx });
     this.broadcastRoom();
     if (this.room.playing) {
-      this.toastAll(`${pname} 回来了，继续游戏`);
+      this.toastAll(`${finalName} 回来了，继续游戏`);
       this.broadcastState();
     } else {
-      this.toastAll(`${pname} 加入了房间`);
+      this.toastAll(`${finalName} 加入了房间`);
     }
     return true;
   }
