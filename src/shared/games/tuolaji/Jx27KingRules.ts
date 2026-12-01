@@ -47,8 +47,22 @@ export function rankText(r: number): string {
   }
 }
 
-export function levelText(r: number): string {
-  return r > 14 ? '过A' : rankText(r);
+export const JX27_LEVEL_TRACK = [3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14];
+
+export function advanceJx27Level(current: number, up: number): number {
+  if (up <= 0) return current;
+  let idx = JX27_LEVEL_TRACK.indexOf(current);
+  if (idx < 0) {
+    idx = JX27_LEVEL_TRACK.findIndex((lv) => lv >= current);
+    if (idx < 0) return 15;
+  }
+  const nextIdx = idx + up;
+  if (nextIdx >= JX27_LEVEL_TRACK.length) return 15;
+  return JX27_LEVEL_TRACK[nextIdx];
+}
+
+export function levelText(r: number, targetLv = 14): string {
+  return r > targetLv ? `过${rankText(targetLv)}` : rankText(r);
 }
 
 export function suitLabel(e: number): string {

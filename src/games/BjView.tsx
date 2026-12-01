@@ -204,32 +204,48 @@ export const BjView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
           ctx.restore();
           continue;
         }
-        let hy = y0 + 54;
-        let scw = Math.min(cw * 0.92, (bh - 58) / Math.max(hs.length, 1) / 1.4 - 18);
-        scw = Math.max(scw, 42);
+        const cols = hs.length >= 2 ? 2 : 1;
+        const rows = Math.ceil(hs.length / cols);
+        const colPad = 6;
+        const colW = (bw - 12 - (cols - 1) * colPad) / cols;
+        const availH = Math.max(76, bh - 56);
+        const rowH = availH / rows;
+        const scw =
+          hs.length === 1
+            ? Math.max(36, Math.min(cw * 0.92, (availH - 26) / 1.4))
+            : Math.max(24, Math.min(cw * 0.72, (colW - 10) / 1.85, (rowH - 24) / 1.4));
         const sch = scw * 1.4;
         for (let hk = 0; hk < hs.length; hk++) {
+          const col = hk % cols;
+          const row = Math.floor(hk / cols);
+          const hx0 = bx + 6 + col * (colW + colPad);
+          const hy0 = y0 + 52 + row * rowH;
           const hObj = hs[hk];
           const cards = (hObj.cards as number[]) ?? [];
-          const pStep = cards.length > 1 ? Math.min(scw * 0.72, (bw - 16 - scw) / (cards.length - 1)) : 0;
+          const pStep = cards.length > 1 ? Math.min(scw * 0.72, (colW - 8 - scw) / (cards.length - 1)) : 0;
           for (let i = 0; i < cards.length; i++) {
-            drawFlipped(`${s}:${hk}:${i}`, bx + 8 + i * pStep, hy, scw, sch, Number(cards[i]));
+            drawFlipped(`${s}:${hk}:${i}`, hx0 + 4 + i * pStep, hy0 + 2, scw, sch, Number(cards[i]));
           }
           const soft = hObj.soft && Number(hObj.total ?? 0) < 21 ? '软' : '';
-          let tt = `${soft}${Number(hObj.total ?? 0)} 点  注 ${Number(hObj.bet ?? 0)}`;
-          if (hObj.doubled) tt += ' 加倍';
+          let tt = `${soft}${Number(hObj.total ?? 0)}点 · ${Number(hObj.bet ?? 0)}`;
+          if (hObj.doubled) tt += '×2';
           const res = String(hObj.result ?? '');
-          if (res) tt += '  ' + res;
-          let col = '#ffffff';
-          if (res === '赢' || res === '黑杰克') col = '#7cfc9a';
-          else if (res === '输' || res === '爆牌') col = '#ff8a80';
+          if (res) tt += ' ' + res;
+          let colTxt = '#ffffff';
+          if (res === '赢' || res === '黑杰克') colTxt = '#7cfc9a';
+          else if (res === '输' || res === '爆牌') colTxt = '#ff8a80';
+          else if (res === '投降') colTxt = '#ffd54f';
           if (hObj.active) {
-            ctx.strokeStyle = '#ffffff';
+            ctx.strokeStyle = '#ffe066';
             ctx.lineWidth = 2;
-            ctx.strokeRect(bx + 4, hy - 4, bw - 8, sch + 26);
+            ctx.strokeRect(hx0, hy0 - 1, colW, Math.min(rowH - 2, sch + 23));
           }
-          drawText(ctx, tt, bx + 8, hy + sch + 18, { size: 15, color: col, maxWidth: bw - 16, bold: true });
-          hy += sch + 28;
+          drawText(ctx, tt, hx0 + 4, hy0 + sch + 17, {
+            size: hs.length >= 2 ? 12.5 : 15,
+            color: colTxt,
+            maxWidth: colW - 8,
+            bold: true,
+          });
         }
         ctx.restore();
       }
@@ -239,7 +255,7 @@ export const BjView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
   );
 
   const actions = useMemo(() => {
-    const out: Array<{ label: string; highlight?: boolean; onClick: () => void }> = [];
+    const out: Array<{ label: string; highlight?: boolean; disabled?: boolean; title?: string; onClick: () => void }> = [];
     if (state.sub_over) {
       if (mySeat >= 0) {
         const mh = Number(state.match_hand ?? 1);
@@ -263,7 +279,20 @@ export const BjView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
       if (me.can_hit ?? true) out.push({ label: '要牌', onClick: () => Net.sendAction({ type: 'hit' }) });
       out.push({ label: '停牌', onClick: () => Net.sendAction({ type: 'stand' }) });
       if (me.can_double) out.push({ label: '加倍', onClick: () => Net.sendAction({ type: 'double' }) });
-      if (me.can_split) out.push({ label: '分牌', onClick: () => Net.sendAction({ type: 'split' }) });
+      out.push({
+        label: '分牌',
+        highlight: Boolean(me.can_split),
+        disabled: !me.can_split,
+        title: me.can_split
+          ? '将两张相同点数牌拆成两手'
+          : me.split_by_rank
+            ? '仅限头两张牌面相同（如8+8/Q+Q）且筹码足够时分牌'
+            : '头两张点数相同（含10/J/Q/K）且筹码足够时可分牌',
+        onClick: () => Net.sendAction({ type: 'split' }),
+      });
+      if (me.can_surrender) {
+        out.push({ label: '投降', onClick: () => Net.sendAction({ type: 'surrender' }) });
+      }
     }
     return out;
   }, [state, mySeat]);
@@ -301,8 +330,10 @@ export const BjView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
             <button
               key={idx}
               type="button"
+              disabled={a.disabled}
+              title={a.title}
               onClick={a.onClick}
-              className={`pointer-events-auto min-w-[116px] h-12 px-5 rounded-xl font-bold text-lg shadow-lg border whitespace-nowrap cursor-pointer ${
+              className={`pointer-events-auto min-w-[104px] h-12 px-5 rounded-xl font-bold text-lg shadow-lg border whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                 a.highlight
                   ? 'bg-[#d9a521] hover:bg-[#e8b632] text-[#2b1d00] border-[#ffe066]'
                   : 'bg-[#2b7a4f] hover:bg-[#35935f] text-white border-white/15'

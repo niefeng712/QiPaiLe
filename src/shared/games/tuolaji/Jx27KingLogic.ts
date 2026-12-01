@@ -14,14 +14,14 @@ export class Jx27KingLogic implements GameLogic {
   rules: Record<string, unknown> = {};
   nPlayers = 3;
   roundNo = 1;
-  levels: number[] = [2, 2, 2];
+  levels: number[] = [3, 3, 3];
   dealer = -1;
   nextDealer = -1;
   firstBidder = 0;
   matchRounds = 0;
-  level = 2;
+  level = 3;
   trump = -2;
-  ctx: J.Jx27Ctx = J.makeCtx(2, -2, true);
+  ctx: J.Jx27Ctx = J.makeCtx(3, -2, true);
   hands: number[][] = [];
   bottom: number[] = [];
   phase = 'bid';
@@ -96,7 +96,7 @@ export class Jx27KingLogic implements GameLogic {
   }
 
   private _levelOf(s: number): number {
-    return this._is3p() ? (this.levels[s] ?? 2) : (this.levels[s % 2] ?? 2);
+    return this._is3p() ? (this.levels[s] ?? 3) : (this.levels[s % 2] ?? 3);
   }
 
   setup(players: number[], gameRules: Record<string, unknown>, rn = 1): void {
@@ -112,11 +112,11 @@ export class Jx27KingLogic implements GameLogic {
       | { levels?: number[]; dealer?: number; rounds?: number; over?: boolean; nPlayers?: number }
       | undefined;
     if (carry && typeof carry === 'object' && carry.levels && !carry.over && carry.nPlayers === this.nPlayers) {
-      this.levels = [...carry.levels];
+      this.levels = carry.levels.map((lv) => (lv === 2 ? 3 : lv === 7 ? 8 : lv));
       this.dealer = Number(carry.dealer ?? -1);
       this.matchRounds = Number(carry.rounds ?? 0);
     } else {
-      this.levels = this._is3p() ? [2, 2, 2] : [2, 2];
+      this.levels = this._is3p() ? [3, 3, 3] : [3, 3];
       this.dealer = -1;
       this.matchRounds = 0;
     }
@@ -159,7 +159,7 @@ export class Jx27KingLogic implements GameLogic {
 
     if (this._is3p()) {
       this.dealer = -1;
-      this.level = this.levels[this.firstBidder] ?? 2;
+      this.level = this.levels[this.firstBidder] ?? 3;
       this.ctx = J.makeCtx(this.level, -2, true);
       this.phase = 'bid';
       this.turn = this.firstBidder;
@@ -170,7 +170,7 @@ export class Jx27KingLogic implements GameLogic {
       this.bidSays = ['', '', ''];
       this.event =
         this.matchRounds === 0
-          ? `3人江西27王开始，从2打过${J.rankText(this.targetLv)}！${this._lbl(this.turn)}先叫分抢庄`
+          ? `3人江西27王开始，从3打过${J.rankText(this.targetLv)}（2·7不打为固定基本主）！${this._lbl(this.turn)}先叫分抢庄`
           : `第${this.matchRounds + 1}副，${this._lbl(this.turn)}先叫分抢庄（叫小做庄）`;
     } else {
       this.level = this.dealer >= 0 ? this.levels[this.dealer % 2] : this.levels[0];
@@ -183,7 +183,7 @@ export class Jx27KingLogic implements GameLogic {
       this.event =
         this.dealer >= 0
           ? `第${this.matchRounds + 1}副，${this._lbl(this.dealer)}坐庄（战绩${J.rankText(this.level)}），请亮7或王对定主（2为基本主不能报主）`
-          : `4人江西27王（大王·小王·7·2为固定基本主），从2打过${J.rankText(this.targetLv)}！请亮7或王对定主（2仅作基本主，不能亮2）`;
+          : `4人江西27王（大王·小王·7·2为固定基本主），从3打过${J.rankText(this.targetLv)}（2·7不打）！请亮7或王对定主（2仅作基本主，不能亮2）`;
       this._advanceDeclare();
     }
   }
@@ -558,12 +558,12 @@ export class Jx27KingLogic implements GameLogic {
       if (keep) {
         this.handWinners = [this.dealer];
         up = this.points === 0 ? 3 : this.points < Math.floor(target / 2) ? 2 : 1;
-        this.levels[this.dealer] += up;
+        this.levels[this.dealer] = J.advanceJx27Level(this.levels[this.dealer], up);
         this.nextDealer = this.dealer;
       } else {
         this.handWinners = [0, 1, 2].filter((s) => s !== this.dealer);
         up = 1 + Math.floor((this.points - target) / 40);
-        for (const s of this.handWinners) this.levels[s] += up;
+        for (const s of this.handWinners) this.levels[s] = J.advanceJx27Level(this.levels[s], up);
         this.nextDealer = (this.dealer + 1) % 3;
       }
       this.matchRounds++;
@@ -585,7 +585,7 @@ export class Jx27KingLogic implements GameLogic {
         this.nextDealer = (this.dealer + 1) % 4;
       }
       this.handWinners = [winTeam, winTeam + 2];
-      this.levels[winTeam] += up;
+      this.levels[winTeam] = J.advanceJx27Level(this.levels[winTeam], up);
       this.matchRounds++;
       if (this.levels[winTeam] > this.targetLv) {
         this.matchOver = true;
@@ -602,9 +602,9 @@ export class Jx27KingLogic implements GameLogic {
     else txt += '。闲家上台';
 
     if (this._is3p()) {
-      txt += `｜ 级别：${[0, 1, 2].map((s) => `${this._lbl(s)}打${J.levelText(this.levels[s])}`).join(' · ')}`;
+      txt += `｜ 级别：${[0, 1, 2].map((s) => `${this._lbl(s)}打${J.levelText(this.levels[s], this.targetLv)}`).join(' · ')}`;
     } else {
-      txt += `｜ 座位1/3打${J.levelText(this.levels[0])}，座位2/4打${J.levelText(this.levels[1])}`;
+      txt += `｜ 座位1/3打${J.levelText(this.levels[0], this.targetLv)}，座位2/4打${J.levelText(this.levels[1], this.targetLv)}`;
     }
 
     if (this.matchOver) {

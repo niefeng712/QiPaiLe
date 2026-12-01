@@ -129,6 +129,8 @@ export class TexasLogic implements GameLogic {
   over = false;
   results: TexasResult[] = [];
   shown: Record<number, boolean> = {};
+  blindMode = true;
+  peeked: Record<number, boolean> = {};
   winnersList: number[] = [];
   event = '';
   rebuys: Record<number, number> = {};
@@ -159,6 +161,7 @@ export class TexasLogic implements GameLogic {
     const sb = Number(bl[0]);
     this.sbAmt = Number.isFinite(sb) && sb > 0 ? sb : 10;
     this.bbAmt = this.sbAmt * 2;
+    this.blindMode = String(this.rules.blind ?? 'on') !== 'off';
     this.order = seatList.map((s) => Number(s)).sort((a, b) => a - b);
     const carry = (this.rules._carry as Record<string, unknown>) || {};
     const cc = (carry.chips as Record<string, number>) || {};
@@ -210,6 +213,7 @@ export class TexasLogic implements GameLogic {
     this.acted = {};
     this.lastAct = {};
     this.shown = {};
+    this.peeked = {};
     for (const s of this.order) {
       this.hole[s] = [this.deck.pop()!, this.deck.pop()!];
       this.bet[s] = 0;
@@ -217,6 +221,7 @@ export class TexasLogic implements GameLogic {
       this.folded[s] = false;
       this.allin[s] = false;
       this.lastAct[s] = '';
+      this.peeked[s] = !this.blindMode;
     }
     this.board = [];
     this.street = 0;
@@ -289,6 +294,16 @@ export class TexasLogic implements GameLogic {
       this.matchHand += 1;
       this.dealer = (this.dealer + 1) % this.order.length;
       this._dealHand();
+      return '';
+    }
+    if (!(seat in this.hole)) return '你不在这局里';
+    if (t === 'peek' || t === 'look') {
+      if (!this.blindMode) return '当前为明牌直看模式';
+      if (this.folded[seat]) return '你已经弃牌了';
+      if (this.peeked[seat]) return '已经看过底牌了';
+      this.peeked[seat] = true;
+      if (!this.lastAct[seat]) this.lastAct[seat] = '已看牌';
+      this.event = `${this.lbl(seat)} 查看了底牌`;
       return '';
     }
     if (seat !== this.currentSeat()) return '还没轮到你';
@@ -536,8 +551,9 @@ export class TexasLogic implements GameLogic {
   }
 
   getStateFor(v: number): Record<string, unknown> {
+    const handDone = this.over || this.phase === 'round_end';
     const ps = this.order.map((s) => {
-      const show = s === v || !!this.shown[s];
+      const show = handDone || !!this.shown[s] || (s === v && (!this.blindMode || !!this.peeked[s]));
       return {
         seat: s,
         chips: this.chips[s],
@@ -545,13 +561,14 @@ export class TexasLogic implements GameLogic {
         total: this.total[s],
         folded: this.folded[s],
         allin: this.allin[s],
+        peeked: !!this.peeked[s],
         act: this.lastAct[s],
         cards: show ? [...this.hole[s]] : [],
         rebuys: this.rebuys[s],
       };
     });
     let me: Record<string, unknown> = {};
-    if (v in this.hole && !this.over && this.phase === 'play' && this.currentSeat() === v) {
+    if (v in this.hole && !handDone && this.phase === 'play' && this.currentSeat() === v) {
       me = {
         to_call: this.toCall(v),
         min_to: this.curBet + this.minRaise,
@@ -559,8 +576,9 @@ export class TexasLogic implements GameLogic {
         bet: this.bet[v],
       };
     }
+    const selfVisible = v in this.hole && (handDone || !!this.shown[v] || !this.blindMode || !!this.peeked[v]);
     let myHand = '';
-    if (v in this.hole && this.hole[v]?.length === 2) {
+    if (selfVisible && this.hole[v]?.length === 2) {
       if (this.board.length >= 3) {
         myHand = txHandName(txBest7([...this.hole[v], ...this.board])[0]);
       } else {
@@ -576,12 +594,18 @@ export class TexasLogic implements GameLogic {
       }
     }
     let ruleHint = '';
-    if (!this.over && this.phase === 'play' && this.currentSeat() === v && v in this.hole) {
-      const tc = this.toCall(v);
-      ruleHint =
-        tc === 0
-          ? `当前无人加注：可「过牌」或加注（最低加到 ${this.curBet + this.minRaise}）`
-          : `需跟注 ${tc} 才能继续看牌，也可加注或弃牌`;
+    if (!handDone && this.phase === 'play' && v in this.hole && !this.folded[v]) {
+      const blindPrefix = this.blindMode && !this.peeked[v] ? '闷牌中（可点「看牌」翻开底牌） · ' : '';
+      if (this.currentSeat() === v) {
+        const tc = this.toCall(v);
+        ruleHint =
+          blindPrefix +
+          (tc === 0
+            ? `当前无人加注：可「过牌」或加注（最低加到 ${this.curBet + this.minRaise}）`
+            : `需跟注 ${tc} 才能继续，也可加注、全下或弃牌`);
+      } else if (this.blindMode && !this.peeked[v]) {
+        ruleHint = '当前处于闷牌状态，可随时点击「看牌」查看两张底牌';
+      }
     }
     let matchWinners = [...this.winnersList];
     if (this.over && this.matchHands > 1) {
@@ -604,6 +628,9 @@ export class TexasLogic implements GameLogic {
       street: this.street,
       pot: this.pot(),
       cur_bet: this.curBet,
+      blind_mode: this.blindMode,
+      my_peeked: v in this.hole ? !!this.peeked[v] : false,
+      can_peek: !handDone && this.phase === 'play' && this.blindMode && v in this.hole && !this.folded[v] && !this.peeked[v],
       me,
       my_hand: myHand,
       callout: this.callout,
@@ -655,9 +682,13 @@ export class TexasLogic implements GameLogic {
   botAction(s: number): Record<string, unknown> {
     if (this.over) return {};
     if (this.phase === 'round_end') return { type: 'next_hand' };
+    if (this.blindMode && !this.peeked[s] && (this.street >= 1 || this.toCall(s) >= this.bbAmt * 2 || Math.random() < 0.5)) {
+      return { type: 'peek' };
+    }
     const tc = this.toCall(s);
     const p = this.pot();
-    const strV = this.strength(s) + randRange(-0.06, 0.06);
+    const rawStr = this.peeked[s] ? this.strength(s) : 0.52;
+    const strV = rawStr + randRange(-0.06, 0.06);
     const need = tc / Math.max(p + tc, 1);
     const maxto = this.bet[s] + this.chips[s];
     if ((strV > 0.8 && Math.random() < 0.6) || (Math.random() < 0.05 && tc === 0)) {

@@ -9,7 +9,7 @@ import {
   type TrayTile,
 } from '../shared/games/lianliankan/LlkLogic';
 import type { PokerViewProps } from './DoudizhuView';
-import { drawPatternTile, PATTERN_NAMES, type PatternTheme } from './patternTileCanvas';
+import { drawPatternTile, getPatternDisplayName, type PatternTheme } from './patternTileCanvas';
 import { roundRectPath } from './pokerCardCanvas';
 import { drawText, useHiDpiCanvas } from './useCanvas';
 
@@ -67,9 +67,12 @@ const DIFF_LABEL: Record<string, string> = {
 };
 
 const THEME_LABEL: Record<PatternTheme, string> = {
+  random: '每局随机图案',
+  mix_all: '麻将+萌趣全混搭',
   all: '百变萌趣全图案',
   fruit_sweet: '鲜果甜品派对',
   animal_nature: '萌宠星空自然',
+  treasure_life: '宝藏生活百货',
   mahjong: '经典麻将牌面',
 };
 
@@ -112,7 +115,8 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
 
   const mode = String(state.mode ?? 'triple_chaos');
   const diff = String(state.difficulty ?? 'hard');
-  const theme = (String(state.theme ?? 'all') as PatternTheme);
+  const theme = String(state.theme ?? 'mix_all') as PatternTheme;
+  const themeMode = String(state.theme_mode ?? theme) as PatternTheme;
   const isTriple = isTripleMode(mode);
   const isClassic = mode === 'classic_link';
   const tiles = useMemo(() => (state.tiles as LlkTile[]) ?? [], [state.tiles]);
@@ -223,7 +227,7 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
       ctx.restore();
 
       const hint = (state.hint as number[]) ?? [];
-      const aspect = theme === 'mahjong' ? 1.32 : 1.14;
+      const aspect = theme === 'mahjong' ? 1.32 : theme === 'mix_all' || theme === 'all' ? 1.2 : 1.14;
 
       // Compact top HUD bar when width < 740
       if (compact) {
@@ -588,7 +592,11 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
           maxWidth: 174,
         });
 
-        drawText(ctx, `${DIFF_LABEL[diff] ?? '高难'} · ${THEME_LABEL[theme] ?? '全图案'}`, px + 12, 49, {
+        const thTxt =
+          themeMode === 'random'
+            ? `随机·${THEME_LABEL[theme] ?? '混搭图案'}`
+            : (THEME_LABEL[theme] ?? '混搭图案');
+        drawText(ctx, `${DIFF_LABEL[diff] ?? '高难'} · ${thTxt}`, px + 12, 49, {
           size: 12,
           color: '#b9f6ca',
           maxWidth: 174,
@@ -628,8 +636,8 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
           });
           const hoverTile = hoverId >= 0 ? tiles[hoverId] : null;
           const hoverName =
-            hoverTile && hoverTile.kind >= 0 && theme !== 'mahjong'
-              ? `当前指向：${PATTERN_NAMES[hoverTile.kind % PATTERN_NAMES.length]}`
+            hoverTile && hoverTile.kind >= 0
+              ? `当前指向：${getPatternDisplayName(hoverTile.kind, theme)}`
               : '规则：凑齐3个相同图案自动消';
           drawText(ctx, hoverName, px + 12, 162, {
             size: 11.5,

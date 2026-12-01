@@ -18,7 +18,16 @@ export interface TrayTile {
 export type LlkMode = 'triple_chaos' | 'triple_tower' | 'triple_pyramid' | 'turtle' | 'classic_link';
 export type LlkShift = 'none' | 'down' | 'inward';
 export type LlkDifficulty = 'easy' | 'normal' | 'hard' | 'hell';
-export type LlkTheme = 'all' | 'fruit_sweet' | 'animal_nature' | 'mahjong';
+export const LLK_MJ_OFFSET = 100;
+
+export type LlkTheme =
+  | 'random'
+  | 'mix_all'
+  | 'all'
+  | 'fruit_sweet'
+  | 'animal_nature'
+  | 'treasure_life'
+  | 'mahjong';
 
 const SIZES: Record<string, [number, number]> = {
   easy: [10, 6],
@@ -33,12 +42,28 @@ const BOT_SPEED: Record<string, [number, number]> = {
   hard: [1.1, 2.1],
 };
 
-const THEME_POOLS: Record<LlkTheme, number[]> = {
-  all: Array.from({ length: 30 }, (_, i) => i),
-  fruit_sweet: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 22, 23, 28, 29],
-  animal_nature: [14, 15, 16, 17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 28, 29, 0, 3, 6],
-  mahjong: Array.from({ length: 34 }, (_, i) => i),
+const MIX_ALL_POOL = [
+  ...Array.from({ length: 48 }, (_, i) => i),
+  ...Array.from({ length: 42 }, (_, i) => LLK_MJ_OFFSET + i),
+];
+
+const THEME_POOLS: Record<Exclude<LlkTheme, 'random'>, number[]> = {
+  mix_all: MIX_ALL_POOL,
+  all: MIX_ALL_POOL,
+  fruit_sweet: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 30, 31, 32, 33, 34, 35, 22, 23, 28, 29, 42, 43, 44, 45, 46, 47],
+  animal_nature: [14, 15, 16, 17, 18, 19, 20, 21, 36, 37, 38, 39, 40, 41, 24, 25, 27, 28, 0, 3, 6, 30, 31, 32, 42, 43, 44, 45, 46, 47],
+  treasure_life: [22, 23, 24, 25, 26, 27, 28, 29, 42, 43, 44, 45, 46, 47, 8, 11, 12, 13, 0, 4, 7, 14, 15, 21, 33, 35, 37, 38, 40, 41],
+  mahjong: Array.from({ length: 42 }, (_, i) => i),
 };
+
+const RANDOM_THEME_CANDIDATES: Exclude<LlkTheme, 'random' | 'all'>[] = [
+  'mix_all',
+  'mix_all',
+  'mahjong',
+  'fruit_sweet',
+  'animal_nature',
+  'treasure_life',
+];
 
 const DIFF_CONFIG: Record<
   LlkDifficulty,
@@ -347,9 +372,14 @@ export function isTileFree3D(tiles: LlkTile[], idx: number): boolean {
   return !blockedLeft || !blockedRight;
 }
 
+function poolForTheme(theme: LlkTheme): number[] {
+  if (theme === 'random') return THEME_POOLS.mix_all;
+  return THEME_POOLS[theme] ?? THEME_POOLS.mix_all;
+}
+
 function buildTriplePool(totalTiles: number, theme: LlkTheme, kindLimit: number): number[][] {
   const numTriples = Math.floor(totalTiles / 3);
-  const pool = shuffle([...THEME_POOLS[theme]]);
+  const pool = shuffle([...poolForTheme(theme)]);
   const activeKinds = pool.slice(0, Math.min(pool.length, Math.max(3, kindLimit)));
   const triples: number[][] = [];
   for (let i = 0; i < numTriples; i++) {
@@ -426,7 +456,7 @@ function buildPairPool(totalTiles: number, theme: LlkTheme, kindLimit: number): 
     for (let t = 0; t < 34; t++) pairs.push([t, t], [t, t]);
     pairs.push([34, 35], [36, 37], [38, 39], [40, 41]);
   } else {
-    const baseTypes = shuffle([...THEME_POOLS[theme]]).slice(0, Math.max(4, kindLimit));
+    const baseTypes = shuffle([...poolForTheme(theme)]).slice(0, Math.max(4, kindLimit));
     let idx = 0;
     while (pairs.length < pairCount) {
       const t = baseTypes[idx % baseTypes.length];
@@ -521,7 +551,8 @@ export class LlkLogic implements GameLogic {
   rules: Record<string, unknown> = {};
   mode: LlkMode = 'triple_chaos';
   diff: LlkDifficulty = 'hard';
-  theme: LlkTheme = 'all';
+  theme: Exclude<LlkTheme, 'random'> = 'mix_all';
+  themePref: LlkTheme = 'random';
   shift: LlkShift = 'none';
   W = 14;
   H = 8;
@@ -560,8 +591,22 @@ export class LlkLogic implements GameLogic {
     const df = String(this.rules.difficulty ?? 'hard') as LlkDifficulty;
     this.diff = df === 'easy' || df === 'normal' || df === 'hard' || df === 'hell' ? df : 'hard';
 
-    const th = String(this.rules.theme ?? 'all') as LlkTheme;
-    this.theme = th === 'all' || th === 'fruit_sweet' || th === 'animal_nature' || th === 'mahjong' ? th : 'all';
+    const th = String(this.rules.theme ?? 'random') as LlkTheme;
+    const validTheme =
+      th === 'random' ||
+      th === 'mix_all' ||
+      th === 'all' ||
+      th === 'fruit_sweet' ||
+      th === 'animal_nature' ||
+      th === 'treasure_life' ||
+      th === 'mahjong'
+        ? th
+        : 'random';
+    this.themePref = validTheme;
+    this.theme =
+      validTheme === 'random'
+        ? RANDOM_THEME_CANDIDATES[Math.floor(Math.random() * RANDOM_THEME_CANDIDATES.length)]
+        : validTheme;
 
     const sh = String(this.rules.shift ?? 'none') as LlkShift;
     this.shift = sh === 'down' || sh === 'inward' ? sh : 'none';
@@ -656,7 +701,7 @@ export class LlkLogic implements GameLogic {
     const tiles: number[] = [];
     const pairs = Math.floor((this.W * this.H) / 2);
     const kindLimit = DIFF_CONFIG[this.diff].kinds;
-    const pool = shuffle([...THEME_POOLS[this.theme]]).slice(0, Math.max(4, kindLimit));
+    const pool = shuffle([...poolForTheme(this.theme)]).slice(0, Math.max(4, kindLimit));
     for (let k = 0; k < pairs; k++) {
       const t = pool[k % pool.length];
       tiles.push(t, t);
@@ -1300,6 +1345,7 @@ export class LlkLogic implements GameLogic {
       mode_name: LLK_MODE_NAMES[this.mode],
       difficulty: this.diff,
       theme: this.theme,
+      theme_mode: this.themePref,
       shift: this.shift,
       hint: [...(this.hintPair[me] ?? [])],
       w: this.W,

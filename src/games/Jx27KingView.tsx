@@ -38,7 +38,8 @@ export function jx27kingStatusText(s: Record<string, unknown>, seat: number, nam
   const cur = Number(s.current_seat ?? -1);
   const ph = String(s.phase ?? '');
   const mine = cur === seat && seat >= 0;
-  const targetTxt = `打2→过${rankText(Number(s.target_lv ?? 14))}`;
+  const targetLv = Number(s.target_lv ?? 14);
+  const targetTxt = `打3→过${rankText(targetLv)}（2·7不打）`;
   if (s.over) {
     const winners = (s.winners as number[]) ?? [];
     const won = seat >= 0 && winners.includes(seat);
@@ -47,7 +48,7 @@ export function jx27kingStatusText(s: Record<string, unknown>, seat: number, nam
   if (s.sub_over) {
     const hw = (s.hand_winners as number[]) ?? [];
     const won = seat >= 0 && hw.includes(seat);
-    const nextLv = levelText(Number(s.next_level ?? s.level ?? 2));
+    const nextLv = levelText(Number(s.next_level ?? s.level ?? 3), targetLv);
     return `${won ? '本副胜出' : '本副落败'}（下副打${nextLv}，${targetTxt}）｜ 请点「继续下一副」 ｜ ${ev}`;
   }
   if (ph === 'bid') {
@@ -56,7 +57,7 @@ export function jx27kingStatusText(s: Record<string, unknown>, seat: number, nam
   }
   if (ph === 'declare') {
     const w1 = mine ? '轮到你：要亮7或王对定主吗？（7和王对可亮主，2为基本主不能报主）' : `等待 ${nm(names, cur)} 亮主…`;
-    return `战绩${rankText(Number(s.level ?? 2))}（${targetTxt}）｜ ${w1} ｜ ${ev}`;
+    return `战绩${rankText(Number(s.level ?? 3))}（${targetTxt}）｜ ${w1} ｜ ${ev}`;
   }
   if (ph === 'bury') {
     const is3p = Number(s.n_players ?? 3) === 3;
@@ -73,7 +74,7 @@ export function jx27kingStatusText(s: Record<string, unknown>, seat: number, nam
       ? '轮到你出牌'
       : `轮到你跟牌（出${lead.length}张）`
     : `等待 ${nm(names, cur)} 出牌…`;
-  return `战绩${rankText(Number(s.level ?? 2))}（${targetTxt}）｜ ${w3} ｜ ${ev}`;
+  return `战绩${rankText(Number(s.level ?? 3))}（${targetTxt}）｜ ${w3} ｜ ${ev}`;
 }
 
 function easeOutCubic(t: number): number {
@@ -111,7 +112,7 @@ export const Jx27KingView: React.FC<PokerViewProps> = ({ state, mySeat, names })
 
   const effectiveTrump = is3p && ph === 'bury' && myTurn ? pickedTrump : Number(state.trump ?? -2);
   const ctxRules = useMemo(
-    () => makeCtx(Number(state.level ?? 2), effectiveTrump, is3p),
+    () => makeCtx(Number(state.level ?? 3), effectiveTrump, is3p),
     [state.level, effectiveTrump, is3p],
   );
   const hand = useMemo(
@@ -212,15 +213,16 @@ export const Jx27KingView: React.FC<PokerViewProps> = ({ state, mySeat, names })
       const sw = cw * 0.68;
       const sh = ch * 0.68;
       const dl = Number(state.dealer ?? -1);
-      const lv = (state.levels as number[]) ?? (is3p ? [2, 2, 2] : [2, 2]);
+      const targetLv = Number(state.target_lv ?? 14);
+      const lv = (state.levels as number[]) ?? (is3p ? [3, 3, 3] : [3, 3]);
       const bidSays = (state.bid_says as string[]) ?? [];
 
       const roleTag = (s: number) => {
         if (is3p) {
-          if (dl < 0) return `打${levelText(Number(lv[s] ?? 2))}`;
+          if (dl < 0) return `打${levelText(Number(lv[s] ?? 3), targetLv)}`;
           return s === dl
-            ? `庄家 · 打${levelText(Number(lv[s] ?? 2))}`
-            : `闲家 · 打${levelText(Number(lv[s] ?? 2))}`;
+            ? `庄家 · 打${levelText(Number(lv[s] ?? 3), targetLv)}`
+            : `闲家 · 打${levelText(Number(lv[s] ?? 3), targetLv)}`;
         }
         const t = s % 2 === me % 2 ? '我方' : '对方';
         return s === dl ? `${t}·庄` : t;
@@ -250,8 +252,8 @@ export const Jx27KingView: React.FC<PokerViewProps> = ({ state, mySeat, names })
         maxWidth: 232,
       });
       const dn = dl >= 0 ? nm(names, dl) : '抢庄中';
-      const targetTxt = `2→过${rankText(Number(state.target_lv ?? 14))}`;
-      drawText(ctx, `当前级${rankText(Number(state.level ?? 2))}（${targetTxt}）｜ 庄家：${dn}`, 22, 60, {
+      const targetTxt = `3→过${rankText(targetLv)}`;
+      drawText(ctx, `当前级${rankText(Number(state.level ?? 3))}（${targetTxt}）｜ 庄家：${dn}`, 22, 60, {
         size: 17,
         color: '#ffffff',
         maxWidth: 296,
@@ -259,15 +261,15 @@ export const Jx27KingView: React.FC<PokerViewProps> = ({ state, mySeat, names })
       if (is3p) {
         drawText(
           ctx,
-          [0, 1, 2].map((s) => `${nm(names, s)}:${levelText(Number(lv[s] ?? 2))}`).join(' '),
+          [0, 1, 2].map((s) => `${nm(names, s)}:${levelText(Number(lv[s] ?? 3), targetLv)}`).join(' '),
           22,
           88,
           { size: 16, color: '#a8e6cf', maxWidth: 296 },
         );
       } else {
-        const mineLv = Number(lv[me % 2] ?? 2);
-        const theirsLv = Number(lv[1 - (me % 2)] ?? 2);
-        drawText(ctx, `我方打${levelText(mineLv)} ｜ 对方打${levelText(theirsLv)}`, 22, 88, {
+        const mineLv = Number(lv[me % 2] ?? 3);
+        const theirsLv = Number(lv[1 - (me % 2)] ?? 3);
+        drawText(ctx, `我方打${levelText(mineLv, targetLv)} ｜ 对方打${levelText(theirsLv, targetLv)}`, 22, 88, {
           size: 17,
           color: '#ffffff',
           maxWidth: 296,
@@ -628,7 +630,7 @@ export const Jx27KingView: React.FC<PokerViewProps> = ({ state, mySeat, names })
     const out: Array<{ label: string; disabled?: boolean; highlight?: boolean; btnClass?: string; onClick: () => void }> = [];
     if (state.sub_over) {
       if (mySeat >= 0) {
-        const nextLv = levelText(Number(state.next_level ?? state.level ?? 2));
+        const nextLv = levelText(Number(state.next_level ?? state.level ?? 3), Number(state.target_lv ?? 14));
         out.push({
           label: `继续打${nextLv}（下一副）`,
           highlight: true,

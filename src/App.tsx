@@ -977,7 +977,7 @@ export function App() {
                         <div className="flex flex-wrap items-center gap-2">
                           {(selectedDef.rules ?? [])
                             .filter((r) => r.key !== 'timer')
-                            .slice(0, 2)
+                            .slice(0, 3)
                             .map((rule) => (
                               <label key={rule.key} className="flex items-center gap-1.5 text-xs md:text-sm">
                                 <span className="text-[#ffe066] font-semibold whitespace-nowrap">

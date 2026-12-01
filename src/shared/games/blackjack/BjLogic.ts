@@ -13,6 +13,7 @@ interface BjHand {
   doubled: boolean;
   split: boolean;
   split_aces: boolean;
+  surrendered?: boolean;
   result: string;
   payout: number;
 }
@@ -65,6 +66,8 @@ export class BjLogic implements GameLogic {
   matchHands = 5;
   matchHand = 1;
   h17 = false;
+  splitByRank = false;
+  allowSurrender = true;
   shoe: number[] = [];
   phase = 'bet';
   bets: Record<number, number> = {};
@@ -100,6 +103,8 @@ export class BjLogic implements GameLogic {
     const sv = Number(this.rules.stack ?? 1000);
     this.stack = Number.isFinite(sv) && sv > 0 ? sv : 1000;
     this.h17 = String(this.rules.dealer ?? 's17') === 'h17';
+    this.splitByRank = String(this.rules.split_rule ?? 'value') === 'rank';
+    this.allowSurrender = String(this.rules.surrender ?? 'on') !== 'off';
     this.order = seatList.map((s) => Number(s)).sort((a, b) => a - b);
     const carry = (this.rules._carry as Record<string, unknown>) || {};
     const cc = (carry.chips as Record<string, number>) || {};
@@ -269,9 +274,18 @@ export class BjLogic implements GameLogic {
         h1.done = true;
         h2.done = true;
       }
-      this.hands[seat] = [h1, h2];
-      this.event = `${this.lbl(seat)} 分牌`;
-      this._emitCallout('info', seat, `✂️ ${this.lbl(seat)} 分牌为两手`);
+      this.hands[seat].splice(this.handI, 1, h1, h2);
+      this.event = `${this.lbl(seat)} 分牌（共 ${this.hands[seat].length} 手）`;
+      this._emitCallout('info', seat, `✂️ ${this.lbl(seat)} 分牌为 ${this.hands[seat].length} 手`);
+    } else if (t === 'surrender') {
+      if (!this.canSurrender(seat)) return '只有未分牌的头两张时才能投降';
+      const refund = Math.floor(h.bet / 2);
+      h.surrendered = true;
+      h.done = true;
+      h.result = '投降';
+      h.payout = refund;
+      this.chips[seat] += refund;
+      this.event = `${this.lbl(seat)} 投降，退还筹码 ${refund}`;
     } else {
       return '无效操作';
     }
@@ -280,10 +294,23 @@ export class BjLogic implements GameLogic {
   }
 
   canSplit(seat: number): boolean {
-    if (this.phase !== 'play' || seat !== this.currentSeat() || this.hands[seat].length !== 1) return false;
-    const h = this.hands[seat][0];
-    if (h.cards.length !== 2 || h.done) return false;
-    return bjValue(h.cards[0]) === bjValue(h.cards[1]) && this.chips[seat] >= h.bet;
+    if (this.phase !== 'play' || seat !== this.currentSeat()) return false;
+    const hs = this.hands[seat];
+    if (!hs || hs.length >= 4) return false;
+    const h = hs[this.handI];
+    if (!h || h.cards.length !== 2 || h.done || h.split_aces) return false;
+    const match = this.splitByRank
+      ? bjRank(h.cards[0]) === bjRank(h.cards[1])
+      : bjValue(h.cards[0]) === bjValue(h.cards[1]);
+    return match && this.chips[seat] >= h.bet;
+  }
+
+  canSurrender(seat: number): boolean {
+    if (!this.allowSurrender || this.phase !== 'play' || seat !== this.currentSeat()) return false;
+    const hs = this.hands[seat];
+    if (!hs || hs.length !== 1) return false;
+    const h = hs[0];
+    return !!h && h.cards.length === 2 && !h.done && !h.split;
   }
 
   private deal(): void {
@@ -335,7 +362,7 @@ export class BjLogic implements GameLogic {
     let need = false;
     for (const s of this.order) {
       for (const h of this.hands[s]) {
-        if (h.result !== '爆牌' && !(bjIsBj(h.cards) && !h.split)) {
+        if (!h.surrendered && h.result !== '爆牌' && !(bjIsBj(h.cards) && !h.split)) {
           need = true;
         }
       }
@@ -359,6 +386,12 @@ export class BjLogic implements GameLogic {
       let net = 0;
       for (const h of this.hands[s]) {
         const b = h.bet;
+        if (h.surrendered) {
+          h.result = '投降';
+          h.done = true;
+          net += h.payout - b;
+          continue;
+        }
         const [pt] = bjTotal(h.cards);
         const nat = bjIsBj(h.cards) && !h.split;
         let pay = 0;
@@ -470,6 +503,8 @@ export class BjLogic implements GameLogic {
           can_hit: !h.split_aces,
           can_double: h.cards.length === 2 && !h.split_aces && this.chips[v] >= h.bet,
           can_split: this.canSplit(v),
+          can_surrender: this.canSurrender(v),
+          split_by_rank: this.splitByRank,
         };
       }
     }
@@ -488,9 +523,9 @@ export class BjLogic implements GameLogic {
       if (h.split_aces) {
         ruleHint = '分牌 A 每手仅补 1 张牌';
       } else if (this.canSplit(v)) {
-        ruleHint = `当前 ${soft ? '软 ' : ''}${tt} 点：两张同点可「分牌」，头两张可「加倍」`;
+        ruleHint = `当前 ${soft ? '软 ' : ''}${tt} 点：两张${this.splitByRank ? '同牌面' : '同点数'}可「分牌」，头两张可「加倍」${this.canSurrender(v) ? '或「投降」' : ''}`;
       } else if (h.cards.length === 2 && this.chips[v] >= h.bet) {
-        ruleHint = `当前 ${soft ? '软 ' : ''}${tt} 点：可「要牌」「停牌」或「加倍」（庄家${this.h17 ? '软17拿牌' : '17点停牌'}）`;
+        ruleHint = `当前 ${soft ? '软 ' : ''}${tt} 点：可「要牌」「停牌」${this.canSurrender(v) ? '「加倍」「投降」' : '或「加倍」'}（头两张同点可分牌）`;
       } else {
         ruleHint = `当前 ${soft ? '软 ' : ''}${tt} 点：可「要牌」或「停牌」（超21点爆牌）`;
       }

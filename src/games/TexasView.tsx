@@ -48,13 +48,15 @@ function fixNames(text: string, names: string[]): string {
 export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
   const [callout, setCallout] = useState<{ kind: string; text: string } | null>(null);
   const lastCalloutSeqRef = useRef(0);
+  const myCardsBoxRef = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
   const animRef = useRef<{
     boardLen: number;
     boardMs: Record<number, number>;
     roundSeen: number;
     dealMs: number;
+    reveal: Record<number, number>;
     until: number;
-  }>({ boardLen: 0, boardMs: {}, roundSeen: -1, dealMs: -100000, until: 0 });
+  }>({ boardLen: 0, boardMs: {}, roundSeen: -1, dealMs: -100000, reveal: {}, until: 0 });
 
   useEffect(() => {
     const co = state.callout as { seq?: number; kind?: string; text?: string } | null | undefined;
@@ -82,7 +84,17 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
     if (rd !== animRef.current.roundSeen) {
       animRef.current.roundSeen = rd;
       animRef.current.dealMs = now;
+      animRef.current.reveal = {};
       animRef.current.until = Math.max(animRef.current.until, now + 900);
+    }
+    const ps = (state.players as Array<Record<string, unknown>>) ?? [];
+    for (const p of ps) {
+      const key = Number(p.seat);
+      const cards = (p.cards as number[]) ?? [];
+      if (cards.length > 0 && !(key in animRef.current.reveal)) {
+        animRef.current.reveal[key] = now;
+        animRef.current.until = Math.max(animRef.current.until, now + 450);
+      }
     }
   }, [state]);
 
@@ -104,6 +116,7 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
 
   const canvasRef = useHiDpiCanvas(
     (ctx, w, h, now) => {
+      myCardsBoxRef.current = null;
       const ps = (state.players as Array<Record<string, unknown>>) ?? [];
       const n = ps.length;
       if (!n) return false;
@@ -299,10 +312,15 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
           color: '#ffe066',
           maxWidth: boxW - 16,
         });
-        const act = p.folded ? '弃牌' : String(p.act ?? '');
+        const blindMode = Boolean(state.blind_mode);
+        let act = p.folded ? '弃牌' : String(p.act ?? '');
+        if (!p.folded && !handEnded && blindMode) {
+          const blindTag = p.peeked ? '已看牌' : '闷牌';
+          act = act ? `${blindTag} · ${act}` : blindTag;
+        }
         drawText(ctx, act, boxX + 8, boxY + 67, {
-          size: 14,
-          color: 'rgba(255,255,255,0.88)',
+          size: 13.5,
+          color: !p.folded && !handEnded && blindMode && !p.peeked ? '#9ef0bf' : 'rgba(255,255,255,0.88)',
           maxWidth: boxW - 16,
         });
 
@@ -346,10 +364,14 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
 
         if (!p.folded) {
           const cards = (p.cards as number[]) ?? [];
+          if (isMe) {
+            myCardsBoxRef.current = { x: cardX0, y: cardY, w: cardsW, h: sh };
+          }
           for (let j = 0; j < 2; j++) {
             const x2 = cardX0 + j * (sw + gap);
-            const fe = easeOutCubic((now - (animRef.current.dealMs + k * 60 + j * 120)) / 220);
-            const sx = Math.max(fe, 0.04);
+            const de = easeOutCubic((now - (animRef.current.dealMs + k * 60 + j * 120)) / 220);
+            const rev = j < cards.length ? easeOutCubic((now - ((animRef.current.reveal[s] ?? -100000) + j * 90)) / 200) : 1;
+            const sx = Math.max(de < 1 ? de : rev, 0.04);
             ctx.save();
             if (sx < 1) {
               const cardCx = x2 + sw / 2;
@@ -363,6 +385,14 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
               drawCardBack(ctx, x2, cardY, sw, sh, 'blue');
             }
             ctx.restore();
+          }
+          if (isMe && blindMode && !p.peeked && !handEnded) {
+            drawText(ctx, '闷牌中（点此看牌）', cardX0 + cardsW / 2, cardY - 8, {
+              size: 13,
+              color: '#ffe066',
+              align: 'center',
+              bold: true,
+            });
           }
         }
         ctx.restore();
@@ -420,6 +450,10 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
       }
       return out;
     }
+    const canPeek = Boolean(state.can_peek);
+    if (canPeek && !state.over) {
+      out.push({ label: '看牌', highlight: true, onClick: () => Net.sendAction({ type: 'peek' }) });
+    }
     const me = state.me as Record<string, unknown> | undefined;
     if (!me || !Object.keys(me).length || state.over || Number(state.current_seat ?? -1) !== mySeat) return out;
     const tc = Number(me.to_call ?? 0);
@@ -446,11 +480,28 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
   }, [state, mySeat]);
 
   const myHandName = String(state.my_hand ?? '');
+  const blindHint = Boolean(state.blind_mode) && !Boolean(state.my_peeked) && mySeat >= 0 && Boolean(state.can_peek);
   const ruleHint = fixNames(String(state.rule_hint ?? ''), names);
+
+  const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.button !== 0 || !state.can_peek) return;
+    const box = myCardsBoxRef.current;
+    if (!box) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+    if (px >= box.x - 6 && px <= box.x + box.w + 6 && py >= box.y - 6 && py <= box.y + box.h + 6) {
+      Net.sendAction({ type: 'peek' });
+    }
+  };
 
   return (
     <div className="relative w-full h-full select-none">
-      <canvas ref={canvasRef} className="w-full h-full block" />
+      <canvas
+        ref={canvasRef}
+        onPointerDown={onPointerDown}
+        className={`w-full h-full block ${state.can_peek ? 'cursor-pointer' : ''}`}
+      />
       {callout && (
         <div className="pointer-events-none absolute top-3 inset-x-0 flex justify-center z-20 px-4">
           <div
@@ -466,9 +517,9 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
           </div>
         </div>
       )}
-      {myHandName && !state.over && !state.sub_over && (
+      {(myHandName || blindHint) && !state.over && !state.sub_over && (
         <div className="pointer-events-none absolute bottom-4 left-4 z-10 px-3 py-1 rounded-lg bg-black/75 border border-[#d9a521]/50 text-[#ffe066] text-xs sm:text-sm font-bold shadow">
-          当前牌型：{myHandName}
+          {myHandName ? `当前牌型：${myHandName}` : '闷牌中（点击「看牌」翻开底牌）'}
         </div>
       )}
       {ruleHint && !state.over && !state.sub_over && (
