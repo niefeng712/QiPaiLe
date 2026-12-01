@@ -11,7 +11,9 @@ import {
   rankText,
 } from '../shared/games/doudizhu/DdzRules';
 import type { RoomData } from '../shared/types';
-import { drawCardBack, drawPokerCard, type SuitIndex } from './pokerCardCanvas';
+import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
+import { drawCardBack, drawPokerCard, roundRectPath, type SuitIndex } from './pokerCardCanvas';
+import { drawRealisticTable } from './tableSurfaceCanvas';
 import { drawText, useHiDpiCanvas } from './useCanvas';
 
 function nm(names: string[], i: number): string {
@@ -200,6 +202,7 @@ export const DoudizhuView: React.FC<PokerViewProps> = ({ state, room, mySeat, na
   const canvasRef = useHiDpiCanvas(
     (ctx, w, h, now) => {
       hitsRef.current = [];
+      drawRealisticTable(ctx, w, h, 'card_felt');
       const n = Number(state.n ?? 3);
       const me = mySeat >= 0 ? mySeat : 0;
       const counts = (state.counts as number[]) ?? [];
@@ -321,24 +324,31 @@ export const DoudizhuView: React.FC<PokerViewProps> = ({ state, room, mySeat, na
       }
 
       const drawPlayerBox = (s: number, px: number, py: number) => {
+        const isActive = s === cur && !state.over && !state.sub_over;
+        const isLandlord = s === Number(state.landlord ?? -1);
         ctx.save();
-        ctx.fillStyle = s === cur ? 'rgba(255, 217, 51, 0.35)' : 'rgba(0, 0, 0, 0.35)';
-        ctx.fillRect(px, py, 220, 136);
-        if (s === cur) {
-          ctx.strokeStyle = '#ffe066';
-          ctx.lineWidth = 2;
-          ctx.strokeRect(px, py, 220, 136);
-        }
-        drawText(ctx, nm(names, s) + roleOf(s), px + 10, py + 28, {
-          size: 19,
+        roundRectPath(ctx, px, py, 224, 136, 12);
+        ctx.fillStyle = isActive ? 'rgba(180, 128, 18, 0.42)' : 'rgba(8, 18, 28, 0.72)';
+        ctx.fill();
+        ctx.strokeStyle = isActive ? '#ffe066' : 'rgba(255,255,255,0.18)';
+        ctx.lineWidth = isActive ? 2 : 1.2;
+        ctx.stroke();
+
+        drawCartoonAvatar(ctx, px + 29, py + 28, 19, avatarSeedForSeat(s, nm(names, s)), {
+          active: isActive,
+          badge: isLandlord ? '地主' : undefined,
+        });
+
+        drawText(ctx, nm(names, s) + roleOf(s), px + 56, py + 31, {
+          size: 16.5,
           color: '#fff',
           bold: true,
-          maxWidth: 200,
+          maxWidth: 160,
         });
         const cnt = Number(counts[s] ?? 0);
-        drawCardBack(ctx, px + 10, py + 44, 40, 56, 'blue');
-        drawText(ctx, `${cnt} 张`, px + 60, py + 82, {
-          size: 26,
+        drawCardBack(ctx, px + 12, py + 54, 34, 48, 'blue');
+        drawText(ctx, `${cnt} 张`, px + 54, py + 86, {
+          size: 24,
           color: cnt <= 2 ? '#ff6b6b' : '#ffffff',
           bold: true,
         });
@@ -346,9 +356,10 @@ export const DoudizhuView: React.FC<PokerViewProps> = ({ state, room, mySeat, na
           const pulse = cnt === 1 ? 0.72 + 0.28 * Math.sin(now / 150) : 0.9;
           ctx.save();
           ctx.globalAlpha = pulse;
+          roundRectPath(ctx, px + 132, py + 54, 82, 26, 6);
           ctx.fillStyle = cnt === 1 ? '#dc2626' : '#d97706';
-          ctx.fillRect(px + 128, py + 44, 82, 26);
-          drawText(ctx, cnt === 1 ? '🚨 报单!' : '⚠️ 剩2张', px + 169, py + 62, {
+          ctx.fill();
+          drawText(ctx, cnt === 1 ? '🚨 报单!' : '⚠️ 剩2张', px + 173, py + 72, {
             size: 13,
             color: '#ffffff',
             align: 'center',
@@ -357,18 +368,18 @@ export const DoudizhuView: React.FC<PokerViewProps> = ({ state, room, mySeat, na
           ctx.restore();
           animRef.current.until = Math.max(animRef.current.until, now + 100);
         }
-        drawText(ctx, `总分 ${scoreOf(s)}  ${badgesOf(s)}`, px + 10, py + 124, {
-          size: 16,
+        drawText(ctx, `总分 ${scoreOf(s)}  ${badgesOf(s)}`, px + 12, py + 124, {
+          size: 15.5,
           color: 'rgba(255,255,255,0.9)',
-          maxWidth: 200,
+          maxWidth: 202,
         });
         ctx.restore();
       };
 
       const right = (me + 1) % n;
       const left = (me + n - 1) % n;
-      drawPlayerBox(left, 12, 12);
-      drawPlayerBox(right, w - 232, 12);
+      drawPlayerBox(left, 14, 14);
+      drawPlayerBox(right, w - 238, 14);
 
       const midY = 162;
       if (left < table.length) {
@@ -387,26 +398,35 @@ export const DoudizhuView: React.FC<PokerViewProps> = ({ state, room, mySeat, na
       if (n === 4) {
         const top = (me + 2) % 4;
         const tx = w / 2 + 10;
+        const topActive = top === cur && !state.over && !state.sub_over;
         ctx.save();
-        ctx.fillStyle = top === cur ? 'rgba(255, 217, 51, 0.35)' : 'rgba(0, 0, 0, 0.35)';
-        ctx.fillRect(tx, 8, 320, 62);
-        drawText(ctx, nm(names, top) + roleOf(top), tx + 10, 32, {
-          size: 19,
+        roundRectPath(ctx, tx, 10, 326, 62, 12);
+        ctx.fillStyle = topActive ? 'rgba(180, 128, 18, 0.42)' : 'rgba(8, 18, 28, 0.72)';
+        ctx.fill();
+        ctx.strokeStyle = topActive ? '#ffe066' : 'rgba(255,255,255,0.18)';
+        ctx.lineWidth = topActive ? 2 : 1.2;
+        ctx.stroke();
+        drawCartoonAvatar(ctx, tx + 28, 41, 18, avatarSeedForSeat(top, nm(names, top)), {
+          active: topActive,
+          badge: top === Number(state.landlord ?? -1) ? '地主' : undefined,
+        });
+        drawText(ctx, nm(names, top) + roleOf(top), tx + 54, 33, {
+          size: 17,
           color: '#fff',
           bold: true,
-          maxWidth: 300,
+          maxWidth: 262,
         });
         const tcnt = Number(counts[top] ?? 0);
         const topAlert = !state.over && !state.sub_over && tcnt > 0 && tcnt <= 2 ? (tcnt === 1 ? ' 🚨报单' : ' ⚠️剩2张') : '';
-        drawText(ctx, `${tcnt}张${topAlert}  总分${scoreOf(top)}  ${badgesOf(top)}`, tx + 10, 58, {
-          size: 17,
+        drawText(ctx, `${tcnt}张${topAlert}  总分${scoreOf(top)}  ${badgesOf(top)}`, tx + 54, 57, {
+          size: 15.5,
           color: tcnt <= 2 ? '#ff6b6b' : '#ffffff',
-          maxWidth: 300,
+          maxWidth: 262,
         });
         ctx.restore();
 
         const th = visibleHand(top);
-        if (th.length) drawRow(th, bx, sh + 16, sw * 0.6, sh * 0.6, tx + 320 - bx, false);
+        if (th.length) drawRow(th, bx, sh + 16, sw * 0.6, sh * 0.6, tx + 326 - bx, false);
         if (top < table.length) {
           const entry = table[top];
           const cards = (entry?.cards as number[]) ?? [];
@@ -436,11 +456,16 @@ export const DoudizhuView: React.FC<PokerViewProps> = ({ state, room, mySeat, na
       const myCount = me < counts.length ? Number(counts[me]) : hand.length;
       const myAlert = !state.over && !state.sub_over && myCount > 0 && myCount <= 2 ? (myCount === 1 ? ' 🚨报单' : ' ⚠️剩2张') : '';
       const myInfo = `${nm(names, me)}${roleOf(me)}  ${myCount}张${myAlert}  总分${scoreOf(me)}  ${badgesOf(me)}`;
-      drawText(ctx, myInfo, 16, h - ch - 36, {
-        size: 19,
+      drawCartoonAvatar(ctx, 32, h - ch - 40, 16, avatarSeedForSeat(me, nm(names, me)), {
+        active: cur === me && !state.over && !state.sub_over,
+        isSelf: true,
+        badge: me === Number(state.landlord ?? -1) ? '地主' : undefined,
+      });
+      drawText(ctx, myInfo, 56, h - ch - 35, {
+        size: 17.5,
         color: myCount <= 2 && !state.over && !state.sub_over ? '#ff8080' : cur === me ? '#ffe066' : '#ffffff',
         bold: true,
-        maxWidth: w * 0.52,
+        maxWidth: w * 0.5,
       });
 
       // Card counter (记牌器)

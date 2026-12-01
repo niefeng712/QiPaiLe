@@ -11,7 +11,9 @@ import {
   suit,
 } from '../shared/games/paodekuai/PdkRules';
 import type { PokerViewProps } from './DoudizhuView';
-import { drawCardBack, drawPokerCard, type SuitIndex } from './pokerCardCanvas';
+import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
+import { drawCardBack, drawPokerCard, roundRectPath, type SuitIndex } from './pokerCardCanvas';
+import { drawRealisticTable } from './tableSurfaceCanvas';
 import { drawText, useHiDpiCanvas } from './useCanvas';
 
 function nm(names: string[], i: number): string {
@@ -150,6 +152,7 @@ export const PdkView: React.FC<PokerViewProps> = ({ state, room, mySeat, names }
   const canvasRef = useHiDpiCanvas(
     (ctx, w, h, now) => {
       hitsRef.current = [];
+      drawRealisticTable(ctx, w, h, 'card_felt');
       const me = mySeat >= 0 ? mySeat : 0;
       const right = (me + 1) % 3;
       const left = (me + 2) % 3;
@@ -164,13 +167,22 @@ export const PdkView: React.FC<PokerViewProps> = ({ state, room, mySeat, names }
       const scoreOf = (i: number) => Number(room.scores[String(i)] ?? 0);
 
       const drawBox = (s: number, px: number, py: number) => {
+        const isActive = s === cur && !state.over && !state.sub_over;
         ctx.save();
-        ctx.fillStyle = s === cur ? 'rgba(255, 217, 51, 0.35)' : 'rgba(0, 0, 0, 0.35)';
-        ctx.fillRect(px, py, 220, 136);
-        drawText(ctx, nm(names, s), px + 10, py + 28, { size: 19, color: '#fff', bold: true, maxWidth: 200 });
+        roundRectPath(ctx, px, py, 224, 136, 12);
+        ctx.fillStyle = isActive ? 'rgba(180, 128, 18, 0.42)' : 'rgba(8, 18, 28, 0.72)';
+        ctx.fill();
+        ctx.strokeStyle = isActive ? '#ffe066' : 'rgba(255,255,255,0.18)';
+        ctx.lineWidth = isActive ? 2 : 1.2;
+        ctx.stroke();
+
+        drawCartoonAvatar(ctx, px + 29, py + 28, 19, avatarSeedForSeat(s, nm(names, s)), {
+          active: isActive,
+        });
+        drawText(ctx, nm(names, s), px + 56, py + 31, { size: 17, color: '#fff', bold: true, maxWidth: 160 });
         const cnt = Number(counts[s] ?? 0);
-        drawCardBack(ctx, px + 10, py + 44, 40, 56, 'blue');
-        drawText(ctx, `${cnt} 张`, px + 60, py + 82, {
+        drawCardBack(ctx, px + 12, py + 54, 34, 48, 'blue');
+        drawText(ctx, `${cnt} 张`, px + 54, py + 86, {
           size: 24,
           color: cnt <= 2 ? '#ff6b6b' : '#ffffff',
           bold: true,
@@ -179,9 +191,10 @@ export const PdkView: React.FC<PokerViewProps> = ({ state, room, mySeat, names }
           const pulse = cnt === 1 ? 0.72 + 0.28 * Math.sin(now / 150) : 0.9;
           ctx.save();
           ctx.globalAlpha = pulse;
+          roundRectPath(ctx, px + 132, py + 54, 82, 26, 6);
           ctx.fillStyle = cnt === 1 ? '#dc2626' : '#d97706';
-          ctx.fillRect(px + 128, py + 44, 82, 26);
-          drawText(ctx, cnt === 1 ? '🚨 报单!' : '⚠️ 剩2张', px + 169, py + 62, {
+          ctx.fill();
+          drawText(ctx, cnt === 1 ? '🚨 报单!' : '⚠️ 剩2张', px + 173, py + 72, {
             size: 13,
             color: '#ffffff',
             align: 'center',
@@ -190,7 +203,7 @@ export const PdkView: React.FC<PokerViewProps> = ({ state, room, mySeat, names }
           ctx.restore();
           animRef.current.until = Math.max(animRef.current.until, now + 100);
         }
-        drawText(ctx, `总分 ${scoreOf(s)}`, px + 10, py + 124, { size: 17, color: 'rgba(255,255,255,0.9)' });
+        drawText(ctx, `总分 ${scoreOf(s)}`, px + 12, py + 124, { size: 16, color: 'rgba(255,255,255,0.9)' });
         ctx.restore();
       };
 
@@ -236,8 +249,8 @@ export const PdkView: React.FC<PokerViewProps> = ({ state, room, mySeat, names }
         return [dx * 170 * (1 - e), dy * 170 * (1 - e)];
       };
 
-      drawBox(left, 12, 12);
-      drawBox(right, w - 232, 12);
+      drawBox(left, 14, 14);
+      drawBox(right, w - 238, 14);
       const [lfx, lfy] = fly(left, -1, 0);
       drawTcards(table[left], 24 + lfx, 166 + lfy, false);
       const [rfx, rfy] = fly(right, 1, 0);
@@ -265,8 +278,12 @@ export const PdkView: React.FC<PokerViewProps> = ({ state, room, mySeat, names }
       }
 
       const selfAlert = !state.over && !state.sub_over && hand.length > 0 && hand.length <= 2 ? (hand.length === 1 ? ' 🚨报单' : ' ⚠️剩2张') : '';
-      drawText(ctx, `${nm(names, me)}  ${hand.length}张${selfAlert}  总分${scoreOf(me)}`, 16, h - ch - 36, {
-        size: 19,
+      drawCartoonAvatar(ctx, 32, h - ch - 40, 16, avatarSeedForSeat(me, nm(names, me)), {
+        active: cur === me && !state.over && !state.sub_over,
+        isSelf: true,
+      });
+      drawText(ctx, `${nm(names, me)}  ${hand.length}张${selfAlert}  总分${scoreOf(me)}`, 56, h - ch - 35, {
+        size: 18,
         color: hand.length <= 2 && !state.over && !state.sub_over ? '#ff8080' : cur === me ? '#ffe066' : '#ffffff',
         bold: true,
       });

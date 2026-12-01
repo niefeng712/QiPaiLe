@@ -9,7 +9,9 @@ import {
   type LudoMoveTrace,
 } from '../shared/games/ludo/LudoLogic';
 import type { PokerViewProps } from './DoudizhuView';
+import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
 import { roundRectPath } from './pokerCardCanvas';
+import { drawRealisticTable } from './tableSurfaceCanvas';
 import { drawText, useHiDpiCanvas } from './useCanvas';
 
 const COLORS = ['#e53935', '#f5b400', '#1e88e5', '#2ca84c'];
@@ -296,6 +298,7 @@ export const LudoView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => 
   const canvasRef = useHiDpiCanvas(
     (ctx, w, h, now) => {
       hitsRef.current = [];
+      drawRealisticTable(ctx, w, h, 'wood_desk');
       const compact = w < 720;
       const sidePanelW = compact ? 0 : Math.min(285, Math.max(220, w * 0.27));
       const topReserve = compact ? 0 : 8;
@@ -781,26 +784,37 @@ export const LudoView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => 
           ctx.lineWidth = isTurn ? 2.2 : 1;
           ctx.stroke();
 
-          // Left color strip & mini plane badge
-          roundRectPath(ctx, panelX + 8, cardY + 9, 34, cardH - 18, 9);
-          ctx.fillStyle = COLORS[s];
-          ctx.fill();
-          drawJetPlane(ctx, panelX + 25, cardY + cardH / 2, 11, -Math.PI * 0.25, s, '');
+          // Left color-ringed cartoon avatar
+          let finCount = 0;
+          for (let k = 0; k < 4; k++) {
+            if (Number(pos[s]?.[k] ?? -1) === FINISH) finCount += 1;
+          }
+          drawCartoonAvatar(
+            ctx,
+            panelX + 27,
+            cardY + cardH / 2,
+            Math.min(18, cardH * 0.34),
+            avatarSeedForSeat(s, nm(names, s)),
+            {
+              active: isTurn,
+              isSelf: s === mySeat,
+              ringColor: COLORS[s],
+              winner: finCount === 4,
+            },
+          );
 
           const mark = s === mySeat ? ' (你)' : '';
-          drawText(ctx, `${nm(names, s)}${mark}`, panelX + 52, cardY + cardH * 0.35, {
+          drawText(ctx, `${nm(names, s)}${mark}`, panelX + 54, cardY + cardH * 0.35, {
             size: 16,
             color: isTurn ? '#ffe066' : '#ffffff',
             bold: true,
-            maxWidth: panelW - 64,
+            maxWidth: panelW - 66,
           });
 
           // 4 mini plane progress pips
-          let finCount = 0;
           for (let k = 0; k < 4; k++) {
             const p = Number(pos[s]?.[k] ?? -1);
-            if (p === FINISH) finCount += 1;
-            const px = panelX + 56 + k * 20;
+            const px = panelX + 58 + k * 20;
             const py = cardY + cardH * 0.72;
             ctx.beginPath();
             ctx.arc(px, py, 6, 0, Math.PI * 2);
@@ -905,14 +919,24 @@ export const LudoView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => 
         // Compact bottom mini bar on narrow screens
         const dice = now - animRef.current.rollMs < 420 ? 1 + (Math.floor(now / 65) % 6) : Number(state.dice ?? 0);
         const barY = panelY;
+        const activeSeat = cur >= 0 && cur < 4 ? cur : Math.max(0, mySeat);
         ctx.save();
         roundRectPath(ctx, panelX, barY, panelW, 56, 12);
-        ctx.fillStyle = 'rgba(0,0,0,0.4)';
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
         ctx.fill();
-        drawText(ctx, `点数: ${dice > 0 ? dice : '-'}`, panelX + 14, barY + 34, {
-          size: 18,
+        ctx.strokeStyle = 'rgba(255,224,102,0.35)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        drawCartoonAvatar(ctx, panelX + 26, barY + 28, 16, avatarSeedForSeat(activeSeat, nm(names, activeSeat)), {
+          active: !state.over,
+          isSelf: activeSeat === mySeat,
+          ringColor: COLORS[activeSeat],
+        });
+        drawText(ctx, `${nm(names, activeSeat)} · 点数: ${dice > 0 ? dice : '-'}`, panelX + 52, barY + 34, {
+          size: 16,
           color: '#ffe066',
           bold: true,
+          maxWidth: panelW - 64,
         });
         ctx.restore();
       }

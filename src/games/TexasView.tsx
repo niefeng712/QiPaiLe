@@ -2,7 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Net } from '../net/NetClient';
 import { TX_RANK_TXT, txRank, txSuit } from '../shared/games/texas/TexasLogic';
 import type { PokerViewProps } from './DoudizhuView';
+import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
 import { drawCardBack, drawPokerCard, roundRectPath, type SuitIndex } from './pokerCardCanvas';
+import { drawRealisticTable } from './tableSurfaceCanvas';
 import { drawText, useHiDpiCanvas } from './useCanvas';
 
 function nm(names: string[], i: number): string {
@@ -127,17 +129,17 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
 
       const padX = Math.max(14, Math.round(w * 0.02));
       const topY = 12;
-      const oppBoxW = Math.max(142, Math.min(182, Math.round(w * 0.155)));
+      const oppBoxW = Math.max(158, Math.min(204, Math.round(w * 0.172)));
       const oppBoxH = 84;
-      const oppSw = Math.max(40, Math.min(54, w * 0.046, h * 0.11));
+      const oppSw = Math.max(40, Math.min(52, w * 0.044, h * 0.11));
       const oppSh = oppSw * 1.4;
       const oppGap = 6;
       const oppCardsW = 2 * oppSw + oppGap;
       const oppTotalW = oppBoxW + 8 + oppCardsW;
 
-      const meBoxW = Math.max(168, Math.min(196, Math.round(w * 0.18)));
+      const meBoxW = Math.max(186, Math.min(218, Math.round(w * 0.195)));
       const meBoxH = 92;
-      const meSw = Math.max(48, Math.min(76, w * 0.064, h * 0.135));
+      const meSw = Math.max(48, Math.min(74, w * 0.062, h * 0.132));
       const meSh = meSw * 1.4;
       const meGap = 8;
       const meCardsW = 2 * meSw + meGap;
@@ -158,20 +160,12 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
       const rx = Math.max(120, Math.min(w * 0.42, w / 2 - padX - oppBoxW * 0.55));
       const ry = Math.max(84, (bandBottom - bandTop) * 0.46);
 
-      // Emerald oval poker table with mahogany rail
-      ctx.save();
-      ctx.beginPath();
-      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-      ctx.fillStyle = '#1b7a46';
-      ctx.fill();
-      ctx.lineWidth = 10;
-      ctx.strokeStyle = '#8a5a2b';
-      ctx.stroke();
-      ctx.restore();
+      // Realistic layered casino emerald poker table
+      drawRealisticTable(ctx, w, h, 'casino_green', { cx, cy, rx, ry });
 
       const sideSeatSpan = n >= 3 ? oppTotalW + padX + 26 : 40;
       const maxBoardW = Math.max(210, w - sideSeatSpan * 2);
-      const cw = Math.max(40, Math.min(w / 13.5, h * 0.14, 82, (maxBoardW - 36) / 5));
+      const cw = Math.max(38, Math.min(w / 14, h * 0.135, 80, (maxBoardW - 36) / 5));
       const ch = cw * 1.4;
       const board = (state.board as number[]) ?? [];
       let best: number[] = [];
@@ -201,17 +195,17 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
         } else {
           ctx.save();
           roundRectPath(ctx, x, y, cw, ch, 6);
-          ctx.fillStyle = 'rgba(255,255,255,0.12)';
+          ctx.fillStyle = 'rgba(0,0,0,0.22)';
           ctx.fill();
-          ctx.strokeStyle = 'rgba(255,255,255,0.18)';
-          ctx.lineWidth = 1;
+          ctx.strokeStyle = 'rgba(255,224,130,0.22)';
+          ctx.lineWidth = 1.2;
           ctx.stroke();
           ctx.restore();
         }
       }
 
       drawText(ctx, `底池 ${Number(state.pot ?? 0)}`, cx, cy + ch / 2 + 18, {
-        size: 22,
+        size: 21,
         color: '#ffe066',
         align: 'center',
         bold: true,
@@ -277,40 +271,45 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
           }
         }
 
-        let bg = 'rgba(0,0,0,0.55)';
-        if (s === cur) bg = 'rgba(217, 166, 26, 0.85)';
-        else if (winners.includes(s) && handEnded) bg = 'rgba(26, 153, 51, 0.85)';
+        const isActive = s === cur && !handEnded;
+        const isWin = winners.includes(s) && handEnded;
+        let bg = 'rgba(10, 18, 28, 0.84)';
+        if (isActive) bg = 'rgba(180, 128, 18, 0.88)';
+        else if (isWin) bg = 'rgba(20, 118, 56, 0.88)';
+        else if (p.folded) bg = 'rgba(25, 28, 34, 0.72)';
 
         ctx.save();
+        roundRectPath(ctx, boxX, boxY, boxW, boxH, 12);
         ctx.fillStyle = bg;
-        ctx.fillRect(boxX, boxY, boxW, boxH);
-        ctx.strokeStyle = s === cur ? '#ffe066' : 'rgba(255,255,255,0.18)';
-        ctx.lineWidth = s === cur ? 2 : 1;
-        ctx.strokeRect(boxX, boxY, boxW, boxH);
+        ctx.fill();
+        ctx.strokeStyle = isActive ? '#ffe066' : isWin ? '#7cfc9a' : 'rgba(255,255,255,0.22)';
+        ctx.lineWidth = isActive ? 2.2 : 1.2;
+        ctx.stroke();
 
-        drawText(ctx, nm(names, s) + (s === mySeat ? '（你）' : ''), boxX + 8, boxY + 21, {
-          size: 15,
+        const avR = isMe ? 23 : 20;
+        const avCx = boxX + 12 + avR;
+        const avCy = boxY + boxH / 2;
+        drawCartoonAvatar(ctx, avCx, avCy, avR, avatarSeedForSeat(s, nm(names, s)), {
+          active: isActive,
+          isSelf: isMe,
+          winner: isWin,
+          dimmed: Boolean(p.folded),
+          badge: s === dealer ? '庄' : undefined,
+        });
+
+        const tx = avCx + avR + 10;
+        const maxTw = Math.max(40, boxX + boxW - tx - 8);
+        drawText(ctx, nm(names, s) + (s === mySeat ? '（你）' : ''), tx, boxY + 23, {
+          size: 14,
           color: '#ffffff',
           bold: true,
-          maxWidth: boxW - 36,
+          maxWidth: maxTw,
         });
-        if (s === dealer) {
-          ctx.beginPath();
-          ctx.arc(boxX + boxW - 15, boxY + 15, 10, 0, Math.PI * 2);
-          ctx.fillStyle = '#ffffff';
-          ctx.fill();
-          drawText(ctx, '庄', boxX + boxW - 15, boxY + 16, {
-            size: 12,
-            color: '#111111',
-            align: 'center',
-            baseline: 'middle',
-            bold: true,
-          });
-        }
-        drawText(ctx, `筹码 ${Number(p.chips ?? 0)}`, boxX + 8, boxY + 44, {
-          size: 15,
+        drawText(ctx, `筹码 ${Number(p.chips ?? 0)}`, tx, boxY + 46, {
+          size: 14,
           color: '#ffe066',
-          maxWidth: boxW - 16,
+          bold: true,
+          maxWidth: maxTw,
         });
         const blindMode = Boolean(state.blind_mode);
         let act = p.folded ? '弃牌' : String(p.act ?? '');
@@ -318,10 +317,10 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
           const blindTag = p.peeked ? '已看牌' : '闷牌';
           act = act ? `${blindTag} · ${act}` : blindTag;
         }
-        drawText(ctx, act, boxX + 8, boxY + 67, {
-          size: 13.5,
-          color: !p.folded && !handEnded && blindMode && !p.peeked ? '#9ef0bf' : 'rgba(255,255,255,0.88)',
-          maxWidth: boxW - 16,
+        drawText(ctx, act, tx, boxY + 69, {
+          size: 12.5,
+          color: !p.folded && !handEnded && blindMode && !p.peeked ? '#9ef0bf' : 'rgba(255,255,255,0.86)',
+          maxWidth: maxTw,
         });
 
         const bet = Number(p.bet ?? 0);
@@ -335,18 +334,18 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
             bpx = cx - 18;
             bpy = boxY + boxH + 18;
           } else if (seatSide === 'left') {
-            bpx = cardX0 + cardsW + 22;
+            bpx = cardX0 + cardsW + 20;
             bpy = boxY + boxH / 2;
           } else {
-            bpx = cardX0 - 22;
+            bpx = cardX0 - 20;
             bpy = boxY + boxH / 2;
           }
           ctx.beginPath();
           ctx.arc(bpx, bpy, 10, 0, Math.PI * 2);
-          ctx.fillStyle = '#e74c3c';
+          ctx.fillStyle = '#c92a2a';
           ctx.fill();
           ctx.strokeStyle = '#ffffff';
-          ctx.lineWidth = 1.5;
+          ctx.lineWidth = 1.6;
           ctx.stroke();
           drawText(
             ctx,

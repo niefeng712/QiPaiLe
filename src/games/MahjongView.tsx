@@ -14,7 +14,10 @@ import {
   type HonorSeqMode,
 } from '../shared/games/mahjong/MjRules';
 import type { PokerViewProps } from './DoudizhuView';
+import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
 import { drawMahjongBack, drawMahjongTile } from './mahjongTileCanvas';
+import { roundRectPath } from './pokerCardCanvas';
+import { drawRealisticTable } from './tableSurfaceCanvas';
 import { drawText, useHiDpiCanvas } from './useCanvas';
 
 function nm(names: string[], i: number): string {
@@ -184,6 +187,7 @@ export const MahjongView: React.FC<PokerViewProps> = ({ state, room, mySeat, nam
   const canvasRef = useHiDpiCanvas(
     (ctx, w, h, now) => {
       hitsRef.current = [];
+      drawRealisticTable(ctx, w, h, 'mahjong_cloth');
       const melds = (state.melds as MeldItem[][]) ?? [[], [], [], []];
       const discs = (state.discards as number[][]) ?? [[], [], [], []];
       const reveal = (state.reveal as number[][]) ?? [[], [], [], []];
@@ -293,33 +297,49 @@ export const MahjongView: React.FC<PokerViewProps> = ({ state, room, mySeat, nam
       const lianZhuang = Number(state.lian_zhuang ?? 0);
       const dealerSeat = Number(state.dealer ?? -1);
       const drawBox = (s: number, px: number, py: number, wbox: number) => {
-        ctx.fillStyle = s === cur ? 'rgba(255, 217, 51, 0.35)' : 'rgba(0,0,0,0.35)';
-        ctx.fillRect(px, py, wbox, 92);
+        const isActive = s === cur && !state.over && !state.sub_over;
+        const wObj = winOf(s);
+        ctx.save();
+        roundRectPath(ctx, px, py, wbox, 92, 12);
+        ctx.fillStyle = isActive ? 'rgba(66, 52, 18, 0.88)' : 'rgba(9, 25, 19, 0.78)';
+        ctx.fill();
+        ctx.strokeStyle = isActive ? '#ffe066' : 'rgba(217, 165, 33, 0.42)';
+        ctx.lineWidth = isActive ? 2 : 1.2;
+        ctx.stroke();
+
+        drawCartoonAvatar(ctx, px + 28, py + 46, 19, avatarSeedForSeat(s, nm(names, s)), {
+          active: isActive,
+          winner: Boolean(wObj),
+          badge: s === dealerSeat ? '庄' : undefined,
+        });
+
+        const tx = px + 56;
+        const twBox = wbox - 64;
         const tag = s === dealerSeat ? (lianZhuang > 0 ? `庄(连${lianZhuang}) ` : '庄 ') : '';
-        drawText(ctx, tag + nm(names, s), px + 10, py + 26, {
-          size: 19,
-          color: '#ffffff',
+        drawText(ctx, tag + nm(names, s), tx, py + 26, {
+          size: 18,
+          color: isActive ? '#ffe066' : '#ffffff',
           bold: true,
-          maxWidth: wbox - 20,
+          maxWidth: twBox,
         });
         const fbTxt = (feiBao[s] ?? 0) > 0 ? ` 飞宝×${feiBao[s]}` : '';
-        drawText(ctx, `${Number(counts[s] ?? 0)}张  ${queText(s)}${fbTxt}`, px + 10, py + 54, {
-          size: 17,
-          color: fbTxt ? '#ffe066' : '#ffffff',
-          maxWidth: wbox - 20,
+        drawText(ctx, `${Number(counts[s] ?? 0)}张  ${queText(s)}${fbTxt}`, tx, py + 53, {
+          size: 16,
+          color: fbTxt ? '#ffe066' : '#d5eadc',
+          maxWidth: twBox,
         });
-        const wObj = winOf(s);
         const dispScore =
           matchLen > 1 ? Number(matchScores[s] ?? 0) : Number(room.scores[String(s)] ?? 0);
         let line3 = `${matchLen > 1 ? '本圈' : '总分'} ${dispScore >= 0 ? `+${dispScore}` : dispScore}`;
         if (wObj) {
           line3 += `  已胡${tname(Number(wObj.tile))}（第${Number(wObj.order)}个）`;
         }
-        drawText(ctx, line3, px + 10, py + 80, {
-          size: 16,
+        drawText(ctx, line3, tx, py + 79, {
+          size: 15,
           color: wObj ? '#ffe066' : 'rgba(255,255,255,0.85)',
-          maxWidth: wbox - 20,
+          maxWidth: twBox,
         });
+        ctx.restore();
       };
 
       const right = (me + 1) % 4;
@@ -333,23 +353,23 @@ export const MahjongView: React.FC<PokerViewProps> = ({ state, room, mySeat, nam
       const cx = w / 2;
       const cy = (h - th - 96) / 2 + 16;
 
-      drawBox(top, cx - 120, 4, 240);
-      drawMelds(melds[top] ?? [], cx + 130, 8, sw);
+      drawBox(top, cx - 130, 4, 260);
+      drawMelds(melds[top] ?? [], cx + 138, 8, sw);
       if ((reveal[top] ?? []).length) {
-        drawTilesRow(reveal[top], cx + 130, 8 + sw * 1.36 + 6, sw * 0.85, w - cx - 140);
+        drawTilesRow(reveal[top], cx + 138, 8 + sw * 1.36 + 6, sw * 0.85, w - cx - 148);
       }
 
-      drawBox(left, 10, 104, 230);
+      drawBox(left, 10, 104, 248);
       const lmY = 204;
       drawMelds(melds[left] ?? [], 10, lmY, sw * 0.9);
       if ((reveal[left] ?? []).length) {
-        drawTilesRow(reveal[left], 10, lmY + sw * 1.3 + 6, sw * 0.75, 230);
+        drawTilesRow(reveal[left], 10, lmY + sw * 1.3 + 6, sw * 0.75, 248);
       }
 
-      drawBox(right, w - 240, 104, 230);
-      drawMelds(melds[right] ?? [], w - 240, lmY, sw * 0.9);
+      drawBox(right, w - 258, 104, 248);
+      drawMelds(melds[right] ?? [], w - 258, lmY, sw * 0.9);
       if ((reveal[right] ?? []).length) {
-        drawTilesRow(reveal[right], w - 240, lmY + sw * 1.3 + 6, sw * 0.75, 230);
+        drawTilesRow(reveal[right], w - 258, lmY + sw * 1.3 + 6, sw * 0.75, 248);
       }
 
       // Center wall + wild indicator + rivers
@@ -358,8 +378,14 @@ export const MahjongView: React.FC<PokerViewProps> = ({ state, room, mySeat, nam
       if (wildTile >= 0) {
         const iw = Math.max(24, Math.min(rw, 34));
         const ih = iw * 1.36;
-        ctx.fillStyle = 'rgba(0,0,0,0.45)';
-        ctx.fillRect(cx - 108, cy - 28, 216, 56);
+        ctx.save();
+        roundRectPath(ctx, cx - 108, cy - 28, 216, 56, 10);
+        ctx.fillStyle = 'rgba(7, 22, 16, 0.72)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(217, 165, 33, 0.45)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.restore();
         drawText(ctx, `剩余 ${wallN} 张`, cx - 32, cy - 5, {
           size: 16,
           color: wallCol,
@@ -376,8 +402,14 @@ export const MahjongView: React.FC<PokerViewProps> = ({ state, room, mySeat, nam
         }
         drawTile(cx + 38 + iw + 5, cy - ih / 2, iw, ih, wildTile, true);
       } else {
-        ctx.fillStyle = 'rgba(0,0,0,0.4)';
-        ctx.fillRect(cx - 70, cy - 26, 140, 52);
+        ctx.save();
+        roundRectPath(ctx, cx - 72, cy - 26, 144, 52, 10);
+        ctx.fillStyle = 'rgba(7, 22, 16, 0.68)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(217, 165, 33, 0.45)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.restore();
         drawText(ctx, `剩余 ${wallN} 张`, cx, cy - 4, {
           size: 17,
           color: wallCol,
@@ -424,11 +456,17 @@ export const MahjongView: React.FC<PokerViewProps> = ({ state, room, mySeat, nam
       let info = `${myTag}${nm(names, me)}  ${queText(me)}${myFb}  ${matchLen > 1 ? '本圈' : '总分'}${myDispScore >= 0 ? `+${myDispScore}` : myDispScore}`;
       const mw = winOf(me);
       if (mw) info += `  已胡${tname(Number(mw.tile))}，等其他人打完`;
-      drawText(ctx, info, 14, h - th - 26, {
-        size: 18,
+      drawCartoonAvatar(ctx, 30, h - th - 36, 16, avatarSeedForSeat(me, nm(names, me)), {
+        active: cur === me && !state.over && !state.sub_over,
+        isSelf: true,
+        winner: Boolean(mw),
+        badge: me === dealerSeat ? '庄' : undefined,
+      });
+      drawText(ctx, info, 54, h - th - 30, {
+        size: 17.5,
         color: cur === me ? '#ffe066' : '#ffffff',
         bold: true,
-        maxWidth: w * 0.65,
+        maxWidth: w * 0.62,
       });
 
       const shown = (reveal[me] ?? []).length > 0 && hand.length === 0 ? reveal[me] : hand;

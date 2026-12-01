@@ -18,7 +18,9 @@ import {
   trumpText,
 } from '../shared/games/tuolaji/TljRules';
 import type { PokerViewProps } from './DoudizhuView';
-import { drawCardBack, drawPokerCard, type SuitIndex } from './pokerCardCanvas';
+import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
+import { drawCardBack, drawPokerCard, roundRectPath, type SuitIndex } from './pokerCardCanvas';
+import { drawRealisticTable } from './tableSurfaceCanvas';
 import { drawText, useHiDpiCanvas } from './useCanvas';
 
 function nm(names: string[], i: number): string {
@@ -116,8 +118,7 @@ export const WinTractorView: React.FC<PokerViewProps> = ({ state, mySeat, names 
   const canvasRef = useHiDpiCanvas(
     (ctx, w, h) => {
       hitsRef.current = [];
-      ctx.fillStyle = '#008000';
-      ctx.fillRect(0, 0, w, h);
+      drawRealisticTable(ctx, w, h, 'classic_baize');
 
       const counts = (state.counts as number[]) ?? [0, 0, 0, 0];
       const ch = Math.max(68, Math.min(h * 0.19, w * 0.105, 118));
@@ -141,49 +142,54 @@ export const WinTractorView: React.FC<PokerViewProps> = ({ state, mySeat, names 
         return parts.join(' ');
       };
 
+      const boxW = 216;
       const drawWinBox = (s: number, px: number, py: number) => {
         const vl = voidLabel(s);
-        const bh = vl ? 86 : 72;
+        const bh = vl ? 92 : 76;
         ctx.save();
         ctx.fillStyle = s === cur ? '#fff7c2' : '#ece9d8';
-        ctx.fillRect(px, py, 200, bh);
+        ctx.fillRect(px, py, boxW, bh);
         ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.moveTo(px, py + bh);
         ctx.lineTo(px, py);
-        ctx.lineTo(px + 200, py);
+        ctx.lineTo(px + boxW, py);
         ctx.stroke();
         ctx.strokeStyle = '#606060';
         ctx.beginPath();
-        ctx.moveTo(px + 200, py);
-        ctx.lineTo(px + 200, py + bh);
+        ctx.moveTo(px + boxW, py);
+        ctx.lineTo(px + boxW, py + bh);
         ctx.lineTo(px, py + bh);
         ctx.stroke();
 
-        drawText(ctx, `${nm(names, s)} (${teamTag(s)})`, px + 8, py + 18, {
+        drawText(ctx, `${nm(names, s)} (${teamTag(s)})`, px + 8, py + 17, {
           size: 13.5,
           color: '#000000',
           bold: true,
-          maxWidth: 184,
+          maxWidth: boxW - 16,
         });
-        drawCardBack(ctx, px + 8, py + 28, 28, 38, 'win_blue');
+        drawCartoonAvatar(ctx, px + 26, py + 48, 16, avatarSeedForSeat(s, nm(names, s)), {
+          active: s === cur && !state.over && !state.sub_over,
+          badge: s === dealer ? '庄' : undefined,
+        });
+        drawCardBack(ctx, px + 48, py + 28, 24, 34, 'win_blue');
         const cnt = Number(counts[s] ?? 0);
-        drawText(ctx, `余 ${cnt} 张`, px + 44, py + 52, {
+        drawText(ctx, `余 ${cnt} 张`, px + 78, py + 50, {
           size: 14,
           color: '#1f3b73',
           bold: true,
         });
         const decl = state.decl as Record<string, unknown> | undefined;
         if (decl && Number(decl.seat ?? -1) === s) {
-          drawText(ctx, '★亮主', px + 122, py + 52, { size: 13, color: '#b71c1c', bold: true });
+          drawText(ctx, '★亮主', px + 148, py + 50, { size: 13, color: '#b71c1c', bold: true });
         }
         if (vl) {
-          drawText(ctx, vl, px + 8, py + 79, {
+          drawText(ctx, vl, px + 8, py + 83, {
             size: 12.5,
             color: noTrumpArr[s] ? '#c62828' : '#7a4900',
             bold: true,
-            maxWidth: 184,
+            maxWidth: boxW - 16,
           });
         }
         ctx.restore();
@@ -192,9 +198,9 @@ export const WinTractorView: React.FC<PokerViewProps> = ({ state, mySeat, names 
       const right = (me + 1) % 4;
       const top = (me + 2) % 4;
       const left = (me + 3) % 4;
-      drawWinBox(top, w / 2 - 100, 10);
+      drawWinBox(top, w / 2 - boxW / 2, 10);
       drawWinBox(left, 12, 16);
-      drawWinBox(right, w - 212, 16);
+      drawWinBox(right, w - boxW - 12, 16);
 
       const rowWidth = (count: number, rw: number) => {
         if (count <= 0) return 0;
@@ -241,13 +247,13 @@ export const WinTractorView: React.FC<PokerViewProps> = ({ state, mySeat, names 
           px = (w - tw) / 2;
           py = meY;
         } else if (rel === 1) {
-          px = w - 220 - tw;
+          px = w - 236 - tw;
           py = midY - sh / 2;
         } else if (rel === 2) {
           px = (w - tw) / 2;
-          py = 96;
+          py = 104;
         } else {
-          px = 220;
+          px = 236;
           py = midY - sh / 2;
         }
         ctx.save();
@@ -293,12 +299,33 @@ export const WinTractorView: React.FC<PokerViewProps> = ({ state, mySeat, names 
       }
 
       const selfVl = voidLabel(me);
-      if (selfVl && !state.over && !state.sub_over) {
-        drawText(ctx, `已明牌状态：${selfVl}`, 14, h - ch - 22, {
-          size: 13,
-          color: '#ffff99',
-          bold: true,
+      if (!state.over && !state.sub_over) {
+        const selfHudY = h - ch - 40;
+        ctx.save();
+        roundRectPath(ctx, 10, selfHudY - 20, selfVl ? 268 : 170, 40, 10);
+        ctx.fillStyle = 'rgba(236, 233, 216, 0.92)';
+        ctx.fill();
+        ctx.strokeStyle = cur === me ? '#ffe066' : '#606060';
+        ctx.lineWidth = cur === me ? 2 : 1.2;
+        ctx.stroke();
+        drawCartoonAvatar(ctx, 30, selfHudY, 15, avatarSeedForSeat(me, nm(names, me)), {
+          active: cur === me,
+          isSelf: true,
+          badge: me === dealer ? '庄' : undefined,
         });
+        drawText(ctx, `${nm(names, me)}（你）`, 52, selfHudY - 2, {
+          size: 13,
+          color: '#111111',
+          bold: true,
+          maxWidth: 112,
+        });
+        drawText(ctx, selfVl ? `${teamTag(me)} · ${selfVl}` : teamTag(me), 52, selfHudY + 13, {
+          size: 11.5,
+          color: selfVl ? '#b71c1c' : '#1f3b73',
+          bold: true,
+          maxWidth: 205,
+        });
+        ctx.restore();
       }
       const n = hand.length;
       if (n > 0) {

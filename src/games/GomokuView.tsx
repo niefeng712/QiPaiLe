@@ -2,6 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Net } from '../net/NetClient';
 import { GomokuLogic } from '../shared/games/gomoku/GomokuLogic';
 import type { PokerViewProps } from './DoudizhuView';
+import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
+import { roundRectPath } from './pokerCardCanvas';
+import { drawRealisticTable } from './tableSurfaceCanvas';
 import { drawText, useHiDpiCanvas } from './useCanvas';
 
 function nm(n: string[], i: number): string {
@@ -106,6 +109,7 @@ export const GomokuView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
       const ox = sideX + 8 + (availW - side) / 2 + cell / 2;
       const oy = topH + 8 + (availH - side) / 2 + cell / 2;
       geomRef.current = { ox, oy, cell, n };
+      drawRealisticTable(ctx, w, h, 'wood_desk');
 
       const mw = (state.match_wins as Record<string, number>) ?? {};
       const cur = Number(state.current_seat ?? -1);
@@ -113,24 +117,25 @@ export const GomokuView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
 
       // QQ Navy & Gold info panel
       if (compact) {
+        ctx.save();
+        roundRectPath(ctx, 6, 4, w - 12, 46, 10);
         ctx.fillStyle = 'rgba(10, 31, 62, 0.92)';
-        ctx.fillRect(6, 4, w - 12, 46);
+        ctx.fill();
         ctx.strokeStyle = '#2c5997';
         ctx.lineWidth = 1.5;
-        ctx.strokeRect(6, 4, w - 12, 46);
-
-        ctx.beginPath();
-        ctx.arc(24, 27, 8, 0, Math.PI * 2);
-        ctx.fillStyle = '#151515';
-        ctx.fill();
-        ctx.strokeStyle = '#9dbfe9';
-        ctx.lineWidth = 1;
         ctx.stroke();
-        drawText(ctx, `${nm(names, bs)}(${Number(mw[String(bs)] ?? 0)})`, 37, 32, {
-          size: 13,
+        ctx.restore();
+
+        drawCartoonAvatar(ctx, 25, 27, 13, avatarSeedForSeat(bs, nm(names, bs)), {
+          active: cur === bs && !state.over && !state.sub_over,
+          isSelf: bs === mySeat,
+          ringColor: '#475569',
+        });
+        drawText(ctx, `${nm(names, bs)}(${Number(mw[String(bs)] ?? 0)})`, 43, 32, {
+          size: 12.5,
           color: cur === bs ? '#ffe066' : '#ffffff',
           bold: cur === bs,
-          maxWidth: (w - 130) / 2,
+          maxWidth: (w - 150) / 2,
         });
 
         drawText(ctx, forbidOn ? '有禁手' : '无禁手', w / 2, 31, {
@@ -140,25 +145,29 @@ export const GomokuView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
           bold: true,
         });
 
-        ctx.beginPath();
-        ctx.arc(w - 24, 27, 8, 0, Math.PI * 2);
-        ctx.fillStyle = '#f5f2eb';
-        ctx.fill();
-        drawText(ctx, `${nm(names, ws)}(${Number(mw[String(ws)] ?? 0)})`, w - 37, 32, {
-          size: 13,
+        drawCartoonAvatar(ctx, w - 25, 27, 13, avatarSeedForSeat(ws, nm(names, ws)), {
+          active: cur === ws && !state.over && !state.sub_over,
+          isSelf: ws === mySeat,
+          ringColor: '#f7f4ec',
+        });
+        drawText(ctx, `${nm(names, ws)}(${Number(mw[String(ws)] ?? 0)})`, w - 43, 32, {
+          size: 12.5,
           color: cur === ws ? '#ffe066' : '#ffffff',
           bold: cur === ws,
           align: 'right',
-          maxWidth: (w - 130) / 2,
+          maxWidth: (w - 150) / 2,
         });
       } else {
         const pw = 220;
         const ph = 248;
+        ctx.save();
+        roundRectPath(ctx, 6, 6, pw, ph, 12);
         ctx.fillStyle = 'rgba(10, 31, 62, 0.92)';
-        ctx.fillRect(6, 6, pw, ph);
+        ctx.fill();
         ctx.strokeStyle = '#2c5997';
         ctx.lineWidth = 1.5;
-        ctx.strokeRect(6, 6, pw, ph);
+        ctx.stroke();
+        ctx.restore();
         drawText(ctx, forbidOn ? 'QQ五子棋 · 有禁手' : 'QQ五子棋 · 无禁手', 16, 30, {
           size: 15,
           color: '#ffe066',
@@ -177,31 +186,32 @@ export const GomokuView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
         ];
         for (const c of cards) {
           const active = cur === c.seat && !state.over && !state.sub_over;
+          ctx.save();
+          roundRectPath(ctx, 12, c.y, pw - 12, 58, 9);
           ctx.fillStyle = active ? 'rgba(243, 182, 45, 0.14)' : 'rgba(19, 52, 102, 0.58)';
-          ctx.fillRect(12, c.y, pw - 12, 58);
+          ctx.fill();
           if (active) {
             ctx.strokeStyle = '#ffe066';
             ctx.lineWidth = 1.5;
-            ctx.strokeRect(12, c.y, pw - 12, 58);
+            ctx.stroke();
           }
-          ctx.beginPath();
-          ctx.arc(32, c.y + 29, 11, 0, Math.PI * 2);
-          ctx.fillStyle = c.isBlack ? '#151515' : '#f7f4ec';
-          ctx.fill();
-          ctx.strokeStyle = c.isBlack ? '#8cb6ec' : '#8a7a60';
-          ctx.lineWidth = 1.5;
-          ctx.stroke();
+          ctx.restore();
+          drawCartoonAvatar(ctx, 34, c.y + 29, 15.5, avatarSeedForSeat(c.seat, nm(names, c.seat)), {
+            active,
+            isSelf: c.seat === mySeat,
+            ringColor: c.isBlack ? '#475569' : '#f7f4ec',
+          });
 
-          drawText(ctx, `${nm(names, c.seat)}${c.seat === mySeat ? '（你）' : ''}`, 50, c.y + 24, {
+          drawText(ctx, `${nm(names, c.seat)}${c.seat === mySeat ? '（你）' : ''}`, 56, c.y + 24, {
             size: 15,
             color: active ? '#ffe066' : '#ffffff',
             bold: active,
-            maxWidth: 150,
+            maxWidth: 146,
           });
-          drawText(ctx, `${c.label} · 胜 ${Number(mw[String(c.seat)] ?? 0)} 盘`, 50, c.y + 44, {
+          drawText(ctx, `${c.label} · 胜 ${Number(mw[String(c.seat)] ?? 0)} 盘`, 56, c.y + 44, {
             size: 12,
             color: '#9dbfe9',
-            maxWidth: 150,
+            maxWidth: 146,
           });
         }
 
@@ -219,6 +229,8 @@ export const GomokuView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
       const by = oy - cell / 2;
       const bw = cell * n;
       ctx.save();
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      ctx.fillRect(bx - 8, by - 6, bw + 24, bw + 24);
       ctx.fillStyle = '#7c4f24';
       ctx.fillRect(bx - 12, by - 12, bw + 24, bw + 24);
       ctx.strokeStyle = '#d4a656';

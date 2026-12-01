@@ -2,7 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Net } from '../net/NetClient';
 import { SPD_RANK_TXT, spdRank, spdSuit } from '../shared/games/spider/SpiderLogic';
 import type { PokerViewProps } from './DoudizhuView';
+import { CartoonAvatar, avatarSeedForSeat } from './avatarCanvas';
 import { drawCardBack, drawPokerCard, roundRectPath, type SuitIndex } from './pokerCardCanvas';
+import { drawRealisticTable } from './tableSurfaceCanvas';
 import { drawText, useHiDpiCanvas } from './useCanvas';
 
 export function spiderStatusText(s: Record<string, unknown>): string {
@@ -101,7 +103,7 @@ const SpiderFireworksOverlay: React.FC = () => {
   return <canvas ref={ref} className="absolute inset-0 w-full h-full pointer-events-none" />;
 };
 
-export const SpiderView: React.FC<PokerViewProps> = ({ state }) => {
+export const SpiderView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
   const [sel, setSel] = useState<{ col: number; cardIdx: number } | null>(null);
   const [hintBox, setHintBox] = useState<{ from: number; to: number } | null>(null);
   const hitsRef = useRef<HitArea[]>([]);
@@ -147,8 +149,7 @@ export const SpiderView: React.FC<PokerViewProps> = ({ state }) => {
   const canvasRef = useHiDpiCanvas(
     (ctx, w, h) => {
       hitsRef.current = [];
-      ctx.fillStyle = '#007a3d';
-      ctx.fillRect(0, 0, w, h);
+      drawRealisticTable(ctx, w, h, 'classic_baize');
 
       const cw = Math.max(38, Math.min((w - 88) / 11, h * 0.165, 86));
       const ch = cw * 1.4;
@@ -436,6 +437,11 @@ export const SpiderView: React.FC<PokerViewProps> = ({ state }) => {
         style={{ backgroundColor: '#ece9d8' }}
       >
         <div className="flex items-center gap-2 font-bold">
+          <CartoonAvatar
+            seed={avatarSeedForSeat(Math.max(0, mySeat), names[Math.max(0, mySeat)])}
+            size={20}
+            isSelf
+          />
           <span>🕷 蜘蛛纸牌 (Spider Solitaire)</span>
           <span className="text-[#555] font-normal">· {suitLabel} · 完成 {completed.length}/8</span>
         </div>

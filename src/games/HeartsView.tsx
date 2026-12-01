@@ -2,7 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Net } from '../net/NetClient';
 import { HRT_RANK_TXT, hrtEffRank, hrtRank, hrtSuit } from '../shared/games/hearts/HeartsLogic';
 import type { PokerViewProps } from './DoudizhuView';
+import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
 import { drawCardBack, drawPokerCard, roundRectPath, type SuitIndex } from './pokerCardCanvas';
+import { drawRealisticTable } from './tableSurfaceCanvas';
 import { drawText, useHiDpiCanvas } from './useCanvas';
 
 export function heartsStatusText(s: Record<string, unknown>, seat: number, names: string[]): string {
@@ -120,12 +122,7 @@ export const HeartsView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
     (ctx, w, h) => {
       hitsRef.current = [];
 
-      // Classic Windows XP / 7 Hearts baize green felt
-      const grad = ctx.createRadialGradient(w * 0.5, h * 0.45, 40, w * 0.5, h * 0.5, Math.max(w, h) * 0.72);
-      grad.addColorStop(0, '#008844');
-      grad.addColorStop(1, '#005c2b');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, w, h);
+      drawRealisticTable(ctx, w, h, 'classic_baize');
 
       const relOrder = [
         { s: seatIdx, pos: 'bottom' as const },
@@ -153,39 +150,50 @@ export const HeartsView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
           for (let i = 0; i < cnt; i++) {
             drawCardBack(ctx, fx0 + i * step, 14, oppW, oppH, 'win_blue');
           }
+          const pw = 274;
+          const px = w / 2 - pw / 2;
+          const py = 14 + oppH + 6;
           ctx.save();
-          roundRectPath(ctx, w / 2 - 120, 14 + oppH + 6, 240, 24, 4);
-          ctx.fillStyle = isTurn ? '#ffe066' : 'rgba(0,0,0,0.45)';
+          roundRectPath(ctx, px, py, pw, 32, 8);
+          ctx.fillStyle = isTurn ? '#ffe066' : 'rgba(8, 18, 28, 0.72)';
           ctx.fill();
-          ctx.strokeStyle = isTurn ? '#ffffff' : 'rgba(255,255,255,0.25)';
-          ctx.lineWidth = 1;
+          ctx.strokeStyle = isTurn ? '#ffffff' : 'rgba(255,255,255,0.22)';
+          ctx.lineWidth = 1.2;
           ctx.stroke();
-          drawText(ctx, plaqueTxt, w / 2, 14 + oppH + 18, {
+          drawCartoonAvatar(ctx, px + 18, py + 16, 13, avatarSeedForSeat(s, nm), { active: isTurn });
+          drawText(ctx, plaqueTxt, px + 36, py + 16.5, {
             size: 12.5,
             color: isTurn ? '#1f1400' : '#ffffff',
-            align: 'center',
+            align: 'left',
             baseline: 'middle',
             bold: true,
+            maxWidth: pw - 44,
           });
           ctx.restore();
         } else if (pos === 'left') {
           const x = 18;
           const step = Math.min(14, Math.max(7, (h * 0.34) / Math.max(1, cnt)));
           const fanH = oppW + Math.max(0, cnt - 1) * step;
-          const y0 = Math.max(40, h * 0.42 - fanH / 2);
+          const y0 = Math.max(48, h * 0.43 - fanH / 2);
           for (let i = 0; i < cnt; i++) {
             drawCardBack(ctx, x, y0 + i * step, oppH * 0.86, oppW * 0.92, 'win_blue');
           }
+          const pw = 212;
           ctx.save();
-          roundRectPath(ctx, x, y0 - 28, 178, 22, 4);
-          ctx.fillStyle = isTurn ? '#ffe066' : 'rgba(0,0,0,0.45)';
+          roundRectPath(ctx, x, y0 - 34, pw, 30, 8);
+          ctx.fillStyle = isTurn ? '#ffe066' : 'rgba(8, 18, 28, 0.72)';
           ctx.fill();
-          drawText(ctx, plaqueTxt, x + 89, y0 - 17, {
+          ctx.strokeStyle = isTurn ? '#ffffff' : 'rgba(255,255,255,0.22)';
+          ctx.lineWidth = 1.1;
+          ctx.stroke();
+          drawCartoonAvatar(ctx, x + 17, y0 - 19, 12, avatarSeedForSeat(s, nm), { active: isTurn });
+          drawText(ctx, plaqueTxt, x + 34, y0 - 18.5, {
             size: 12,
             color: isTurn ? '#1f1400' : '#ffffff',
-            align: 'center',
+            align: 'left',
             baseline: 'middle',
             bold: true,
+            maxWidth: pw - 42,
           });
           ctx.restore();
         } else if (pos === 'right') {
@@ -193,20 +201,27 @@ export const HeartsView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
           const x = w - 18 - cardDrawW;
           const step = Math.min(14, Math.max(7, (h * 0.34) / Math.max(1, cnt)));
           const fanH = oppW + Math.max(0, cnt - 1) * step;
-          const y0 = Math.max(40, h * 0.42 - fanH / 2);
+          const y0 = Math.max(48, h * 0.43 - fanH / 2);
           for (let i = 0; i < cnt; i++) {
             drawCardBack(ctx, x, y0 + i * step, cardDrawW, oppW * 0.92, 'win_blue');
           }
+          const pw = 212;
+          const px = w - 18 - pw;
           ctx.save();
-          roundRectPath(ctx, w - 18 - 178, y0 - 28, 178, 22, 4);
-          ctx.fillStyle = isTurn ? '#ffe066' : 'rgba(0,0,0,0.45)';
+          roundRectPath(ctx, px, y0 - 34, pw, 30, 8);
+          ctx.fillStyle = isTurn ? '#ffe066' : 'rgba(8, 18, 28, 0.72)';
           ctx.fill();
-          drawText(ctx, plaqueTxt, w - 18 - 89, y0 - 17, {
+          ctx.strokeStyle = isTurn ? '#ffffff' : 'rgba(255,255,255,0.22)';
+          ctx.lineWidth = 1.1;
+          ctx.stroke();
+          drawCartoonAvatar(ctx, px + 17, y0 - 19, 12, avatarSeedForSeat(s, nm), { active: isTurn });
+          drawText(ctx, plaqueTxt, px + 34, y0 - 18.5, {
             size: 12,
             color: isTurn ? '#1f1400' : '#ffffff',
-            align: 'center',
+            align: 'left',
             baseline: 'middle',
             bold: true,
+            maxWidth: pw - 42,
           });
           ctx.restore();
         }
@@ -308,6 +323,30 @@ export const HeartsView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
           });
         }
       }
+
+      // Self cartoon avatar plaque at bottom-left
+      const myName = names[seatIdx] ?? `玩家${seatIdx + 1}`;
+      const myIsTurn = !state.over && ((phase === 'pass' && !passedDone[seatIdx]) || (phase === 'play' && cur === seatIdx));
+      const myHasSq = (takenCards[seatIdx] ?? []).includes(11);
+      ctx.save();
+      roundRectPath(ctx, 16, h - 52, 206, 36, 9);
+      ctx.fillStyle = myIsTurn ? 'rgba(180, 128, 18, 0.86)' : 'rgba(8, 18, 28, 0.76)';
+      ctx.fill();
+      ctx.strokeStyle = myIsTurn ? '#ffe066' : 'rgba(255,255,255,0.22)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      drawCartoonAvatar(ctx, 36, h - 34, 14, avatarSeedForSeat(seatIdx, myName), {
+        active: myIsTurn,
+        isSelf: true,
+      });
+      drawText(ctx, `${myName} · 本:${handScores[seatIdx] ?? 0} 总:${totalScores[seatIdx] ?? 0}${myHasSq ? ' ♠Q' : ''}`, 56, h - 33, {
+        size: 12.5,
+        color: '#ffffff',
+        baseline: 'middle',
+        bold: true,
+        maxWidth: 158,
+      });
+      ctx.restore();
 
       return false;
     },

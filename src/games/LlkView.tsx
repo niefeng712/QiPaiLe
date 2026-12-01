@@ -9,8 +9,10 @@ import {
   type TrayTile,
 } from '../shared/games/lianliankan/LlkLogic';
 import type { PokerViewProps } from './DoudizhuView';
+import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
 import { drawPatternTile, getPatternDisplayName, type PatternTheme } from './patternTileCanvas';
 import { roundRectPath } from './pokerCardCanvas';
+import { drawRealisticTable } from './tableSurfaceCanvas';
 import { drawText, useHiDpiCanvas } from './useCanvas';
 
 function nm(names: string[], i: number): string {
@@ -206,23 +208,12 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
       const areaW = w - panelW - 10;
       const areaH = h - bottomBar - 8;
 
-      // Felt tabletop vignette background (60% calm deep spruce felt)
+      // Realistic physical card felt tabletop across full viewport + recessed play border
+      drawRealisticTable(ctx, w, h, 'card_felt');
       ctx.save();
-      const bgGrad = ctx.createRadialGradient(
-        areaW * 0.5,
-        areaH * 0.45,
-        36,
-        areaW * 0.5,
-        areaH * 0.5,
-        Math.max(areaW, areaH) * 0.78,
-      );
-      bgGrad.addColorStop(0, '#175e3c');
-      bgGrad.addColorStop(1, '#082718');
-      ctx.fillStyle = bgGrad;
       roundRectPath(ctx, 4, 4, Math.max(40, areaW - 2), Math.max(40, areaH - 2), 14);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(217, 165, 33, 0.35)';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgba(217, 165, 33, 0.36)';
+      ctx.lineWidth = 1.8;
       ctx.stroke();
       ctx.restore();
 
@@ -239,12 +230,17 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
           (p) => Number(p.seat) === mySeat,
         );
         const remLeft = Number(meObj?.left ?? 0);
-        drawText(ctx, `${DIFF_LABEL[diff] ?? '高难'} · 剩${remLeft}张`, 14, 24, {
+        const selfSeat = Math.max(0, mySeat);
+        drawCartoonAvatar(ctx, 22, 20, 11.5, avatarSeedForSeat(selfSeat, nm(names, selfSeat)), {
+          isSelf: true,
+          active: !state.over,
+        });
+        drawText(ctx, `${DIFF_LABEL[diff] ?? '高难'} · 剩${remLeft}张`, 39, 24, {
           size: 13.5,
           color: '#ffe066',
           bold: true,
         });
-        drawText(ctx, `分 ${Number(state.score ?? 0)}`, areaW * 0.54, 24, {
+        drawText(ctx, `分 ${Number(state.score ?? 0)}`, areaW * 0.56, 24, {
           size: 13.5,
           color: '#ffffff',
           align: 'center',
@@ -576,12 +572,12 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
       if (!compact) {
         const px = w - 202;
         const players = (state.players as Array<Record<string, unknown>>) ?? [];
-        const cardH = 220 + players.length * 28;
+        const cardH = 206 + players.length * 36;
         ctx.save();
         roundRectPath(ctx, px, 4, 198, cardH, 14);
-        ctx.fillStyle = 'rgba(0,0,0,0.44)';
+        ctx.fillStyle = 'rgba(7, 22, 16, 0.78)';
         ctx.fill();
-        ctx.strokeStyle = 'rgba(217,165,33,0.45)';
+        ctx.strokeStyle = 'rgba(217,165,33,0.48)';
         ctx.lineWidth = 1.5;
         ctx.stroke();
 
@@ -670,20 +666,26 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
           });
         }
 
-        let py = 194;
+        let py = 198;
         for (const p of players) {
           const s = Number(p.seat);
-          const txt = p.done
-            ? `${nm(names, s)} 已全部消完！`
-            : p.failed
-              ? `${nm(names, s)} 槽位爆满`
-              : `${nm(names, s)}${s === mySeat ? '（你）' : ''} 剩 ${Number(p.left ?? 0)} 张`;
-          drawText(ctx, txt, px + 12, py, {
-            size: 14,
-            color: p.failed ? '#ff8a80' : s === mySeat ? '#ffe066' : '#ffffff',
-            maxWidth: 174,
+          drawCartoonAvatar(ctx, px + 24, py - 2, 13, avatarSeedForSeat(s, nm(names, s)), {
+            isSelf: s === mySeat,
+            active: !state.over && !p.done && !p.failed,
+            winner: Boolean(p.done),
+            dimmed: Boolean(p.failed),
           });
-          py += 28;
+          const txt = p.done
+            ? `${nm(names, s)} 已消完！`
+            : p.failed
+              ? `${nm(names, s)} 槽满`
+              : `${nm(names, s)}${s === mySeat ? '(你)' : ''} 剩${Number(p.left ?? 0)}`;
+          drawText(ctx, txt, px + 44, py + 3, {
+            size: 13.5,
+            color: p.failed ? '#ff8a80' : s === mySeat ? '#ffe066' : '#ffffff',
+            maxWidth: 146,
+          });
+          py += 36;
         }
         ctx.restore();
       }

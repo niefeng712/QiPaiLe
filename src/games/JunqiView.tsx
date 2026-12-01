@@ -2,6 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Net } from '../net/NetClient';
 import { FLAG, JqBoard, MINE, NAMES, SHORT } from '../shared/games/junqi/JqBoard';
 import type { PokerViewProps } from './DoudizhuView';
+import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
+import { roundRectPath } from './pokerCardCanvas';
+import { drawRealisticTable } from './tableSurfaceCanvas';
 import { drawText, useHiDpiCanvas } from './useCanvas';
 
 const COLORS = ['#e74c3c', '#f39c12', '#27ae60', '#2980b9'];
@@ -167,7 +170,10 @@ export const JunqiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
         ph = cw * 0.72;
       }
       layoutRef.current = { pts, pw, ph };
+      drawRealisticTable(ctx, w, h, 'wood_desk');
 
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      ctx.fillRect(boardLeft - 2, boardTop - 1, boardW + 12, boardH + 12);
       ctx.fillStyle = '#d9c39a';
       ctx.fillRect(boardLeft - 6, boardTop - 6, boardW + 12, boardH + 12);
       ctx.strokeStyle = '#8a5a2b';
@@ -307,41 +313,52 @@ export const JunqiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
       const modeTitle = (n === 4 ? '四国军棋 · ' : '两国军棋 · ') + (modeMap[String(state.view ?? 'dark')] ?? '');
 
       if (compact) {
+        ctx.save();
+        roundRectPath(ctx, 4, 4, w - 8, 54, 10);
         ctx.fillStyle = 'rgba(10, 31, 62, 0.92)';
-        ctx.fillRect(4, 4, w - 8, 54);
+        ctx.fill();
         ctx.strokeStyle = '#2c5997';
         ctx.lineWidth = 1.5;
-        ctx.strokeRect(4, 4, w - 8, 54);
+        ctx.stroke();
+        ctx.restore();
         const slotW = Math.max(76, (w - 16) / Math.max(n, 1));
         for (let s = 0; s < n; s++) {
           const sx = 8 + s * slotW;
-          ctx.fillStyle = COLORS[s];
-          ctx.fillRect(sx + 2, 12, 10, 10);
           const isCur = s === cur;
-          drawText(ctx, `${nm(names, s)}`, sx + 15, 22, {
+          const isOut = s < alive.length && !alive[s];
+          drawCartoonAvatar(ctx, sx + 14, 31, 12, avatarSeedForSeat(s, nm(names, s)), {
+            active: isCur && !state.over && String(state.phase ?? '') === 'play',
+            isSelf: s === mySeat,
+            ringColor: COLORS[s],
+            dimmed: isOut,
+          });
+          drawText(ctx, `${nm(names, s)}`, sx + 30, 22, {
             size: 12,
             color: isCur ? '#ffe066' : '#ffffff',
             bold: isCur,
-            maxWidth: slotW - 18,
+            maxWidth: slotW - 34,
           });
           let stt = '';
-          if (s < alive.length && !alive[s]) stt = '出局';
+          if (isOut) stt = '出局';
           else if (String(state.phase ?? '') === 'deploy') stt = rd[s] ? '已布阵' : '布阵中';
           else if (n === 4) stt = mySeat >= 0 && s % 2 === mySeat % 2 ? '我方' : '对方';
-          drawText(ctx, stt, sx + 15, 42, {
+          drawText(ctx, stt, sx + 30, 42, {
             size: 11,
             color: '#9dbfe9',
-            maxWidth: slotW - 18,
+            maxWidth: slotW - 34,
           });
         }
       } else {
         const panelW = 226;
         const panelH = 72 + n * 52;
+        ctx.save();
+        roundRectPath(ctx, 6, 6, panelW, panelH, 12);
         ctx.fillStyle = 'rgba(10, 31, 62, 0.92)';
-        ctx.fillRect(6, 6, panelW, panelH);
+        ctx.fill();
         ctx.strokeStyle = '#2c5997';
         ctx.lineWidth = 1.5;
-        ctx.strokeRect(6, 6, panelW, panelH);
+        ctx.stroke();
+        ctx.restore();
         drawText(ctx, modeTitle, 14, 28, {
           size: 15,
           color: '#ffe066',
@@ -351,30 +368,38 @@ export const JunqiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
         let py = 46;
         for (let s = 0; s < n; s++) {
           const isCur = s === cur && !state.over && String(state.phase ?? '') === 'play';
+          const isOut = s < alive.length && !alive[s];
+          ctx.save();
+          roundRectPath(ctx, 12, py, panelW - 12, 44, 8);
           ctx.fillStyle = isCur ? 'rgba(243, 182, 45, 0.14)' : 'rgba(19, 52, 102, 0.55)';
-          ctx.fillRect(12, py, panelW - 12, 44);
+          ctx.fill();
           if (isCur) {
             ctx.strokeStyle = '#ffe066';
             ctx.lineWidth = 1.5;
-            ctx.strokeRect(12, py, panelW - 12, 44);
+            ctx.stroke();
           }
+          ctx.restore();
 
-          ctx.fillStyle = COLORS[s];
-          ctx.fillRect(20, py + 13, 16, 16);
+          drawCartoonAvatar(ctx, 31, py + 22, 14.5, avatarSeedForSeat(s, nm(names, s)), {
+            active: isCur,
+            isSelf: s === mySeat,
+            ringColor: COLORS[s],
+            dimmed: isOut,
+          });
           const tag = n === 4 ? (mySeat >= 0 && s % 2 === mySeat % 2 ? '我方' : '对方') : '';
           let stt = '';
-          if (s < alive.length && !alive[s]) stt = '出局';
+          if (isOut) stt = '出局';
           else if (String(state.phase ?? '') === 'deploy') stt = rd[s] ? '已布阵' : '布阵中';
-          drawText(ctx, `${nm(names, s)}${s === mySeat ? '（你）' : ''}`, 42, py + 21, {
+          drawText(ctx, `${nm(names, s)}${s === mySeat ? '（你）' : ''}`, 52, py + 21, {
             size: 14,
             color: isCur ? '#ffe066' : '#ffffff',
             bold: isCur,
-            maxWidth: 168,
+            maxWidth: 158,
           });
-          drawText(ctx, `${tag}${tag && stt ? ' · ' : ''}${stt}`, 42, py + 37, {
+          drawText(ctx, `${tag}${tag && stt ? ' · ' : ''}${stt}`, 52, py + 37, {
             size: 11,
             color: '#9dbfe9',
-            maxWidth: 168,
+            maxWidth: 158,
           });
           py += 52;
         }

@@ -17,7 +17,9 @@ import {
   trumpText,
 } from '../shared/games/tuolaji/TljRules';
 import type { PokerViewProps } from './DoudizhuView';
-import { drawCardBack, drawPokerCard, type SuitIndex } from './pokerCardCanvas';
+import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
+import { drawCardBack, drawPokerCard, roundRectPath, type SuitIndex } from './pokerCardCanvas';
+import { drawRealisticTable } from './tableSurfaceCanvas';
 import { drawText, useHiDpiCanvas } from './useCanvas';
 
 function nm(names: string[], i: number): string {
@@ -170,6 +172,7 @@ export const TuolajiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) 
   const canvasRef = useHiDpiCanvas(
     (ctx, w, h, now) => {
       hitsRef.current = [];
+      drawRealisticTable(ctx, w, h, 'card_felt');
       const me = mySeat >= 0 ? mySeat : 0;
       const cur = Number(state.current_seat ?? -1);
       const counts = (state.counts as number[]) ?? [0, 0, 0, 0];
@@ -189,8 +192,12 @@ export const TuolajiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) 
       const theirsLv = Number(lv[1 - (me % 2)] ?? 2);
       const dl = Number(state.dealer ?? -1);
       ctx.save();
-      ctx.fillStyle = 'rgba(0,0,0,0.35)';
-      ctx.fillRect(12, 6, 300, 136);
+      roundRectPath(ctx, 14, 10, 300, 134, 12);
+      ctx.fillStyle = 'rgba(8, 18, 28, 0.72)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
       const tr = Number(state.trump ?? -2);
       let tt = trumpText(tr);
       if (String(state.phase ?? '') === 'declare' && tr !== -2) tt += '（亮主中）';
@@ -245,29 +252,39 @@ export const TuolajiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) 
       };
 
       const drawBox = (s: number, px: number, py: number) => {
+        const isActive = s === cur && !state.over && !state.sub_over;
         ctx.save();
-        ctx.fillStyle = s === cur ? 'rgba(255, 217, 51, 0.35)' : 'rgba(0, 0, 0, 0.35)';
-        ctx.fillRect(px, py, 250, 128);
-        drawText(ctx, nm(names, s), px + 10, py + 28, { size: 19, color: '#fff', bold: true, maxWidth: 230 });
-        drawText(ctx, teamTag(s), px + 10, py + 54, {
-          size: 17,
+        roundRectPath(ctx, px, py, 250, 128, 12);
+        ctx.fillStyle = isActive ? 'rgba(180, 128, 18, 0.42)' : 'rgba(8, 18, 28, 0.72)';
+        ctx.fill();
+        ctx.strokeStyle = isActive ? '#ffe066' : 'rgba(255,255,255,0.18)';
+        ctx.lineWidth = isActive ? 2 : 1.2;
+        ctx.stroke();
+
+        drawCartoonAvatar(ctx, px + 30, py + 31, 19, avatarSeedForSeat(s, nm(names, s)), {
+          active: isActive,
+          badge: s === dl ? '庄' : undefined,
+        });
+        drawText(ctx, nm(names, s), px + 58, py + 28, { size: 17, color: '#fff', bold: true, maxWidth: 184 });
+        drawText(ctx, teamTag(s), px + 58, py + 51, {
+          size: 15,
           color: s % 2 === me % 2 ? '#8fd3ff' : '#ffb3a7',
           bold: true,
         });
         const cnt = Number(counts[s] ?? 0);
-        drawCardBack(ctx, px + 10, py + 66, 36, 50, 'blue');
-        drawText(ctx, `${cnt} 张`, px + 56, py + 94, { size: 22, color: '#ffffff', bold: true });
+        drawCardBack(ctx, px + 14, py + 66, 34, 48, 'blue');
+        drawText(ctx, `${cnt} 张`, px + 58, py + 94, { size: 21, color: '#ffffff', bold: true });
         const decl = state.decl as Record<string, unknown> | undefined;
         if (decl && Number(decl.seat ?? -1) === s) {
-          drawText(ctx, '亮主', px + 130, py + 94, { size: 17, color: '#ffe066', bold: true });
+          drawText(ctx, '亮主', px + 132, py + 94, { size: 17, color: '#ffe066', bold: true });
         }
         const vl = voidLabel(s);
         if (vl) {
-          drawText(ctx, vl, px + 56, py + 118, {
+          drawText(ctx, vl, px + 58, py + 118, {
             size: 14,
             color: noTrumpArr[s] ? '#ff7b7b' : '#ffd166',
             bold: true,
-            maxWidth: 186,
+            maxWidth: 184,
           });
         }
         ctx.restore();
@@ -276,9 +293,9 @@ export const TuolajiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) 
       const right = (me + 1) % 4;
       const top = (me + 2) % 4;
       const left = (me + 3) % 4;
-      drawBox(top, w / 2 - 125, 6);
-      drawBox(left, 12, 150);
-      drawBox(right, w - 262, 150);
+      drawBox(top, w / 2 - 125, 10);
+      drawBox(left, 14, 152);
+      drawBox(right, w - 264, 152);
 
       const rowWidth = (count: number, rw: number) => {
         if (count <= 0) return 0;
@@ -397,11 +414,16 @@ export const TuolajiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) 
       }
 
       const selfVoid = voidLabel(me);
-      drawText(ctx, `${nm(names, me)}（${teamTag(me)}）  ${hand.length}张${selfVoid ? '  ' + selfVoid : ''}`, 16, h - ch - 36, {
-        size: 19,
+      drawCartoonAvatar(ctx, 32, h - ch - 40, 16, avatarSeedForSeat(me, nm(names, me)), {
+        active: cur === me && !state.over && !state.sub_over,
+        isSelf: true,
+        badge: me === dl ? '庄' : undefined,
+      });
+      drawText(ctx, `${nm(names, me)}（${teamTag(me)}）  ${hand.length}张${selfVoid ? '  ' + selfVoid : ''}`, 56, h - ch - 35, {
+        size: 18,
         color: cur === me ? '#ffe066' : '#ffffff',
         bold: true,
-        maxWidth: w - 32,
+        maxWidth: w - 72,
       });
 
       const n = hand.length;

@@ -2,6 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Net } from '../net/NetClient';
 import { cells, depth, minDepth, reachable, zone } from '../shared/games/checkers/CcRules';
 import type { PokerViewProps } from './DoudizhuView';
+import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
+import { roundRectPath } from './pokerCardCanvas';
+import { drawRealisticTable } from './tableSurfaceCanvas';
 import { drawText, useHiDpiCanvas } from './useCanvas';
 
 const COLORS = ['#e74c3c', '#f1c40f', '#2ecc71', '#3498db', '#9b59b6', '#e67e22'];
@@ -190,19 +193,26 @@ export const CheckersView: React.FC<PokerViewProps> = ({ state, mySeat, names })
       const r = sc * 0.42;
       posRef.current = { pts, r };
 
+      drawRealisticTable(ctx, w, h, 'wood_desk');
+
       const usedPts = new Set<number>();
       for (const s of order) {
         usedPts.add(homeOf(state, Number(s)));
       }
 
-      // Subtle star wood platter behind board
+      // Physical round wooden game platter resting on the desk
       ctx.save();
+      const platterR = Math.min(areaW, areaH) * 0.485;
       ctx.beginPath();
-      ctx.arc(centerX, centerY, Math.min(areaW, areaH) * 0.485, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(244, 228, 193, 0.08)';
+      ctx.arc(centerX + 3, centerY + 5, platterR, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(0,0,0,0.42)';
       ctx.fill();
-      ctx.strokeStyle = 'rgba(255, 224, 102, 0.22)';
-      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, platterR, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(244, 228, 193, 0.1)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 224, 102, 0.28)';
+      ctx.lineWidth = 2;
       ctx.stroke();
       ctx.restore();
 
@@ -342,11 +352,14 @@ export const CheckersView: React.FC<PokerViewProps> = ({ state, mySeat, names })
       const mw = (state.match_wins as Record<string, number>) ?? {};
 
       if (compact) {
+        ctx.save();
+        roundRectPath(ctx, 4, 4, w - 8, 52, 10);
         ctx.fillStyle = 'rgba(10, 31, 62, 0.92)';
-        ctx.fillRect(4, 4, w - 8, 52);
+        ctx.fill();
         ctx.strokeStyle = '#2c5997';
         ctx.lineWidth = 1.5;
-        ctx.strokeRect(4, 4, w - 8, 52);
+        ctx.stroke();
+        ctx.restore();
         drawText(ctx, state.far ? '飞棋' : '传统', 12, 34, {
           size: 13,
           color: '#ffe066',
@@ -357,30 +370,35 @@ export const CheckersView: React.FC<PokerViewProps> = ({ state, mySeat, names })
           const s = Number(sv);
           const hs = homeOf(state, s);
           const sx = 58 + idx * slotW;
-          ctx.beginPath();
-          ctx.arc(sx + 8, 22, 6, 0, Math.PI * 2);
-          ctx.fillStyle = COLORS[hs >= 0 ? hs : 0];
-          ctx.fill();
-          drawText(ctx, `${nm(names, s)}`, sx + 18, 26, {
+          drawCartoonAvatar(ctx, sx + 12, 30, 11.5, avatarSeedForSeat(s, nm(names, s)), {
+            active: s === cur && !state.over && !state.sub_over,
+            isSelf: s === mySeat,
+            ringColor: COLORS[hs >= 0 ? hs : 0],
+            dimmed: resigned.includes(s),
+          });
+          drawText(ctx, `${nm(names, s)}`, sx + 28, 25, {
             size: 12,
             color: s === cur ? '#ffe066' : '#ffffff',
             bold: s === cur,
-            maxWidth: slotW - 22,
+            maxWidth: slotW - 32,
           });
-          drawText(ctx, `${Number(prog[String(s)] ?? 0)}/${pieces}`, sx + 18, 44, {
+          drawText(ctx, `${Number(prog[String(s)] ?? 0)}/${pieces}`, sx + 28, 43, {
             size: 11,
             color: 'rgba(216,232,255,0.85)',
-            maxWidth: slotW - 22,
+            maxWidth: slotW - 32,
           });
         });
       } else {
         const panelW = 228;
-        const panelH = 60 + order.length * 52;
+        const panelH = 66 + order.length * 52;
+        ctx.save();
+        roundRectPath(ctx, 6, 6, panelW, panelH, 12);
         ctx.fillStyle = 'rgba(10, 31, 62, 0.92)';
-        ctx.fillRect(6, 6, panelW, panelH);
+        ctx.fill();
         ctx.strokeStyle = '#2c5997';
         ctx.lineWidth = 1.5;
-        ctx.strokeRect(6, 6, panelW, panelH);
+        ctx.stroke();
+        ctx.restore();
         drawText(ctx, state.far ? '飞棋玩法 · 隔空飞跳' : '传统玩法 · 相邻格跳', 16, 29, {
           size: 15,
           color: '#ffe066',
@@ -401,27 +419,33 @@ export const CheckersView: React.FC<PokerViewProps> = ({ state, mySeat, names })
           const finIdx = finished.indexOf(s);
           const pCount = Number(prog[String(s)] ?? 0);
 
+          ctx.save();
+          roundRectPath(ctx, 12, py, panelW - 12, 44, 8);
           ctx.fillStyle = isCur ? 'rgba(243, 182, 45, 0.14)' : 'rgba(19, 52, 102, 0.55)';
-          ctx.fillRect(12, py, panelW - 12, 44);
+          ctx.fill();
           if (isCur) {
             ctx.strokeStyle = '#ffe066';
             ctx.lineWidth = 1.5;
-            ctx.strokeRect(12, py, panelW - 12, 44);
+            ctx.stroke();
           }
+          ctx.restore();
 
-          ctx.beginPath();
-          ctx.arc(28, py + 17, 8, 0, Math.PI * 2);
-          ctx.fillStyle = COLORS[hs >= 0 ? hs : 0];
-          ctx.fill();
+          drawCartoonAvatar(ctx, 31, py + 22, 14.5, avatarSeedForSeat(s, nm(names, s)), {
+            active: isCur && !state.over && !state.sub_over,
+            isSelf: s === mySeat,
+            ringColor: COLORS[hs >= 0 ? hs : 0],
+            dimmed: isRes,
+            winner: finIdx === 0,
+          });
 
           let title = `${nm(names, s)}${s === mySeat ? '（你）' : ''}`;
           if (isRes) title += ' [认输]';
           else if (finIdx >= 0) title += ` [第${finIdx + 1}名]`;
-          drawText(ctx, title, 42, py + 21, {
-            size: 14,
+          drawText(ctx, title, 51, py + 21, {
+            size: 13.5,
             color: isCur ? '#ffe066' : '#ffffff',
             bold: isCur,
-            maxWidth: 126,
+            maxWidth: 116,
           });
 
           const rightTxt = tw > 1 ? `${pCount}/${pieces} (${Number(mw[String(s)] ?? 0)}胜)` : `${pCount}/${pieces}`;

@@ -2,7 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Net } from '../net/NetClient';
 import { BJ_RANK_TXT, bjRank, bjSuit } from '../shared/games/blackjack/BjLogic';
 import type { PokerViewProps } from './DoudizhuView';
-import { drawCardBack, drawPokerCard, type SuitIndex } from './pokerCardCanvas';
+import { avatarSeedForSeat, drawCartoonAvatar, drawDealerAvatar } from './avatarCanvas';
+import { drawCardBack, drawPokerCard, roundRectPath, type SuitIndex } from './pokerCardCanvas';
+import { drawRealisticTable, getBlackjackTableGeom } from './tableSurfaceCanvas';
 import { drawText, useHiDpiCanvas } from './useCanvas';
 
 function nm(names: string[], i: number): string {
@@ -40,6 +42,33 @@ function fixNames(text: string, names: string[]): string {
     out = out.replaceAll(`座位${i + 1}`, nm(names, i)).replaceAll(`玩家${i + 1}`, nm(names, i));
   }
   return out;
+}
+
+function drawChipBadge(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, label: string) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fillStyle = '#c92a2a';
+  ctx.fill();
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([4, 3]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 0.7, 0, Math.PI * 2);
+  ctx.strokeStyle = '#ffe066';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  drawText(ctx, label, cx, cy + 0.5, {
+    size: Math.max(9.5, Math.round(r * 0.7)),
+    color: '#ffffff',
+    align: 'center',
+    baseline: 'middle',
+    bold: true,
+    maxWidth: r * 1.5,
+  });
+  ctx.restore();
 }
 
 export const BjView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
@@ -116,28 +145,27 @@ export const BjView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
 
   const canvasRef = useHiDpiCanvas(
     (ctx, w, h, now) => {
-      ctx.save();
-      ctx.fillStyle = '#155e3a';
-      ctx.fillRect(0, 0, w, h);
-      ctx.beginPath();
-      ctx.arc(w / 2, -h * 0.6, h * 1.25, 0.25 * Math.PI, 0.75 * Math.PI);
-      ctx.strokeStyle = '#d4a640';
-      ctx.lineWidth = 4;
-      ctx.stroke();
-      ctx.restore();
+      drawRealisticTable(ctx, w, h, 'blackjack');
+      const g = getBlackjackTableGeom(w, h);
 
-      drawText(ctx, '黑杰克 1赔1.5 ｜ 庄家补到17点', w / 2, h * 0.42, {
-        size: 17,
-        color: 'rgba(255,255,255,0.45)',
-        align: 'center',
-      });
-
-      const cw = Math.max(46, Math.min(w / 13.5, h * 0.15, 84));
-      const ch = cw * 1.4;
+      const cw = g.dealerCardW;
+      const ch = g.dealerCardH;
       const d = (state.dealer as number[]) ?? [];
       const dStep = cw * 0.78;
-      const dx = w / 2 - (Math.max(d.length - 1, 0) * dStep + cw) / 2;
-      drawText(ctx, '庄家', w / 2, 26, { size: 22, color: '#ffffff', align: 'center', bold: true });
+      const dx = g.cx - (Math.max(d.length - 1, 0) * dStep + cw) / 2;
+
+      // Dealer header with cartoon croupier avatar
+      const dt = Number(state.dealer_total ?? 0);
+      const dealerEnded = Boolean(state.over || state.sub_over);
+      const dealerMood: 'normal' | 'happy' | 'sad' = dt > 21 ? 'sad' : dealerEnded && dt >= 20 ? 'happy' : 'normal';
+      drawDealerAvatar(ctx, g.cx - 34, 24, 17, { active: !dealerEnded && Number(state.current_seat ?? -1) < 0, mood: dealerMood });
+      drawText(ctx, '庄家', g.cx - 8, 25, {
+        size: 19,
+        color: '#ffe8a3',
+        align: 'left',
+        baseline: 'middle',
+        bold: true,
+      });
 
       const drawFlipped = (key: string, x: number, y: number, rw: number, rh: number, c: number) => {
         const fe = easeOutCubic((now - (animRef.current.cardMs[key] ?? -100000)) / 220);
@@ -153,100 +181,197 @@ export const BjView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
       };
 
       for (let i = 0; i < d.length; i++) {
-        drawFlipped(`d:${i}`, dx + i * dStep, 40, cw, ch, Number(d[i]));
+        drawFlipped(`d:${i}`, dx + i * dStep, g.dealerY, cw, ch, Number(d[i]));
       }
       if (d.length > 0) {
-        const dt = Number(state.dealer_total ?? 0);
-        let txt = state.over || state.sub_over ? `${dt} 点` : `明牌 ${dt} 点`;
-        if (dt > 21) txt = `${dt} 点 爆了`;
-        drawText(ctx, txt, w / 2, 40 + ch + 26, { size: 20, color: '#ffe066', align: 'center', bold: true });
+        let txt = dealerEnded ? `${dt} 点` : `明牌 ${dt} 点`;
+        if (dt > 21) txt = `${dt} 点 爆牌`;
+        const pillW = Math.max(88, txt.length * 14 + 24);
+        const pillY = g.dealerY + ch + 7;
+        ctx.save();
+        roundRectPath(ctx, g.cx - pillW / 2, pillY, pillW, 24, 12);
+        ctx.fillStyle = dt > 21 ? 'rgba(153, 27, 27, 0.88)' : 'rgba(10, 22, 16, 0.78)';
+        ctx.fill();
+        ctx.strokeStyle = dt > 21 ? '#fca5a5' : 'rgba(255, 224, 102, 0.55)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        drawText(ctx, txt, g.cx, pillY + 13, {
+          size: 14,
+          color: dt > 21 ? '#fecaca' : '#ffe066',
+          align: 'center',
+          baseline: 'middle',
+          bold: true,
+        });
+        ctx.restore();
       }
 
       const ps = (state.players as Array<Record<string, unknown>>) ?? [];
       const n = Math.max(ps.length, 1);
-      const seatGap = n >= 4 ? Math.max(14, Math.round(w * 0.018)) : 18;
-      const bw = Math.min((w - seatGap * (n + 1)) / n, 320);
+      const seatGap = n >= 4 ? Math.max(12, Math.round(w * 0.015)) : 18;
+      const bw = Math.min((w - 32 - seatGap * (n - 1)) / n, 280);
       const x0 = (w - (bw + seatGap) * n + seatGap) / 2;
-      const baseY0 = Math.max(h * 0.49, 40 + ch + 44);
       const cur = Number(state.current_seat ?? -1);
+      const availCardH = Math.max(88, g.cardZoneBottom - g.cardZoneTop);
 
       for (let k = 0; k < ps.length; k++) {
         const p = ps[k];
         const s = Number(p.seat);
         const bx = x0 + k * (bw + seatGap);
+        const seatCx = bx + bw / 2;
         const norm = n > 1 ? (2 * k) / (n - 1) - 1 : 0;
-        const arcShift = n >= 3 ? Math.round((1 - norm * norm) * Math.min(26, h * 0.04)) : 0;
-        const y0 = baseY0 + arcShift;
-        const bh = Math.max(100, h - y0 - 74);
-        ctx.save();
-        ctx.fillStyle = s === cur ? 'rgba(217, 166, 26, 0.45)' : 'rgba(0, 0, 0, 0.35)';
-        ctx.fillRect(bx, y0, bw, bh);
-        if (s === cur) {
-          ctx.strokeStyle = '#ffe066';
-          ctx.lineWidth = 2;
-          ctx.strokeRect(bx, y0, bw, bh);
+        const curveDip = n >= 3 ? Math.round((1 - norm * norm) * Math.min(14, h * 0.02)) : 0;
+
+        const hs = (p.hands as Array<Record<string, unknown>>) ?? [];
+        const isTurn = s === cur && !dealerEnded;
+        const anyWon = hs.some((hObj) => {
+          const r = String(hObj.result ?? '');
+          return r === '赢' || r === '黑杰克';
+        });
+        const allLost = hs.length > 0 && hs.every((hObj) => {
+          const r = String(hObj.result ?? '');
+          return r === '输' || r === '爆牌';
+        });
+
+        // 1) Felt Betting Circle + Cards Zone (strictly bounded above rail)
+        const zoneTop = g.cardZoneTop + Math.round(curveDip * 0.5);
+        if (!hs.length) {
+          const spotY = Math.round((zoneTop + g.cardZoneBottom) / 2);
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(seatCx, spotY - 10, 26, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
+          ctx.fill();
+          ctx.strokeStyle = p.has_bet ? '#ffe066' : 'rgba(232, 189, 88, 0.52)';
+          ctx.lineWidth = p.has_bet ? 2.4 : 1.6;
+          ctx.stroke();
+          if (p.has_bet) {
+            drawChipBadge(ctx, seatCx, spotY - 10, 17, String(Number(p.bet ?? 0)));
+            drawText(ctx, `已下注 ${Number(p.bet ?? 0)}`, seatCx, spotY + 29, {
+              size: 13.5,
+              color: '#ffe066',
+              align: 'center',
+              bold: true,
+            });
+          } else {
+            drawText(ctx, 'BET', seatCx, spotY - 9, {
+              size: 12,
+              color: 'rgba(255, 224, 128, 0.55)',
+              align: 'center',
+              baseline: 'middle',
+              bold: true,
+            });
+            drawText(ctx, '下注中…', seatCx, spotY + 29, {
+              size: 13.5,
+              color: 'rgba(255,255,255,0.8)',
+              align: 'center',
+            });
+          }
+          ctx.restore();
+        } else {
+          const cols = hs.length >= 2 ? 2 : 1;
+          const rows = Math.ceil(hs.length / cols);
+          const colPad = 6;
+          const colW = (bw - 8 - (cols - 1) * colPad) / cols;
+          const rowH = Math.max(70, (availCardH - curveDip * 0.5) / rows);
+          const scw =
+            hs.length === 1
+              ? Math.max(38, Math.min(cw * 0.94, (availCardH - 36) / 1.4, (colW - 12) / 1.9))
+              : Math.max(26, Math.min(cw * 0.72, (colW - 8) / 1.85, (rowH - 24) / 1.4));
+          const sch = scw * 1.4;
+          const handsBlockH = rows * (sch + 24);
+          const handsStartY = Math.max(zoneTop, g.cardZoneBottom - handsBlockH);
+
+          for (let hk = 0; hk < hs.length; hk++) {
+            const col = hk % cols;
+            const row = Math.floor(hk / cols);
+            const hx0 = bx + 4 + col * (colW + colPad);
+            const hy0 = handsStartY + row * (sch + 24);
+            const hObj = hs[hk];
+            const cards = (hObj.cards as number[]) ?? [];
+            const pStep = cards.length > 1 ? Math.min(scw * 0.72, (colW - 8 - scw) / (cards.length - 1)) : 0;
+            const rowCardsW = scw + Math.max(0, cards.length - 1) * pStep;
+            const cardsX = hx0 + Math.max(2, (colW - rowCardsW) / 2);
+
+            if (hObj.active) {
+              ctx.save();
+              roundRectPath(ctx, hx0, hy0 - 3, colW, sch + 24, 8);
+              ctx.fillStyle = 'rgba(255, 224, 102, 0.14)';
+              ctx.fill();
+              ctx.strokeStyle = '#ffe066';
+              ctx.lineWidth = 1.8;
+              ctx.stroke();
+              ctx.restore();
+            }
+
+            for (let i = 0; i < cards.length; i++) {
+              drawFlipped(`${s}:${hk}:${i}`, cardsX + i * pStep, hy0, scw, sch, Number(cards[i]));
+            }
+            const soft = hObj.soft && Number(hObj.total ?? 0) < 21 ? '软' : '';
+            let tt = `${soft}${Number(hObj.total ?? 0)}点 · ${Number(hObj.bet ?? 0)}`;
+            if (hObj.doubled) tt += '×2';
+            const res = String(hObj.result ?? '');
+            if (res) tt += ' ' + res;
+            let colTxt = '#ffffff';
+            if (res === '赢' || res === '黑杰克') colTxt = '#7cfc9a';
+            else if (res === '输' || res === '爆牌') colTxt = '#ff8a80';
+            else if (res === '投降') colTxt = '#ffd54f';
+
+            drawText(ctx, tt, hx0 + colW / 2, hy0 + sch + 14, {
+              size: hs.length >= 2 ? 11.5 : 13.5,
+              color: colTxt,
+              align: 'center',
+              maxWidth: colW - 4,
+              bold: true,
+            });
+          }
         }
-        drawText(ctx, nm(names, s) + (s === mySeat ? '（你）' : ''), bx + 8, y0 + 22, {
-          size: 16,
+
+        // 2) Compact Rail-Mounted Player Seat Plaque with Cartoon Character Avatar
+        const railY = g.railTop + Math.round(curveDip * 0.25);
+        const railH = g.railHeight;
+        ctx.save();
+        roundRectPath(ctx, bx, railY, bw, railH, 11);
+        ctx.fillStyle = isTurn
+          ? 'rgba(180, 128, 18, 0.9)'
+          : anyWon && dealerEnded
+            ? 'rgba(20, 108, 56, 0.88)'
+            : 'rgba(13, 24, 38, 0.88)';
+        ctx.fill();
+        ctx.strokeStyle = isTurn
+          ? '#ffe066'
+          : anyWon && dealerEnded
+            ? '#7cfc9a'
+            : s === mySeat
+              ? 'rgba(251, 191, 36, 0.72)'
+              : 'rgba(255, 255, 255, 0.24)';
+        ctx.lineWidth = isTurn ? 2.2 : 1.3;
+        ctx.stroke();
+
+        const avR = Math.min(20, (railH - 12) / 2);
+        const avCx = bx + 10 + avR;
+        const avCy = railY + railH / 2;
+        drawCartoonAvatar(ctx, avCx, avCy, avR, avatarSeedForSeat(s, nm(names, s)), {
+          active: isTurn,
+          isSelf: s === mySeat,
+          winner: anyWon && dealerEnded,
+          dimmed: allLost && dealerEnded,
+          badge: s === mySeat ? '你' : undefined,
+        });
+
+        const tx = avCx + avR + 10;
+        const maxTw = Math.max(40, bx + bw - tx - 8);
+        drawText(ctx, nm(names, s), tx, railY + Math.round(railH * 0.36), {
+          size: 14,
           color: '#ffffff',
           bold: true,
-          maxWidth: bw - 16,
+          maxWidth: maxTw,
         });
-        drawText(ctx, `筹码 ${Number(p.chips ?? 0)}`, bx + 8, y0 + 44, {
-          size: 15,
+        drawText(ctx, `筹码 ${Number(p.chips ?? 0)}`, tx, railY + Math.round(railH * 0.74), {
+          size: 13.5,
           color: '#ffe066',
-          maxWidth: bw - 16,
+          bold: true,
+          maxWidth: maxTw,
         });
-        const hs = (p.hands as Array<Record<string, unknown>>) ?? [];
-        if (!hs.length) {
-          const t2 = p.has_bet ? `已下注 ${Number(p.bet ?? 0)}` : '下注中…';
-          drawText(ctx, t2, bx + 8, y0 + 72, { size: 16, color: '#ffffff', maxWidth: bw - 16 });
-          ctx.restore();
-          continue;
-        }
-        const cols = hs.length >= 2 ? 2 : 1;
-        const rows = Math.ceil(hs.length / cols);
-        const colPad = 6;
-        const colW = (bw - 12 - (cols - 1) * colPad) / cols;
-        const availH = Math.max(76, bh - 56);
-        const rowH = availH / rows;
-        const scw =
-          hs.length === 1
-            ? Math.max(36, Math.min(cw * 0.92, (availH - 26) / 1.4))
-            : Math.max(24, Math.min(cw * 0.72, (colW - 10) / 1.85, (rowH - 24) / 1.4));
-        const sch = scw * 1.4;
-        for (let hk = 0; hk < hs.length; hk++) {
-          const col = hk % cols;
-          const row = Math.floor(hk / cols);
-          const hx0 = bx + 6 + col * (colW + colPad);
-          const hy0 = y0 + 52 + row * rowH;
-          const hObj = hs[hk];
-          const cards = (hObj.cards as number[]) ?? [];
-          const pStep = cards.length > 1 ? Math.min(scw * 0.72, (colW - 8 - scw) / (cards.length - 1)) : 0;
-          for (let i = 0; i < cards.length; i++) {
-            drawFlipped(`${s}:${hk}:${i}`, hx0 + 4 + i * pStep, hy0 + 2, scw, sch, Number(cards[i]));
-          }
-          const soft = hObj.soft && Number(hObj.total ?? 0) < 21 ? '软' : '';
-          let tt = `${soft}${Number(hObj.total ?? 0)}点 · ${Number(hObj.bet ?? 0)}`;
-          if (hObj.doubled) tt += '×2';
-          const res = String(hObj.result ?? '');
-          if (res) tt += ' ' + res;
-          let colTxt = '#ffffff';
-          if (res === '赢' || res === '黑杰克') colTxt = '#7cfc9a';
-          else if (res === '输' || res === '爆牌') colTxt = '#ff8a80';
-          else if (res === '投降') colTxt = '#ffd54f';
-          if (hObj.active) {
-            ctx.strokeStyle = '#ffe066';
-            ctx.lineWidth = 2;
-            ctx.strokeRect(hx0, hy0 - 1, colW, Math.min(rowH - 2, sch + 23));
-          }
-          drawText(ctx, tt, hx0 + 4, hy0 + sch + 17, {
-            size: hs.length >= 2 ? 12.5 : 15,
-            color: colTxt,
-            maxWidth: colW - 8,
-            bold: true,
-          });
-        }
         ctx.restore();
       }
       return now < animRef.current.until;

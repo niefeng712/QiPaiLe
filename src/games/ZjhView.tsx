@@ -2,7 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Net } from '../net/NetClient';
 import { ZJH_RANK_TXT, zjhRank, zjhSuit } from '../shared/games/zhajinhua/ZjhLogic';
 import type { PokerViewProps } from './DoudizhuView';
-import { drawCardBack, drawPokerCard, type SuitIndex } from './pokerCardCanvas';
+import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
+import { drawCardBack, drawPokerCard, roundRectPath, type SuitIndex } from './pokerCardCanvas';
+import { drawRealisticTable } from './tableSurfaceCanvas';
 import { drawText, useHiDpiCanvas } from './useCanvas';
 
 function nm(names: string[], i: number): string {
@@ -96,15 +98,15 @@ export const ZjhView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
 
       const padX = Math.max(14, Math.round(w * 0.02));
       const topY = 12;
-      const oppBoxW = Math.max(142, Math.min(184, Math.round(w * 0.155)));
+      const oppBoxW = Math.max(158, Math.min(204, Math.round(w * 0.172)));
       const oppBoxH = 84;
-      const oppSw = Math.max(36, Math.min(50, w * 0.042, h * 0.105));
+      const oppSw = Math.max(36, Math.min(48, w * 0.041, h * 0.105));
       const oppSh = oppSw * 1.4;
       const oppGap = 4;
       const oppCardsW = 3 * oppSw + 2 * oppGap;
       const oppTotalW = oppBoxW + 8 + oppCardsW;
 
-      const meBoxW = Math.max(168, Math.min(196, Math.round(w * 0.18)));
+      const meBoxW = Math.max(186, Math.min(218, Math.round(w * 0.195)));
       const meBoxH = 92;
       const meSw = Math.max(46, Math.min(68, w * 0.058, h * 0.128));
       const meSh = meSw * 1.4;
@@ -127,16 +129,8 @@ export const ZjhView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
       const rx = Math.max(120, Math.min(w * 0.42, w / 2 - padX - oppBoxW * 0.55));
       const ry = Math.max(84, (bandBottom - bandTop) * 0.46);
 
-      // Crimson casino felt oval
-      ctx.save();
-      ctx.beginPath();
-      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-      ctx.fillStyle = '#7a1f2b';
-      ctx.fill();
-      ctx.lineWidth = 8;
-      ctx.strokeStyle = '#d4a640';
-      ctx.stroke();
-      ctx.restore();
+      // Realistic layered crimson casino poker table
+      drawRealisticTable(ctx, w, h, 'casino_crimson', { cx, cy, rx, ry });
 
       drawText(ctx, `底池 ${Number(state.pot ?? 0)}`, cx, cy - 8, {
         size: 30,
@@ -145,7 +139,7 @@ export const ZjhView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
         bold: true,
       });
       drawText(ctx, `当前注 ${Number(state.stake ?? 10)}（看牌后翻倍）`, cx, cy + 26, {
-        size: 17,
+        size: 16,
         color: 'rgba(255,255,255,0.88)',
         align: 'center',
       });
@@ -160,6 +154,7 @@ export const ZjhView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
       const oppSlots = slotsForCount(n);
 
       const cur = Number(state.current_seat ?? -1);
+      const dealerSeat = Number(state.dealer ?? -1);
       const winners = ((state.over ? state.winners : state.hand_winners ?? state.winners) as number[]) ?? [];
       const over = Boolean(state.over || state.sub_over);
 
@@ -205,50 +200,54 @@ export const ZjhView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
           }
         }
 
-        let bg = 'rgba(0,0,0,0.55)';
-        if (s === cur) bg = 'rgba(217, 166, 26, 0.85)';
-        else if (over && winners.includes(s)) bg = 'rgba(26, 153, 51, 0.85)';
-        else if (p.folded) bg = 'rgba(50, 50, 50, 0.78)';
+        const isActive = s === cur && !over;
+        const isWin = over && winners.includes(s);
+        let bg = 'rgba(10, 16, 24, 0.84)';
+        if (isActive) bg = 'rgba(180, 128, 18, 0.88)';
+        else if (isWin) bg = 'rgba(20, 118, 56, 0.88)';
+        else if (p.folded) bg = 'rgba(32, 34, 40, 0.75)';
 
         ctx.save();
+        roundRectPath(ctx, bx, by, boxW, boxH, 12);
         ctx.fillStyle = bg;
-        ctx.fillRect(bx, by, boxW, boxH);
-        ctx.strokeStyle = s === cur ? '#ffe066' : 'rgba(255,255,255,0.18)';
-        ctx.lineWidth = s === cur ? 2 : 1;
-        ctx.strokeRect(bx, by, boxW, boxH);
+        ctx.fill();
+        ctx.strokeStyle = isActive ? '#ffe066' : isWin ? '#7cfc9a' : 'rgba(255,255,255,0.22)';
+        ctx.lineWidth = isActive ? 2.2 : 1.2;
+        ctx.stroke();
 
-        drawText(ctx, nm(names, s) + (s === mySeat ? '（你）' : ''), bx + 8, by + 21, {
-          size: 15,
+        const avR = isMe ? 23 : 20;
+        const avCx = bx + 12 + avR;
+        const avCy = by + boxH / 2;
+        drawCartoonAvatar(ctx, avCx, avCy, avR, avatarSeedForSeat(s, nm(names, s)), {
+          active: isActive,
+          isSelf: isMe,
+          winner: isWin,
+          dimmed: Boolean(p.folded),
+          badge: s === dealerSeat ? '庄' : undefined,
+        });
+
+        const tx = avCx + avR + 10;
+        const maxTw = Math.max(40, bx + boxW - tx - 8);
+        drawText(ctx, nm(names, s) + (s === mySeat ? '（你）' : ''), tx, by + 23, {
+          size: 14,
           color: '#ffffff',
           bold: true,
-          maxWidth: boxW - 36,
+          maxWidth: maxTw,
         });
-        if (s === Number(state.dealer ?? -1)) {
-          ctx.beginPath();
-          ctx.arc(bx + boxW - 15, by + 15, 10, 0, Math.PI * 2);
-          ctx.fillStyle = '#ffffff';
-          ctx.fill();
-          drawText(ctx, '庄', bx + boxW - 15, by + 16, {
-            size: 12,
-            color: '#111111',
-            align: 'center',
-            baseline: 'middle',
-            bold: true,
-          });
-        }
-        drawText(ctx, `筹码 ${Number(p.chips ?? 0)}  已下 ${Number(p.paid ?? 0)}`, bx + 8, by + 44, {
-          size: 14,
+        drawText(ctx, `筹码 ${Number(p.chips ?? 0)} 已下${Number(p.paid ?? 0)}`, tx, by + 46, {
+          size: 13,
           color: '#ffe066',
-          maxWidth: boxW - 16,
+          bold: true,
+          maxWidth: maxTw,
         });
         let tag = String(p.act ?? '');
         if (!p.folded && !over) {
           tag = (p.seen ? '已看牌 ' : '闷牌 ') + tag;
         }
-        drawText(ctx, tag, bx + 8, by + 68, {
-          size: 13,
+        drawText(ctx, tag, tx, by + 69, {
+          size: 12.5,
           color: 'rgba(255,255,255,0.88)',
-          maxWidth: boxW - 16,
+          maxWidth: maxTw,
         });
         ctx.restore();
 

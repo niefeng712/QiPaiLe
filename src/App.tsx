@@ -4,6 +4,7 @@ import { Sfx } from './audio/Sfx';
 import { FxLayer, type FxLayerHandle } from './components/FxLayer';
 import { GameCard } from './components/GameCard';
 import { GameViewSwitch, getStatusText } from './games/GameViewSwitch';
+import { CartoonAvatar, avatarSeedForSeat } from './games/avatarCanvas';
 import { CHAT_PHRASES, Net } from './net/NetClient';
 import {
   CATS,
@@ -1240,6 +1241,12 @@ export function App() {
                       key={idx}
                       className="flex flex-wrap items-center gap-2.5 rounded-lg bg-[#112d58] border border-[#295490] px-3 py-2"
                     >
+                      <CartoonAvatar
+                        seed={avatarSeedForSeat(idx, s.name)}
+                        size={30}
+                        isSelf={idx === mySeat}
+                        dimmed={s.kind === 'empty'}
+                      />
                       <span className="w-16 text-base font-semibold text-[#9ec7ff]">
                         座位{idx + 1}
                       </span>
@@ -1573,10 +1580,15 @@ export function App() {
                     return (
                       <span
                         key={idx}
-                        className={`flex items-center gap-1 ${
+                        className={`flex items-center gap-1.5 ${
                           idx === mySeat ? 'text-[#ffe066] font-bold' : 'text-white/90'
                         }`}
                       >
+                        <CartoonAvatar
+                          seed={avatarSeedForSeat(idx, s.name)}
+                          size={20}
+                          isSelf={idx === mySeat}
+                        />
                         <span>{s.name}:</span>
                         <span className={tot > 0 ? 'text-[#7bed9f]' : tot < 0 ? 'text-[#ff7675]' : 'text-white'}>
                           {tot > 0 ? `+${tot}` : tot}分
@@ -1608,7 +1620,7 @@ export function App() {
 
           {/* Game board / table viewport */}
           {snap.room && (
-            <div className="flex-1 min-h-0 relative rounded-xl overflow-hidden border border-[#234a80]/60 bg-[#0d3b27]">
+            <div className="flex-1 min-h-0 relative rounded-xl overflow-hidden border border-[#234a80]/60 bg-[#1a0f08]">
               <GameViewSwitch
                 gameId={String(snap.state.game_id ?? snap.room.game_id)}
                 state={snap.state}

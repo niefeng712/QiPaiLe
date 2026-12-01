@@ -2,6 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Net } from '../net/NetClient';
 import { legalFrom, pieceName } from '../shared/games/xiangqi/XqRules';
 import type { PokerViewProps } from './DoudizhuView';
+import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
+import { roundRectPath } from './pokerCardCanvas';
+import { drawRealisticTable } from './tableSurfaceCanvas';
 import { drawText, useHiDpiCanvas } from './useCanvas';
 
 function nm(n: string[], i: number): string {
@@ -103,6 +106,7 @@ export const XiangqiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) 
       const oy = topH + 4 + (availH - 10 * c) / 2 + c / 2;
       const flip = mySide() < 0;
       geomRef.current = { ox, oy, c, flip };
+      drawRealisticTable(ctx, w, h, 'wood_desk');
 
       const mw = (state.match_wins as Record<string, number>) ?? {};
       const cur = Number(state.current_seat ?? -1);
@@ -110,23 +114,36 @@ export const XiangqiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) 
 
       // QQ Navy & Gold player & capture panel
       if (compact) {
+        ctx.save();
+        roundRectPath(ctx, 6, 4, w - 12, 46, 10);
         ctx.fillStyle = 'rgba(10, 31, 62, 0.92)';
-        ctx.fillRect(6, 4, w - 12, 46);
+        ctx.fill();
         ctx.strokeStyle = '#2c5997';
         ctx.lineWidth = 1.5;
-        ctx.strokeRect(6, 4, w - 12, 46);
-        drawText(ctx, `红：${nm(names, rs)} (${Number(mw[String(rs)] ?? 0)})`, 14, 24, {
-          size: 13,
+        ctx.stroke();
+        ctx.restore();
+        drawCartoonAvatar(ctx, 25, 27, 13, avatarSeedForSeat(rs, nm(names, rs)), {
+          active: cur === rs && !state.over && !state.sub_over,
+          isSelf: rs === mySeat,
+          ringColor: '#ef4444',
+        });
+        drawText(ctx, `红:${nm(names, rs)} (${Number(mw[String(rs)] ?? 0)})`, 43, 24, {
+          size: 12.5,
           color: cur === rs ? '#ffe066' : '#ff998a',
           bold: cur === rs,
-          maxWidth: (w - 40) / 2,
+          maxWidth: (w - 110) / 2,
         });
-        drawText(ctx, `黑：${nm(names, bs)} (${Number(mw[String(bs)] ?? 0)})`, w - 14, 24, {
-          size: 13,
+        drawCartoonAvatar(ctx, w - 25, 27, 13, avatarSeedForSeat(bs, nm(names, bs)), {
+          active: cur === bs && !state.over && !state.sub_over,
+          isSelf: bs === mySeat,
+          ringColor: '#475569',
+        });
+        drawText(ctx, `黑:${nm(names, bs)} (${Number(mw[String(bs)] ?? 0)})`, w - 43, 24, {
+          size: 12.5,
           color: cur === bs ? '#ffe066' : '#d8e8ff',
           bold: cur === bs,
           align: 'right',
-          maxWidth: (w - 40) / 2,
+          maxWidth: (w - 110) / 2,
         });
         drawText(
           ctx,
@@ -143,11 +160,14 @@ export const XiangqiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) 
       } else {
         const pw = 226;
         const ph = 310;
+        ctx.save();
+        roundRectPath(ctx, 6, 6, pw, ph, 12);
         ctx.fillStyle = 'rgba(10, 31, 62, 0.92)';
-        ctx.fillRect(6, 6, pw, ph);
+        ctx.fill();
         ctx.strokeStyle = '#2c5997';
         ctx.lineWidth = 1.5;
-        ctx.strokeRect(6, 6, pw, ph);
+        ctx.stroke();
+        ctx.restore();
 
         drawText(ctx, 'QQ中国象棋', 16, 30, {
           size: 16,
@@ -169,35 +189,36 @@ export const XiangqiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) 
 
         const cards = [
           { seat: rs, label: '红方（先手）', col: '#ef4444', key: '1', capTitle: '红方吃子：', y: 48 },
-          { seat: bs, label: '黑方（后手）', col: '#1f2937', key: '-1', capTitle: '黑方吃子：', y: 174 },
+          { seat: bs, label: '黑方（后手）', col: '#334155', key: '-1', capTitle: '黑方吃子：', y: 174 },
         ];
         for (const card of cards) {
           const active = cur === card.seat && !state.over && !state.sub_over;
+          ctx.save();
+          roundRectPath(ctx, 12, card.y, pw - 12, 114, 9);
           ctx.fillStyle = active ? 'rgba(243, 182, 45, 0.14)' : 'rgba(19, 52, 102, 0.58)';
-          ctx.fillRect(12, card.y, pw - 12, 114);
+          ctx.fill();
           if (active) {
             ctx.strokeStyle = '#ffe066';
             ctx.lineWidth = 1.5;
-            ctx.strokeRect(12, card.y, pw - 12, 114);
+            ctx.stroke();
           }
-          ctx.beginPath();
-          ctx.arc(30, card.y + 24, 10, 0, Math.PI * 2);
-          ctx.fillStyle = '#f7e7c4';
-          ctx.fill();
-          ctx.strokeStyle = card.col;
-          ctx.lineWidth = 2;
-          ctx.stroke();
+          ctx.restore();
+          drawCartoonAvatar(ctx, 34, card.y + 27, 15.5, avatarSeedForSeat(card.seat, nm(names, card.seat)), {
+            active,
+            isSelf: card.seat === mySeat,
+            ringColor: card.col,
+          });
 
-          drawText(ctx, `${nm(names, card.seat)}${card.seat === mySeat ? '（你）' : ''}`, 46, card.y + 23, {
+          drawText(ctx, `${nm(names, card.seat)}${card.seat === mySeat ? '（你）' : ''}`, 56, card.y + 23, {
             size: 14,
             color: active ? '#ffe066' : '#ffffff',
             bold: active,
-            maxWidth: 168,
+            maxWidth: 158,
           });
-          drawText(ctx, `${card.label} · 胜 ${Number(mw[String(card.seat)] ?? 0)} 盘`, 46, card.y + 42, {
+          drawText(ctx, `${card.label} · 胜 ${Number(mw[String(card.seat)] ?? 0)} 盘`, 56, card.y + 42, {
             size: 12,
             color: '#9dbfe9',
-            maxWidth: 168,
+            maxWidth: 158,
           });
           const arr = cap[card.key] ?? [];
           drawText(ctx, card.capTitle, 18, card.y + 66, {
@@ -223,11 +244,13 @@ export const XiangqiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) 
         return [ox + x * c, oy + y * c];
       };
 
-      // Board
+      // Board sitting cleanly on wood desk with drop shadow
       const bx = ox - c * 0.6;
       const by = oy - c * 0.6;
       const bw = c * 9.2;
       const bh = c * 10.2;
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      ctx.fillRect(bx + 4, by + 6, bw, bh);
       ctx.fillStyle = '#e3b870';
       ctx.fillRect(bx, by, bw, bh);
       ctx.strokeStyle = '#8a5a2b';

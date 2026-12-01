@@ -2,7 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Net } from '../net/NetClient';
 import { SOL_RANK_TXT, solIsRed, solRank, solSuit } from '../shared/games/solitaire/SolitaireLogic';
 import type { PokerViewProps } from './DoudizhuView';
+import { CartoonAvatar, avatarSeedForSeat } from './avatarCanvas';
 import { drawCardBack, drawPokerCard, type SuitIndex } from './pokerCardCanvas';
+import { drawRealisticTable } from './tableSurfaceCanvas';
 import { drawText, useHiDpiCanvas } from './useCanvas';
 
 export function solitaireStatusText(s: Record<string, unknown>): string {
@@ -44,8 +46,7 @@ const WinWaterfallOverlay: React.FC = () => {
       canvas.width = Math.max(1, Math.floor(rect.width * dpr));
       canvas.height = Math.max(1, Math.floor(rect.height * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.fillStyle = '#008000';
-      ctx.fillRect(0, 0, rect.width, rect.height);
+      drawRealisticTable(ctx, rect.width, rect.height, 'classic_baize');
     };
     resize();
 
@@ -105,7 +106,7 @@ const WinWaterfallOverlay: React.FC = () => {
   return <canvas ref={ref} className="absolute inset-0 w-full h-full pointer-events-none" />;
 };
 
-export const SolitaireView: React.FC<PokerViewProps> = ({ state }) => {
+export const SolitaireView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
   const [sel, setSel] = useState<Selection | null>(null);
   const [hintBox, setHintBox] = useState<{ from: string; fromIdx: number; to: string; toIdx: number } | null>(null);
   const hitsRef = useRef<HitArea[]>([]);
@@ -170,8 +171,7 @@ export const SolitaireView: React.FC<PokerViewProps> = ({ state }) => {
   const canvasRef = useHiDpiCanvas(
     (ctx, w, h) => {
       hitsRef.current = [];
-      ctx.fillStyle = '#008000';
-      ctx.fillRect(0, 0, w, h);
+      drawRealisticTable(ctx, w, h, 'classic_baize');
 
       const cw = Math.max(46, Math.min((w - 84) / 7.8, h * 0.2, 100));
       const ch = cw * 1.4;
@@ -482,6 +482,11 @@ export const SolitaireView: React.FC<PokerViewProps> = ({ state }) => {
         style={{ backgroundColor: '#ece9d8' }}
       >
         <div className="flex items-center gap-2 font-bold">
+          <CartoonAvatar
+            seed={avatarSeedForSeat(Math.max(0, mySeat), names[Math.max(0, mySeat)])}
+            size={20}
+            isSelf
+          />
           <span>🂡 纸牌 (Solitaire)</span>
           <span className="text-[#555] font-normal">每次翻{drawCount}张 · 得分 {Number(state.score ?? 0)} · 步数 {Number(state.moves ?? 0)}</span>
         </div>

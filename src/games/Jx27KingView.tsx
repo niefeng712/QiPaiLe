@@ -18,7 +18,9 @@ import {
   trumpText,
 } from '../shared/games/tuolaji/Jx27KingRules';
 import type { PokerViewProps } from './DoudizhuView';
-import { drawCardBack, drawPokerCard, type SuitIndex } from './pokerCardCanvas';
+import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
+import { drawCardBack, drawPokerCard, roundRectPath, type SuitIndex } from './pokerCardCanvas';
+import { drawRealisticTable } from './tableSurfaceCanvas';
 import { drawText, useHiDpiCanvas } from './useCanvas';
 
 function nm(names: string[], i: number): string {
@@ -205,6 +207,7 @@ export const Jx27KingView: React.FC<PokerViewProps> = ({ state, mySeat, names })
   const canvasRef = useHiDpiCanvas(
     (ctx, w, h, now) => {
       hitsRef.current = [];
+      drawRealisticTable(ctx, w, h, 'card_felt');
       const me = mySeat >= 0 ? mySeat : 0;
       const cur = Number(state.current_seat ?? -1);
       const counts = (state.counts as number[]) ?? Array(nPlayers).fill(0);
@@ -230,8 +233,12 @@ export const Jx27KingView: React.FC<PokerViewProps> = ({ state, mySeat, names })
 
       // Top-left info panel
       ctx.save();
-      ctx.fillStyle = 'rgba(0,0,0,0.38)';
-      ctx.fillRect(12, 6, 316, 138);
+      roundRectPath(ctx, 14, 10, 316, 136, 12);
+      ctx.fillStyle = 'rgba(8, 18, 28, 0.74)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
       const tr = effectiveTrump;
       let tt = trumpText(tr);
       if (ph === 'declare' && tr !== -2) tt += '（亮主中）';
@@ -298,20 +305,30 @@ export const Jx27KingView: React.FC<PokerViewProps> = ({ state, mySeat, names })
       };
 
       const drawBox = (s: number, px: number, py: number) => {
+        const isActive = s === cur && !state.over && !state.sub_over;
         ctx.save();
-        ctx.fillStyle = s === cur ? 'rgba(255, 217, 51, 0.35)' : 'rgba(0, 0, 0, 0.35)';
-        ctx.fillRect(px, py, 244, 126);
-        drawText(ctx, nm(names, s), px + 10, py + 28, { size: 19, color: '#fff', bold: true, maxWidth: 224 });
+        roundRectPath(ctx, px, py, 246, 126, 12);
+        ctx.fillStyle = isActive ? 'rgba(180, 128, 18, 0.42)' : 'rgba(8, 18, 28, 0.72)';
+        ctx.fill();
+        ctx.strokeStyle = isActive ? '#ffe066' : 'rgba(255,255,255,0.18)';
+        ctx.lineWidth = isActive ? 2 : 1.2;
+        ctx.stroke();
+
+        drawCartoonAvatar(ctx, px + 30, py + 31, 19, avatarSeedForSeat(s, nm(names, s)), {
+          active: isActive,
+          badge: s === dl ? '庄' : undefined,
+        });
+        drawText(ctx, nm(names, s), px + 58, py + 28, { size: 17, color: '#fff', bold: true, maxWidth: 180 });
         const sameTeam = is3p ? dl >= 0 && s !== dl && me !== dl : s % 2 === me % 2;
-        drawText(ctx, roleTag(s), px + 10, py + 54, {
-          size: 16,
+        drawText(ctx, roleTag(s), px + 58, py + 51, {
+          size: 14.5,
           color: s === dl ? '#ffe066' : sameTeam ? '#8fd3ff' : '#ffb3a7',
           bold: true,
-          maxWidth: 224,
+          maxWidth: 180,
         });
         const cnt = Number(counts[s] ?? 0);
-        drawCardBack(ctx, px + 10, py + 66, 36, 50, 'blue');
-        drawText(ctx, `${cnt} 张`, px + 56, py + 94, { size: 21, color: '#ffffff', bold: true });
+        drawCardBack(ctx, px + 14, py + 66, 34, 48, 'blue');
+        drawText(ctx, `${cnt} 张`, px + 58, py + 94, { size: 20, color: '#ffffff', bold: true });
         if (ph === 'bid' && bidSays[s]) {
           drawText(ctx, bidSays[s], px + 132, py + 94, { size: 17, color: '#ffe066', bold: true });
         } else {
@@ -322,7 +339,7 @@ export const Jx27KingView: React.FC<PokerViewProps> = ({ state, mySeat, names })
         }
         const vl = voidLabel(s);
         if (vl) {
-          drawText(ctx, vl, px + 56, py + 116, {
+          drawText(ctx, vl, px + 58, py + 116, {
             size: 14,
             color: noTrumpArr[s] ? '#ff7b7b' : '#ffd166',
             bold: true,
@@ -335,15 +352,15 @@ export const Jx27KingView: React.FC<PokerViewProps> = ({ state, mySeat, names })
       if (is3p) {
         const right = (me + 1) % 3;
         const left = (me + 2) % 3;
-        drawBox(left, 12, 152);
-        drawBox(right, w - 256, 152);
+        drawBox(left, 14, 152);
+        drawBox(right, w - 260, 152);
       } else {
         const right = (me + 1) % 4;
         const top = (me + 2) % 4;
         const left = (me + 3) % 4;
-        drawBox(top, w / 2 - 122, 6);
-        drawBox(left, 12, 152);
-        drawBox(right, w - 256, 152);
+        drawBox(top, w / 2 - 123, 10);
+        drawBox(left, 14, 152);
+        drawBox(right, w - 260, 152);
       }
 
       const rowWidth = (count: number, rw: number) => {
@@ -480,11 +497,16 @@ export const Jx27KingView: React.FC<PokerViewProps> = ({ state, mySeat, names })
       }
 
       const selfVoid = voidLabel(me);
-      drawText(ctx, `${nm(names, me)}（${roleTag(me)}）  ${hand.length}张${selfVoid ? '  ' + selfVoid : ''}`, 16, h - ch - 36, {
-        size: 19,
+      drawCartoonAvatar(ctx, 32, h - ch - 40, 16, avatarSeedForSeat(me, nm(names, me)), {
+        active: cur === me && !state.over && !state.sub_over,
+        isSelf: true,
+        badge: me === dl ? '庄' : undefined,
+      });
+      drawText(ctx, `${nm(names, me)}（${roleTag(me)}）  ${hand.length}张${selfVoid ? '  ' + selfVoid : ''}`, 56, h - ch - 35, {
+        size: 18,
         color: cur === me ? '#ffe066' : '#ffffff',
         bold: true,
-        maxWidth: w - 32,
+        maxWidth: w - 72,
       });
 
       const n = hand.length;

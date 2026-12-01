@@ -2,7 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Net } from '../net/NetClient';
 import { FC_RANK_TXT, fcIsRed, fcRank, fcSuit } from '../shared/games/freecell/FreecellLogic';
 import type { PokerViewProps } from './DoudizhuView';
+import { CartoonAvatar, avatarSeedForSeat } from './avatarCanvas';
 import { drawPokerCard, type SuitIndex } from './pokerCardCanvas';
+import { drawRealisticTable } from './tableSurfaceCanvas';
 import { drawText, useHiDpiCanvas } from './useCanvas';
 
 export function freecellStatusText(s: Record<string, unknown>): string {
@@ -108,7 +110,7 @@ function drawKingBox(
   ctx.restore();
 }
 
-export const FreecellView: React.FC<PokerViewProps> = ({ state }) => {
+export const FreecellView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
   const [sel, setSel] = useState<Selection | null>(null);
   const [hintBox, setHintBox] = useState<{ from: string; fromIdx: number; to: string; toIdx: number } | null>(null);
   const [gazeSide, setGazeSide] = useState<'left' | 'right'>('left');
@@ -174,8 +176,7 @@ export const FreecellView: React.FC<PokerViewProps> = ({ state }) => {
   const canvasRef = useHiDpiCanvas(
     (ctx, w, h) => {
       hitsRef.current = [];
-      ctx.fillStyle = '#008000';
-      ctx.fillRect(0, 0, w, h);
+      drawRealisticTable(ctx, w, h, 'classic_baize');
 
       const kingSpace = Math.max(40, Math.min(62, w * 0.065));
       const cw = Math.max(42, Math.min((w - kingSpace - 88) / 8.8, h * 0.18, 90));
@@ -431,6 +432,11 @@ export const FreecellView: React.FC<PokerViewProps> = ({ state }) => {
         style={{ backgroundColor: '#ece9d8' }}
       >
         <div className="flex items-center gap-2 font-bold">
+          <CartoonAvatar
+            seed={avatarSeedForSeat(Math.max(0, mySeat), names[Math.max(0, mySeat)])}
+            size={20}
+            isSelf
+          />
           <span>👑 空当接龙 (FreeCell)</span>
           <span className="text-[#555] font-normal">· 剩余牌数: {remaining} · 步数: {Number(state.moves ?? 0)}</span>
         </div>

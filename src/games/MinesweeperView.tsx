@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Net } from '../net/NetClient';
 import type { PokerViewProps } from './DoudizhuView';
+import { CartoonAvatar, avatarSeedForSeat } from './avatarCanvas';
 import { useHiDpiCanvas } from './useCanvas';
 
 export function minesweeperStatusText(s: Record<string, unknown>): string {
@@ -170,7 +171,7 @@ function drawPixelMine(ctx: CanvasRenderingContext2D, x: number, y: number, cs: 
   ctx.restore();
 }
 
-export const MinesweeperView: React.FC<PokerViewProps> = ({ state }) => {
+export const MinesweeperView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
   const [pressing, setPressing] = useState(false);
   const [flagMode, setFlagMode] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -388,7 +389,9 @@ export const MinesweeperView: React.FC<PokerViewProps> = ({ state }) => {
   return (
     <div
       className="w-full h-full flex flex-col items-center justify-center p-2 md:p-4 select-none overflow-hidden"
-      style={{ backgroundColor: '#1f4f38' }}
+      style={{
+        background: 'radial-gradient(ellipse at center, #5c3419 0%, #3a1f0e 65%, #1d0e06 100%)',
+      }}
       onClick={() => menuOpen && setMenuOpen(false)}
     >
       {/* Classic Windows 98/XP Minesweeper Window Frame */}
@@ -408,6 +411,11 @@ export const MinesweeperView: React.FC<PokerViewProps> = ({ state }) => {
           style={{ background: 'linear-gradient(90deg, #000080, #1084d0)' }}
         >
           <div className="flex items-center gap-1.5">
+            <CartoonAvatar
+              seed={avatarSeedForSeat(Math.max(0, mySeat), names[Math.max(0, mySeat)])}
+              size={20}
+              isSelf
+            />
             <span className="inline-block w-3.5 h-3.5 bg-[#c0c0c0] text-black text-[10px] leading-[14px] text-center font-black border border-white">
               💣
             </span>
