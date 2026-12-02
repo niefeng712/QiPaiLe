@@ -1,6 +1,10 @@
 appId: com.niefeng712.qipaile
 productName: QiPaiLe
 copyright: Copyright © 2026 QiPaiLe
+electronVersion: 33.4.0
+npmRebuild: false
+nodeGypRebuild: false
+buildDependenciesFromSource: false
 directories:
   output: release-win
   buildResources: build-assets
@@ -8,6 +12,7 @@ files:
   - dist/**/*
   - electron/**/*
   - package.json
+  - '!node_modules/**/*'
 extraMetadata:
   main: electron/main.cjs
   description: 棋牌乐：经典单机与联机棋牌休闲游戏合集

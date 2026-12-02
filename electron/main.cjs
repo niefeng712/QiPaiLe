@@ -8,8 +8,8 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 820,
-    minWidth: 960,
-    minHeight: 640,
+    minWidth: 420,
+    minHeight: 360,
     title: '棋牌乐',
     backgroundColor: '#052417',
     icon: path.join(__dirname, 'icon.png'),

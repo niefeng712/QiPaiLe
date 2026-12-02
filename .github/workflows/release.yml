@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - master
     tags:
       - 'v*'
   workflow_dispatch:
@@ -87,7 +88,7 @@ jobs:
           node-version: 22
 
       - name: Install dependencies
-        run: npm install
+        run: npm install --no-audit --no-fund
 
       - name: Set build version
         run: npm version "${{ needs.prepare-version.outputs.version }}" --no-git-tag-version --allow-same-version
@@ -96,12 +97,29 @@ jobs:
         run: npm run build
 
       - name: Install Electron packager
-        run: npm install --no-save electron@33.4.0 electron-builder@25.1.8
+        run: npm install --no-save --no-audit --no-fund --legacy-peer-deps electron@33.4.0 electron-builder@25.1.8
+
+      - name: Prepare minimal Electron package manifest
+        shell: bash
+        run: |
+          node -e '
+            const fs = require("fs");
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            pkg.dependencies = {};
+            pkg.devDependencies = { electron: "33.4.0" };
+            fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2));
+          '
 
       - name: Package Windows EXE
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: npx electron-builder --win --x64 --config electron-builder.yml --publish never
+
+      - name: Verify Windows EXE output
+        shell: pwsh
+        run: |
+          Get-ChildItem -Path release-win -Filter *.exe | Format-Table Name, Length
+          if ((Get-ChildItem -Path release-win -Filter *.exe).Count -eq 0) { throw "No EXE generated" }
 
       - name: Upload Windows EXE artifacts
         uses: actions/upload-artifact@v4
@@ -128,14 +146,17 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
       - name: Install dependencies
-        run: npm install
+        run: npm install --no-audit --no-fund
 
       - name: Build web bundle
         run: npm run build
 
       - name: Install Capacitor Android
-        run: npm install --no-save @capacitor/core@6.2.1 @capacitor/cli@6.2.1 @capacitor/android@6.2.1
+        run: npm install --no-save --no-audit --no-fund --legacy-peer-deps @capacitor/core@6.2.1 @capacitor/cli@6.2.1 @capacitor/android@6.2.1
 
       - name: Add Android platform
         run: npx cap add android
@@ -195,16 +216,30 @@ jobs:
       - prepare-version
       - build-windows
       - build-android
+    if: ${{ !cancelled() && needs.prepare-version.result == 'success' && (needs.build-windows.result == 'success' || needs.build-android.result == 'success') }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Download build artifacts
+      - name: Download Windows EXE artifact
+        if: ${{ needs.build-windows.result == 'success' }}
         uses: actions/download-artifact@v4
         with:
+          name: windows-exe
           path: release-files
-          merge-multiple: true
+
+      - name: Download Android APK artifact
+        if: ${{ needs.build-android.result == 'success' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: android-apk
+          path: release-files
+
+      - name: Verify release files
+        run: |
+          ls -la release-files
+          test -n "$(ls -A release-files)"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
