@@ -3,6 +3,7 @@ import { Net } from '../net/NetClient';
 import { ZJH_RANK_TXT, zjhRank, zjhSuit } from '../shared/games/zhajinhua/ZjhLogic';
 import type { PokerViewProps } from './DoudizhuView';
 import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
+import { drawLacqueredSeatBox, drawStackedCasinoChips } from './casinoChipCanvas';
 import { drawCardBack, drawPokerCard, roundRectPath, type SuitIndex } from './pokerCardCanvas';
 import { drawRealisticTable } from './tableSurfaceCanvas';
 import { drawText, useHiDpiCanvas } from './useCanvas';
@@ -132,17 +133,29 @@ export const ZjhView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
       // Realistic layered crimson casino poker table
       drawRealisticTable(ctx, w, h, 'casino_crimson', { cx, cy, rx, ry });
 
-      drawText(ctx, `底池 ${Number(state.pot ?? 0)}`, cx, cy - 8, {
-        size: 30,
+      const potVal = Number(state.pot ?? 0);
+      ctx.save();
+      roundRectPath(ctx, cx - 138, cy - 36, 276, 78, 14);
+      ctx.fillStyle = 'rgba(18, 6, 12, 0.72)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 224, 102, 0.45)';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      if (potVal > 0) {
+        drawStackedCasinoChips(ctx, cx - 94, cy + 4, potVal, { radius: 14 });
+      }
+      drawText(ctx, `底池 ${potVal}`, potVal > 0 ? cx + 18 : cx, cy - 8, {
+        size: 28,
         color: '#ffe066',
         align: 'center',
         bold: true,
       });
-      drawText(ctx, `当前注 ${Number(state.stake ?? 10)}（看牌后翻倍）`, cx, cy + 26, {
-        size: 16,
+      drawText(ctx, `当前注 ${Number(state.stake ?? 10)}（看牌后翻倍）`, potVal > 0 ? cx + 18 : cx, cy + 23, {
+        size: 14.5,
         color: 'rgba(255,255,255,0.88)',
         align: 'center',
       });
+      ctx.restore();
 
       const slotsForCount = (cnt: number): Array<'top' | 'left-mid' | 'right-mid' | 'left-lower' | 'left-upper' | 'right-upper' | 'right-lower'> => {
         if (cnt <= 2) return ['top'];
@@ -202,18 +215,20 @@ export const ZjhView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
 
         const isActive = s === cur && !over;
         const isWin = over && winners.includes(s);
-        let bg = 'rgba(10, 16, 24, 0.84)';
-        if (isActive) bg = 'rgba(180, 128, 18, 0.88)';
-        else if (isWin) bg = 'rgba(20, 118, 56, 0.88)';
-        else if (p.folded) bg = 'rgba(32, 34, 40, 0.75)';
 
         ctx.save();
-        roundRectPath(ctx, bx, by, boxW, boxH, 12);
-        ctx.fillStyle = bg;
-        ctx.fill();
-        ctx.strokeStyle = isActive ? '#ffe066' : isWin ? '#7cfc9a' : 'rgba(255,255,255,0.22)';
-        ctx.lineWidth = isActive ? 2.2 : 1.2;
-        ctx.stroke();
+        drawLacqueredSeatBox(ctx, bx, by, boxW, boxH, {
+          active: isActive,
+          isSelf: isMe,
+          dimmed: Boolean(p.folded),
+          radius: 12,
+        });
+        if (isWin) {
+          roundRectPath(ctx, bx, by, boxW, boxH, 12);
+          ctx.strokeStyle = '#7cfc9a';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
 
         const avR = isMe ? 23 : 20;
         const avCx = bx + 12 + avR;
@@ -369,12 +384,10 @@ export const ZjhView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
       {callout && (
         <div className="pointer-events-none absolute top-3 inset-x-0 flex justify-center z-20 px-4">
           <div
-            className={`px-4 py-1.5 rounded-full font-bold text-sm shadow-lg border backdrop-blur-sm ${
-              callout.kind === 'bomb'
-                ? 'bg-amber-900/90 text-[#ffe066] border-[#ffe066]'
-                : callout.kind === 'danger'
-                  ? 'bg-red-900/90 text-red-100 border-red-400'
-                  : 'bg-black/80 text-[#ffe066] border-[#d9a521]/60'
+            className={`px-4 py-1.5 rounded-xl font-bold text-sm shadow-lg border ${
+              callout.kind === 'danger'
+                ? 'bg-red-950/95 text-red-100 border-red-400'
+                : 'qpl-callout text-[#ffe066]'
             }`}
           >
             {callout.text}
@@ -383,7 +396,7 @@ export const ZjhView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
       )}
       {ruleHint && !state.over && !state.sub_over && (
         <div className="pointer-events-none absolute inset-x-0 bottom-[68px] flex justify-center px-3 z-10">
-          <div className="px-3 py-1 rounded-lg bg-black/75 border border-white/15 text-[#ffe066] text-xs font-medium shadow">
+          <div className="px-3.5 py-1 rounded-lg bg-[#091830]/92 border border-[#ffe066]/35 text-[#ffe066] text-xs font-medium shadow">
             💡 {ruleHint}
           </div>
         </div>
@@ -395,10 +408,8 @@ export const ZjhView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
               key={idx}
               type="button"
               onClick={a.onClick}
-              className={`pointer-events-auto min-w-[116px] h-12 px-5 rounded-xl font-bold text-lg shadow-lg border whitespace-nowrap cursor-pointer ${
-                a.highlight
-                  ? 'bg-[#d9a521] hover:bg-[#e8b632] text-[#2b1d00] border-[#ffe066]'
-                  : 'bg-[#2b7a4f] hover:bg-[#35935f] text-white border-white/15'
+              className={`pointer-events-auto min-w-[116px] h-12 px-5 rounded-xl font-bold text-lg tabular-nums whitespace-nowrap cursor-pointer ${
+                a.highlight ? 'qpl-btn-gold' : 'qpl-btn-emerald'
               }`}
             >
               {a.label}

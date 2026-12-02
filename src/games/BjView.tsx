@@ -3,6 +3,7 @@ import { Net } from '../net/NetClient';
 import { BJ_RANK_TXT, bjRank, bjSuit } from '../shared/games/blackjack/BjLogic';
 import type { PokerViewProps } from './DoudizhuView';
 import { avatarSeedForSeat, drawCartoonAvatar, drawDealerAvatar } from './avatarCanvas';
+import { drawLacqueredSeatBox, drawStackedCasinoChips } from './casinoChipCanvas';
 import { drawCardBack, drawPokerCard, roundRectPath, type SuitIndex } from './pokerCardCanvas';
 import { drawRealisticTable, getBlackjackTableGeom } from './tableSurfaceCanvas';
 import { drawText, useHiDpiCanvas } from './useCanvas';
@@ -42,33 +43,6 @@ function fixNames(text: string, names: string[]): string {
     out = out.replaceAll(`座位${i + 1}`, nm(names, i)).replaceAll(`玩家${i + 1}`, nm(names, i));
   }
   return out;
-}
-
-function drawChipBadge(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, label: string) {
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  ctx.fillStyle = '#c92a2a';
-  ctx.fill();
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 2;
-  ctx.setLineDash([4, 3]);
-  ctx.stroke();
-  ctx.setLineDash([]);
-  ctx.beginPath();
-  ctx.arc(cx, cy, r * 0.7, 0, Math.PI * 2);
-  ctx.strokeStyle = '#ffe066';
-  ctx.lineWidth = 1.2;
-  ctx.stroke();
-  drawText(ctx, label, cx, cy + 0.5, {
-    size: Math.max(9.5, Math.round(r * 0.7)),
-    color: '#ffffff',
-    align: 'center',
-    baseline: 'middle',
-    bold: true,
-    maxWidth: r * 1.5,
-  });
-  ctx.restore();
 }
 
 export const BjView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
@@ -167,6 +141,24 @@ export const BjView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
         bold: true,
       });
 
+      // Decorative card shoe beside dealer on wider tables
+      if (w >= 560) {
+        const shoeW = Math.max(40, Math.round(cw * 0.72));
+        const shoeH = Math.max(54, Math.round(ch * 0.74));
+        const shoeX = Math.min(w - shoeW - 22, g.cx + Math.max(150, cw * 2.4));
+        const shoeY = g.dealerY + 4;
+        ctx.save();
+        roundRectPath(ctx, shoeX - 6, shoeY - 6, shoeW + 12, shoeH + 12, 8);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 224, 102, 0.34)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        drawCardBack(ctx, shoeX + 2, shoeY + 2, shoeW, shoeH, 'blue');
+        drawCardBack(ctx, shoeX, shoeY, shoeW, shoeH, 'blue');
+        ctx.restore();
+      }
+
       const drawFlipped = (key: string, x: number, y: number, rw: number, rh: number, c: number) => {
         const fe = easeOutCubic((now - (animRef.current.cardMs[key] ?? -100000)) / 220);
         const sx = Math.max(fe, 0.04);
@@ -186,17 +178,25 @@ export const BjView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
       if (d.length > 0) {
         let txt = dealerEnded ? `${dt} 点` : `明牌 ${dt} 点`;
         if (dt > 21) txt = `${dt} 点 爆牌`;
-        const pillW = Math.max(88, txt.length * 14 + 24);
+        const pillW = Math.max(96, txt.length * 14 + 28);
         const pillY = g.dealerY + ch + 7;
         ctx.save();
-        roundRectPath(ctx, g.cx - pillW / 2, pillY, pillW, 24, 12);
-        ctx.fillStyle = dt > 21 ? 'rgba(153, 27, 27, 0.88)' : 'rgba(10, 22, 16, 0.78)';
+        roundRectPath(ctx, g.cx - pillW / 2, pillY, pillW, 25, 8);
+        const pg = ctx.createLinearGradient(0, pillY, 0, pillY + 25);
+        if (dt > 21) {
+          pg.addColorStop(0, 'rgba(153, 27, 27, 0.94)');
+          pg.addColorStop(1, 'rgba(92, 14, 14, 0.96)');
+        } else {
+          pg.addColorStop(0, 'rgba(16, 40, 74, 0.92)');
+          pg.addColorStop(1, 'rgba(8, 22, 44, 0.95)');
+        }
+        ctx.fillStyle = pg;
         ctx.fill();
-        ctx.strokeStyle = dt > 21 ? '#fca5a5' : 'rgba(255, 224, 102, 0.55)';
+        ctx.strokeStyle = dt > 21 ? '#fca5a5' : 'rgba(255, 224, 102, 0.65)';
         ctx.lineWidth = 1.2;
         ctx.stroke();
-        drawText(ctx, txt, g.cx, pillY + 13, {
-          size: 14,
+        drawText(ctx, txt, g.cx, pillY + 13.5, {
+          size: 13.5,
           color: dt > 21 ? '#fecaca' : '#ffe066',
           align: 'center',
           baseline: 'middle',
@@ -238,14 +238,19 @@ export const BjView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
           const spotY = Math.round((zoneTop + g.cardZoneBottom) / 2);
           ctx.save();
           ctx.beginPath();
-          ctx.arc(seatCx, spotY - 10, 26, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
+          ctx.arc(seatCx, spotY - 10, 27, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.26)';
           ctx.fill();
           ctx.strokeStyle = p.has_bet ? '#ffe066' : 'rgba(232, 189, 88, 0.52)';
           ctx.lineWidth = p.has_bet ? 2.4 : 1.6;
           ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(seatCx, spotY - 10, 22, 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(255, 224, 102, 0.24)';
+          ctx.lineWidth = 1;
+          ctx.stroke();
           if (p.has_bet) {
-            drawChipBadge(ctx, seatCx, spotY - 10, 17, String(Number(p.bet ?? 0)));
+            drawStackedCasinoChips(ctx, seatCx, spotY - 7, Number(p.bet ?? 0), { radius: 15 });
             drawText(ctx, `已下注 ${Number(p.bet ?? 0)}`, seatCx, spotY + 29, {
               size: 13.5,
               color: '#ffe066',
@@ -255,7 +260,7 @@ export const BjView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
           } else {
             drawText(ctx, 'BET', seatCx, spotY - 9, {
               size: 12,
-              color: 'rgba(255, 224, 128, 0.55)',
+              color: 'rgba(255, 224, 128, 0.58)',
               align: 'center',
               baseline: 'middle',
               bold: true,
@@ -330,22 +335,18 @@ export const BjView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
         const railY = g.railTop + Math.round(curveDip * 0.25);
         const railH = g.railHeight;
         ctx.save();
-        roundRectPath(ctx, bx, railY, bw, railH, 11);
-        ctx.fillStyle = isTurn
-          ? 'rgba(180, 128, 18, 0.9)'
-          : anyWon && dealerEnded
-            ? 'rgba(20, 108, 56, 0.88)'
-            : 'rgba(13, 24, 38, 0.88)';
-        ctx.fill();
-        ctx.strokeStyle = isTurn
-          ? '#ffe066'
-          : anyWon && dealerEnded
-            ? '#7cfc9a'
-            : s === mySeat
-              ? 'rgba(251, 191, 36, 0.72)'
-              : 'rgba(255, 255, 255, 0.24)';
-        ctx.lineWidth = isTurn ? 2.2 : 1.3;
-        ctx.stroke();
+        drawLacqueredSeatBox(ctx, bx, railY, bw, railH, {
+          active: isTurn,
+          isSelf: s === mySeat,
+          dimmed: allLost && dealerEnded,
+          radius: 11,
+        });
+        if (anyWon && dealerEnded) {
+          roundRectPath(ctx, bx, railY, bw, railH, 11);
+          ctx.strokeStyle = '#7cfc9a';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
 
         const avR = Math.min(20, (railH - 12) / 2);
         const avCx = bx + 10 + avR;
@@ -430,12 +431,12 @@ export const BjView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
       {callout && (
         <div className="pointer-events-none absolute top-3 right-3 z-20 max-w-[320px]">
           <div
-            className={`px-3.5 py-1.5 rounded-xl font-bold text-sm shadow-lg border backdrop-blur-sm ${
+            className={`px-3.5 py-1.5 rounded-xl font-bold text-sm shadow-lg border ${
               callout.kind === 'danger'
-                ? 'bg-red-900/90 text-red-100 border-red-400'
+                ? 'bg-red-950/95 text-red-100 border-red-400'
                 : callout.kind === 'bomb'
-                  ? 'bg-amber-900/90 text-[#ffe066] border-[#ffe066]'
-                  : 'bg-black/80 text-[#ffe066] border-[#d9a521]/60'
+                  ? 'qpl-callout text-[#ffe066]'
+                  : 'qpl-callout text-[#ffe066]'
             }`}
           >
             {callout.text}
@@ -444,7 +445,7 @@ export const BjView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
       )}
       {ruleHint && !state.over && !state.sub_over && (
         <div className="pointer-events-none absolute inset-x-0 bottom-[68px] flex justify-center px-3 z-10">
-          <div className="px-3 py-1 rounded-lg bg-black/75 border border-white/15 text-[#ffe066] text-xs font-medium shadow">
+          <div className="px-3.5 py-1 rounded-lg bg-[#091830]/92 border border-[#ffe066]/35 text-[#ffe066] text-xs font-medium shadow-md">
             💡 {ruleHint}
           </div>
         </div>
@@ -458,10 +459,8 @@ export const BjView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
               disabled={a.disabled}
               title={a.title}
               onClick={a.onClick}
-              className={`pointer-events-auto min-w-[104px] h-12 px-5 rounded-xl font-bold text-lg shadow-lg border whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
-                a.highlight
-                  ? 'bg-[#d9a521] hover:bg-[#e8b632] text-[#2b1d00] border-[#ffe066]'
-                  : 'bg-[#2b7a4f] hover:bg-[#35935f] text-white border-white/15'
+              className={`pointer-events-auto min-w-[104px] h-12 px-5 rounded-xl font-bold text-lg tabular-nums whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                a.highlight ? 'qpl-btn-gold' : 'qpl-btn-emerald'
               }`}
             >
               {a.label}

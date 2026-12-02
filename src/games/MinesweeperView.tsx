@@ -60,15 +60,7 @@ const SevenSegDisplay: React.FC<{ value: number }> = ({ value }) => {
       ? `-${String(Math.abs(clamped)).padStart(2, '0')}`
       : String(clamped).padStart(3, '0');
   return (
-    <div
-      className="flex items-center gap-[3px] px-1.5 py-1 bg-black select-none"
-      style={{
-        borderTop: '2px solid #808080',
-        borderLeft: '2px solid #808080',
-        borderRight: '2px solid #ffffff',
-        borderBottom: '2px solid #ffffff',
-      }}
-    >
+    <div className="xp-bevel-in flex items-center gap-[3px] px-1.5 py-1 bg-[#0a0404] select-none shadow-inner">
       {str.split('').map((ch, idx) => (
         <SevenSegDigit key={idx} ch={ch} />
       ))}
@@ -248,16 +240,31 @@ export const MinesweeperView: React.FC<PokerViewProps> = ({ state, mySeat, names
               ctx.fillText(String(num), x + cs / 2, y + cs / 2 + 1);
             }
           } else {
-            // Classic 3D raised Windows button tile
-            ctx.fillStyle = '#c0c0c0';
+            // Classic 3D raised Windows button tile with clean 45° mitered bevels
+            ctx.fillStyle = '#c4c4c4';
             ctx.fillRect(x, y, cs, cs);
             const bv = cs >= 26 ? 2.5 : 2;
             ctx.fillStyle = '#ffffff';
-            ctx.fillRect(x, y, cs, bv);
-            ctx.fillRect(x, y, bv, cs);
-            ctx.fillStyle = '#808080';
-            ctx.fillRect(x, y + cs - bv, cs, bv);
-            ctx.fillRect(x + cs - bv, y, bv, cs);
+            ctx.beginPath();
+            ctx.moveTo(x, y + cs);
+            ctx.lineTo(x, y);
+            ctx.lineTo(x + cs, y);
+            ctx.lineTo(x + cs - bv, y + bv);
+            ctx.lineTo(x + bv, y + bv);
+            ctx.lineTo(x + bv, y + cs - bv);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.fillStyle = '#787878';
+            ctx.beginPath();
+            ctx.moveTo(x + cs, y);
+            ctx.lineTo(x + cs, y + cs);
+            ctx.lineTo(x, y + cs);
+            ctx.lineTo(x + bv, y + cs - bv);
+            ctx.lineTo(x + cs - bv, y + cs - bv);
+            ctx.lineTo(x + cs - bv, y + bv);
+            ctx.closePath();
+            ctx.fill();
 
             if (st === 1) {
               drawPixelFlag(ctx, x, y, cs);
@@ -395,16 +402,7 @@ export const MinesweeperView: React.FC<PokerViewProps> = ({ state, mySeat, names
       onClick={() => menuOpen && setMenuOpen(false)}
     >
       {/* Classic Windows 98/XP Minesweeper Window Frame */}
-      <div
-        className="flex flex-col w-full max-w-[960px] h-full max-h-[680px] text-black shadow-2xl"
-        style={{
-          backgroundColor: '#c0c0c0',
-          borderTop: '3px solid #ffffff',
-          borderLeft: '3px solid #ffffff',
-          borderRight: '3px solid #808080',
-          borderBottom: '3px solid #808080',
-        }}
-      >
+      <div className="xp-bevel-out flex flex-col w-full max-w-[960px] h-full max-h-[680px] text-black">
         {/* Classic Windows Title Bar */}
         <div
           className="flex items-center justify-between px-2 py-1 text-white text-sm font-bold shrink-0"
@@ -427,10 +425,7 @@ export const MinesweeperView: React.FC<PokerViewProps> = ({ state, mySeat, names
         </div>
 
         {/* Classic Menu Bar */}
-        <div
-          className="relative flex items-center gap-2 px-2 py-0.5 text-xs border-b border-[#808080] shrink-0"
-          style={{ backgroundColor: '#ece9d8' }}
-        >
+        <div className="xp-ribbon relative flex items-center gap-2 px-2 py-0.5 text-xs shrink-0">
           <button
             type="button"
             onClick={(e) => {
@@ -481,14 +476,8 @@ export const MinesweeperView: React.FC<PokerViewProps> = ({ state, mySeat, names
           {menuOpen && (
             <div
               onClick={(e) => e.stopPropagation()}
-              className="absolute left-2 top-full z-20 w-44 py-1 text-xs text-black shadow-lg"
-              style={{
-                backgroundColor: '#ece9d8',
-                borderTop: '2px solid #ffffff',
-                borderLeft: '2px solid #ffffff',
-                borderRight: '2px solid #808080',
-                borderBottom: '2px solid #808080',
-              }}
+              className="xp-bevel-out absolute left-2 top-full z-20 w-44 py-1 text-xs text-black"
+              style={{ backgroundColor: '#ece9d8' }}
             >
               <button
                 type="button"
@@ -535,30 +524,14 @@ export const MinesweeperView: React.FC<PokerViewProps> = ({ state, mySeat, names
         {/* Classic Beveled Minefield Container */}
         <div className="flex-1 min-h-0 flex flex-col p-2.5 gap-2.5">
           {/* Top LED Counter + Smiley + Timer Bar */}
-          <div
-            className="flex items-center justify-between px-3 py-2 shrink-0"
-            style={{
-              backgroundColor: '#c0c0c0',
-              borderTop: '3px solid #808080',
-              borderLeft: '3px solid #808080',
-              borderRight: '3px solid #ffffff',
-              borderBottom: '3px solid #ffffff',
-            }}
-          >
+          <div className="xp-bevel-in flex items-center justify-between px-3 py-2 bg-[#c0c0c0] shrink-0">
             <SevenSegDisplay value={minesLeft} />
 
             <button
               type="button"
               title="点击重新开始"
               onClick={() => handleRestart()}
-              className="w-9 h-9 flex items-center justify-center cursor-pointer active:translate-y-[1px]"
-              style={{
-                backgroundColor: '#c0c0c0',
-                borderTop: '3px solid #ffffff',
-                borderLeft: '3px solid #ffffff',
-                borderRight: '3px solid #808080',
-                borderBottom: '3px solid #808080',
-              }}
+              className="xp-bevel-out w-9 h-9 flex items-center justify-center cursor-pointer active:translate-y-[1px]"
             >
               <SmileyIcon mood={mood} />
             </button>

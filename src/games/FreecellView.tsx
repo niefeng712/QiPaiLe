@@ -143,17 +143,17 @@ export const FreecellView: React.FC<PokerViewProps> = ({ state, mySeat, names })
 
   const drawSlot = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, label: string, red = false, hl = false) => {
     ctx.save();
-    ctx.fillStyle = '#006800';
+    ctx.fillStyle = 'rgba(0, 56, 12, 0.78)';
     ctx.fillRect(x, y, w, h);
     // Classic Windows FreeCell beveled recessed slot border
-    ctx.strokeStyle = hl ? '#ffff00' : '#004000';
+    ctx.strokeStyle = hl ? '#ffff00' : '#003800';
     ctx.lineWidth = hl ? 2.5 : 1.5;
     ctx.beginPath();
     ctx.moveTo(x, y + h);
     ctx.lineTo(x, y);
     ctx.lineTo(x + w, y);
     ctx.stroke();
-    ctx.strokeStyle = hl ? '#ffff00' : '#00b400';
+    ctx.strokeStyle = hl ? '#ffff00' : 'rgba(130, 230, 140, 0.36)';
     ctx.beginPath();
     ctx.moveTo(x + w, y);
     ctx.lineTo(x + w, y + h);
@@ -161,7 +161,7 @@ export const FreecellView: React.FC<PokerViewProps> = ({ state, mySeat, names })
     ctx.stroke();
 
     if (label) {
-      const slotColor = red ? 'rgba(255,110,110,0.52)' : 'rgba(255,255,255,0.34)';
+      const slotColor = red ? 'rgba(255,118,118,0.58)' : 'rgba(255,255,255,0.38)';
       drawText(ctx, label, x + w / 2, y + h / 2 + 2, {
         size: Math.max(15, Math.min(26, w * 0.32)),
         color: slotColor,
@@ -427,11 +427,8 @@ export const FreecellView: React.FC<PokerViewProps> = ({ state, mySeat, names })
   return (
     <div className="relative w-full h-full flex flex-col select-none overflow-hidden">
       {/* Classic Windows XP FreeCell menu bar */}
-      <div
-        className="flex flex-wrap items-center justify-between gap-2 px-3 py-1 text-xs text-black border-b border-[#808080] shrink-0"
-        style={{ backgroundColor: '#ece9d8' }}
-      >
-        <div className="flex items-center gap-2 font-bold">
+      <div className="xp-ribbon flex flex-wrap items-center justify-between gap-2 px-3 py-1 text-xs text-black shrink-0">
+        <div className="flex items-center gap-2 font-bold tabular-nums">
           <CartoonAvatar
             seed={avatarSeedForSeat(Math.max(0, mySeat), names[Math.max(0, mySeat)])}
             size={20}
@@ -448,14 +445,7 @@ export const FreecellView: React.FC<PokerViewProps> = ({ state, mySeat, names })
               setSel(null);
               Net.sendAction({ type: 'undo' });
             }}
-            className="px-2.5 py-0.5 text-xs font-medium disabled:opacity-45 cursor-pointer"
-            style={{
-              backgroundColor: '#ece9d8',
-              borderTop: '1px solid #ffffff',
-              borderLeft: '1px solid #ffffff',
-              borderRight: '1px solid #808080',
-              borderBottom: '1px solid #808080',
-            }}
+            className="xp-btn px-2.5 py-0.5 text-xs font-medium disabled:opacity-45 cursor-pointer rounded-xs"
           >
             撤销[Z]
           </button>
@@ -463,14 +453,7 @@ export const FreecellView: React.FC<PokerViewProps> = ({ state, mySeat, names })
             type="button"
             disabled={Boolean(state.over)}
             onClick={runHint}
-            className="px-2.5 py-0.5 text-xs font-medium disabled:opacity-45 cursor-pointer"
-            style={{
-              backgroundColor: '#ece9d8',
-              borderTop: '1px solid #ffffff',
-              borderLeft: '1px solid #ffffff',
-              borderRight: '1px solid #808080',
-              borderBottom: '1px solid #808080',
-            }}
+            className="xp-btn px-2.5 py-0.5 text-xs font-medium disabled:opacity-45 cursor-pointer rounded-xs"
           >
             提示[H]
           </button>
@@ -481,14 +464,7 @@ export const FreecellView: React.FC<PokerViewProps> = ({ state, mySeat, names })
               setSel(null);
               Net.sendAction({ type: 'auto_collect' });
             }}
-            className="px-2.5 py-0.5 text-xs font-bold text-[#003399] disabled:opacity-45 cursor-pointer"
-            style={{
-              backgroundColor: '#ece9d8',
-              borderTop: '1px solid #ffffff',
-              borderLeft: '1px solid #ffffff',
-              borderRight: '1px solid #808080',
-              borderBottom: '1px solid #808080',
-            }}
+            className="xp-btn px-2.5 py-0.5 text-xs font-bold text-[#003399] disabled:opacity-45 cursor-pointer rounded-xs"
           >
             自动收牌[Space]
           </button>
@@ -498,14 +474,7 @@ export const FreecellView: React.FC<PokerViewProps> = ({ state, mySeat, names })
               setSel(null);
               Net.startGame();
             }}
-            className="px-2.5 py-0.5 text-xs font-medium cursor-pointer"
-            style={{
-              backgroundColor: '#ece9d8',
-              borderTop: '1px solid #ffffff',
-              borderLeft: '1px solid #ffffff',
-              borderRight: '1px solid #808080',
-              borderBottom: '1px solid #808080',
-            }}
+            className="xp-btn px-2.5 py-0.5 text-xs font-medium cursor-pointer rounded-xs"
           >
             新局[F2]
           </button>
@@ -516,14 +485,7 @@ export const FreecellView: React.FC<PokerViewProps> = ({ state, mySeat, names })
                 setSel(null);
                 Net.sendAction({ type: 'giveup' });
               }}
-              className="px-2.5 py-0.5 text-xs font-medium text-[#900] cursor-pointer"
-              style={{
-                backgroundColor: '#ece9d8',
-                borderTop: '1px solid #ffffff',
-                borderLeft: '1px solid #ffffff',
-                borderRight: '1px solid #808080',
-                borderBottom: '1px solid #808080',
-              }}
+              className="xp-btn px-2.5 py-0.5 text-xs font-medium text-[#900] cursor-pointer rounded-xs"
             >
               认输
             </button>

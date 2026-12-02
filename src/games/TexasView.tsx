@@ -3,6 +3,7 @@ import { Net } from '../net/NetClient';
 import { TX_RANK_TXT, txRank, txSuit } from '../shared/games/texas/TexasLogic';
 import type { PokerViewProps } from './DoudizhuView';
 import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
+import { drawLacqueredSeatBox, drawStackedCasinoChips } from './casinoChipCanvas';
 import { drawCardBack, drawPokerCard, roundRectPath, type SuitIndex } from './pokerCardCanvas';
 import { drawRealisticTable } from './tableSurfaceCanvas';
 import { drawText, useHiDpiCanvas } from './useCanvas';
@@ -195,21 +196,38 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
         } else {
           ctx.save();
           roundRectPath(ctx, x, y, cw, ch, 6);
-          ctx.fillStyle = 'rgba(0,0,0,0.22)';
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
           ctx.fill();
-          ctx.strokeStyle = 'rgba(255,224,130,0.22)';
+          ctx.strokeStyle = 'rgba(255, 224, 130, 0.28)';
           ctx.lineWidth = 1.2;
+          ctx.stroke();
+          roundRectPath(ctx, x + 3, y + 3, cw - 6, ch - 6, 4);
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+          ctx.lineWidth = 1;
           ctx.stroke();
           ctx.restore();
         }
       }
 
-      drawText(ctx, `底池 ${Number(state.pot ?? 0)}`, cx, cy + ch / 2 + 18, {
-        size: 21,
+      const potVal = Number(state.pot ?? 0);
+      ctx.save();
+      roundRectPath(ctx, cx - 96, cy + ch / 2 + 2, 192, 32, 10);
+      ctx.fillStyle = 'rgba(8, 22, 42, 0.78)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 224, 102, 0.48)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      if (potVal > 0) {
+        drawStackedCasinoChips(ctx, cx - 64, cy + ch / 2 + 19, potVal, { radius: 11, compact: true });
+      }
+      drawText(ctx, `底池 ${potVal}`, potVal > 0 ? cx + 12 : cx, cy + ch / 2 + 19, {
+        size: 19,
         color: '#ffe066',
         align: 'center',
+        baseline: 'middle',
         bold: true,
       });
+      ctx.restore();
 
       const slotsForCount = (cnt: number): Array<'top' | 'left-mid' | 'right-mid' | 'left-lower' | 'left-upper' | 'right-upper' | 'right-lower'> => {
         if (cnt <= 2) return ['top'];
@@ -273,18 +291,20 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
 
         const isActive = s === cur && !handEnded;
         const isWin = winners.includes(s) && handEnded;
-        let bg = 'rgba(10, 18, 28, 0.84)';
-        if (isActive) bg = 'rgba(180, 128, 18, 0.88)';
-        else if (isWin) bg = 'rgba(20, 118, 56, 0.88)';
-        else if (p.folded) bg = 'rgba(25, 28, 34, 0.72)';
 
         ctx.save();
-        roundRectPath(ctx, boxX, boxY, boxW, boxH, 12);
-        ctx.fillStyle = bg;
-        ctx.fill();
-        ctx.strokeStyle = isActive ? '#ffe066' : isWin ? '#7cfc9a' : 'rgba(255,255,255,0.22)';
-        ctx.lineWidth = isActive ? 2.2 : 1.2;
-        ctx.stroke();
+        drawLacqueredSeatBox(ctx, boxX, boxY, boxW, boxH, {
+          active: isActive,
+          isSelf: isMe,
+          dimmed: Boolean(p.folded),
+          radius: 12,
+        });
+        if (isWin) {
+          roundRectPath(ctx, boxX, boxY, boxW, boxH, 12);
+          ctx.strokeStyle = '#7cfc9a';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
 
         const avR = isMe ? 23 : 20;
         const avCx = boxX + 12 + avR;
@@ -340,21 +360,15 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
             bpx = cardX0 - 20;
             bpy = boxY + boxH / 2;
           }
-          ctx.beginPath();
-          ctx.arc(bpx, bpy, 10, 0, Math.PI * 2);
-          ctx.fillStyle = '#c92a2a';
-          ctx.fill();
-          ctx.strokeStyle = '#ffffff';
-          ctx.lineWidth = 1.6;
-          ctx.stroke();
+          drawStackedCasinoChips(ctx, bpx, bpy + 1, bet, { radius: 11, compact: true });
           drawText(
             ctx,
             String(bet),
-            seatSide === 'right' ? bpx - 14 : bpx + 14,
+            seatSide === 'right' ? bpx - 15 : bpx + 15,
             bpy + 4,
             {
               size: 14,
-              color: '#ffffff',
+              color: '#ffe066',
               bold: true,
               align: seatSide === 'right' ? 'right' : 'left',
             },
@@ -504,12 +518,10 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
       {callout && (
         <div className="pointer-events-none absolute top-3 inset-x-0 flex justify-center z-20 px-4">
           <div
-            className={`px-4 py-1.5 rounded-full font-bold text-sm shadow-lg border backdrop-blur-sm ${
+            className={`px-4 py-1.5 rounded-xl font-bold text-sm shadow-lg border ${
               callout.kind === 'danger'
-                ? 'bg-red-900/90 text-red-100 border-red-400'
-                : callout.kind === 'bomb'
-                  ? 'bg-amber-900/90 text-[#ffe066] border-[#ffe066]'
-                  : 'bg-black/80 text-[#ffe066] border-[#d9a521]/60'
+                ? 'bg-red-950/95 text-red-100 border-red-400'
+                : 'qpl-callout text-[#ffe066]'
             }`}
           >
             {callout.text}
@@ -517,13 +529,13 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
         </div>
       )}
       {(myHandName || blindHint) && !state.over && !state.sub_over && (
-        <div className="pointer-events-none absolute bottom-4 left-4 z-10 px-3 py-1 rounded-lg bg-black/75 border border-[#d9a521]/50 text-[#ffe066] text-xs sm:text-sm font-bold shadow">
+        <div className="pointer-events-none absolute bottom-4 left-4 z-10 px-3 py-1 rounded-lg bg-[#091830]/92 border border-[#ffe066]/45 text-[#ffe066] text-xs sm:text-sm font-bold shadow">
           {myHandName ? `当前牌型：${myHandName}` : '闷牌中（点击「看牌」翻开底牌）'}
         </div>
       )}
       {ruleHint && !state.over && !state.sub_over && (
         <div className="pointer-events-none absolute inset-x-0 bottom-[68px] flex justify-center px-3 z-10">
-          <div className="px-3 py-1 rounded-lg bg-black/75 border border-white/15 text-[#ffe066] text-xs font-medium shadow">
+          <div className="px-3.5 py-1 rounded-lg bg-[#091830]/92 border border-[#ffe066]/35 text-[#ffe066] text-xs font-medium shadow">
             💡 {ruleHint}
           </div>
         </div>
@@ -535,10 +547,8 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
               key={idx}
               type="button"
               onClick={a.onClick}
-              className={`pointer-events-auto min-w-[116px] h-12 px-5 rounded-xl font-bold text-lg shadow-lg border whitespace-nowrap cursor-pointer ${
-                a.highlight
-                  ? 'bg-[#d9a521] hover:bg-[#e8b632] text-[#2b1d00] border-[#ffe066]'
-                  : 'bg-[#2b7a4f] hover:bg-[#35935f] text-white border-white/15'
+              className={`pointer-events-auto min-w-[116px] h-12 px-5 rounded-xl font-bold text-lg tabular-nums whitespace-nowrap cursor-pointer ${
+                a.highlight ? 'qpl-btn-gold' : 'qpl-btn-emerald'
               }`}
             >
               {a.label}

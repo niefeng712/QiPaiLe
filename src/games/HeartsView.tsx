@@ -3,6 +3,7 @@ import { Net } from '../net/NetClient';
 import { HRT_RANK_TXT, hrtEffRank, hrtRank, hrtSuit } from '../shared/games/hearts/HeartsLogic';
 import type { PokerViewProps } from './DoudizhuView';
 import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
+import { drawLacqueredSeatBox } from './casinoChipCanvas';
 import { drawCardBack, drawPokerCard, roundRectPath, type SuitIndex } from './pokerCardCanvas';
 import { drawRealisticTable } from './tableSurfaceCanvas';
 import { drawText, useHiDpiCanvas } from './useCanvas';
@@ -154,16 +155,11 @@ export const HeartsView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
           const px = w / 2 - pw / 2;
           const py = 14 + oppH + 6;
           ctx.save();
-          roundRectPath(ctx, px, py, pw, 32, 8);
-          ctx.fillStyle = isTurn ? '#ffe066' : 'rgba(8, 18, 28, 0.72)';
-          ctx.fill();
-          ctx.strokeStyle = isTurn ? '#ffffff' : 'rgba(255,255,255,0.22)';
-          ctx.lineWidth = 1.2;
-          ctx.stroke();
+          drawLacqueredSeatBox(ctx, px, py, pw, 32, { active: isTurn, radius: 8 });
           drawCartoonAvatar(ctx, px + 18, py + 16, 13, avatarSeedForSeat(s, nm), { active: isTurn });
           drawText(ctx, plaqueTxt, px + 36, py + 16.5, {
             size: 12.5,
-            color: isTurn ? '#1f1400' : '#ffffff',
+            color: isTurn ? '#ffe066' : '#ffffff',
             align: 'left',
             baseline: 'middle',
             bold: true,
@@ -180,16 +176,11 @@ export const HeartsView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
           }
           const pw = 212;
           ctx.save();
-          roundRectPath(ctx, x, y0 - 34, pw, 30, 8);
-          ctx.fillStyle = isTurn ? '#ffe066' : 'rgba(8, 18, 28, 0.72)';
-          ctx.fill();
-          ctx.strokeStyle = isTurn ? '#ffffff' : 'rgba(255,255,255,0.22)';
-          ctx.lineWidth = 1.1;
-          ctx.stroke();
+          drawLacqueredSeatBox(ctx, x, y0 - 34, pw, 30, { active: isTurn, radius: 8 });
           drawCartoonAvatar(ctx, x + 17, y0 - 19, 12, avatarSeedForSeat(s, nm), { active: isTurn });
           drawText(ctx, plaqueTxt, x + 34, y0 - 18.5, {
             size: 12,
-            color: isTurn ? '#1f1400' : '#ffffff',
+            color: isTurn ? '#ffe066' : '#ffffff',
             align: 'left',
             baseline: 'middle',
             bold: true,
@@ -208,16 +199,11 @@ export const HeartsView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
           const pw = 212;
           const px = w - 18 - pw;
           ctx.save();
-          roundRectPath(ctx, px, y0 - 34, pw, 30, 8);
-          ctx.fillStyle = isTurn ? '#ffe066' : 'rgba(8, 18, 28, 0.72)';
-          ctx.fill();
-          ctx.strokeStyle = isTurn ? '#ffffff' : 'rgba(255,255,255,0.22)';
-          ctx.lineWidth = 1.1;
-          ctx.stroke();
+          drawLacqueredSeatBox(ctx, px, y0 - 34, pw, 30, { active: isTurn, radius: 8 });
           drawCartoonAvatar(ctx, px + 17, y0 - 19, 12, avatarSeedForSeat(s, nm), { active: isTurn });
           drawText(ctx, plaqueTxt, px + 34, y0 - 18.5, {
             size: 12,
-            color: isTurn ? '#1f1400' : '#ffffff',
+            color: isTurn ? '#ffe066' : '#ffffff',
             align: 'left',
             baseline: 'middle',
             bold: true,
@@ -260,6 +246,17 @@ export const HeartsView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
         });
         ctx.restore();
       } else {
+        // Subtle recessed trick ring on the felt
+        ctx.save();
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, tW * 1.65, tH * 1.18, 0, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.14)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 224, 130, 0.18)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.restore();
+
         // Trick positions
         const offsets: Record<string, [number, number]> = {
           bottom: [0, tH * 0.46],
@@ -329,12 +326,7 @@ export const HeartsView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
       const myIsTurn = !state.over && ((phase === 'pass' && !passedDone[seatIdx]) || (phase === 'play' && cur === seatIdx));
       const myHasSq = (takenCards[seatIdx] ?? []).includes(11);
       ctx.save();
-      roundRectPath(ctx, 16, h - 52, 206, 36, 9);
-      ctx.fillStyle = myIsTurn ? 'rgba(180, 128, 18, 0.86)' : 'rgba(8, 18, 28, 0.76)';
-      ctx.fill();
-      ctx.strokeStyle = myIsTurn ? '#ffe066' : 'rgba(255,255,255,0.22)';
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
+      drawLacqueredSeatBox(ctx, 16, h - 52, 206, 36, { active: myIsTurn, isSelf: true, radius: 9 });
       drawCartoonAvatar(ctx, 36, h - 34, 14, avatarSeedForSeat(seatIdx, myName), {
         active: myIsTurn,
         isSelf: true,
@@ -486,15 +478,12 @@ export const HeartsView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
   return (
     <div className="relative w-full h-full flex flex-col select-none overflow-hidden">
       {/* Classic Windows XP Hearts top info ribbon */}
-      <div
-        className="flex flex-wrap items-center justify-between gap-2 px-3 py-1 text-xs text-black border-b border-[#808080] shrink-0"
-        style={{ backgroundColor: '#ece9d8' }}
-      >
-        <div className="flex items-center gap-2 font-bold">
+      <div className="xp-ribbon flex flex-wrap items-center justify-between gap-2 px-3 py-1 text-xs text-black shrink-0">
+        <div className="flex items-center gap-2 font-bold tabular-nums">
           <span className="text-[#c62828]">♥ 红心大战 (Hearts)</span>
           <span className="text-[#444]">· 第 {subRound} 局 · 目标 {targetScore} 分</span>
         </div>
-        <div className="flex flex-wrap items-center gap-3 font-medium">
+        <div className="flex flex-wrap items-center gap-3 font-medium tabular-nums">
           <span>{names[seatIdx] ?? '你'}: 本局 {handScores[seatIdx] ?? 0} 分 / 总 {totalScores[seatIdx] ?? 0} 分{myHasSq ? ' ♠Q' : ''}</span>
           <span className="text-[#666] hidden sm:inline">右键直接出牌 · Space/Enter 确认</span>
         </div>
@@ -502,10 +491,7 @@ export const HeartsView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
 
       {/* Contextual Windows XP Rule Hint Strip */}
       {!state.over && ruleHint && (
-        <div
-          className="px-3 py-1 text-xs font-bold text-[#1f1400] border-b border-[#808080] shrink-0 text-center"
-          style={{ backgroundColor: '#fff9db' }}
-        >
+        <div className="px-3 py-1 text-xs font-bold text-[#1f1400] border-b border-[#aca899] bg-[#fff9db] shrink-0 text-center">
           💡 规则提示：{ruleHint}
         </div>
       )}
@@ -519,14 +505,8 @@ export const HeartsView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
         />
         {callout && (
           <div
-            className="pointer-events-none absolute top-3 right-3 px-3.5 py-1.5 text-xs font-bold text-black shadow-md"
-            style={{
-              backgroundColor: callout.kind === 'danger' ? '#ffebee' : '#fff9db',
-              borderTop: '2px solid #ffffff',
-              borderLeft: '2px solid #ffffff',
-              borderRight: '2px solid #808080',
-              borderBottom: '2px solid #808080',
-            }}
+            className="pointer-events-none absolute top-3 right-3 xp-bevel-out px-3.5 py-1.5 text-xs font-bold text-black"
+            style={{ backgroundColor: callout.kind === 'danger' ? '#ffebee' : '#fff9db' }}
           >
             {callout.text}
           </div>
@@ -538,14 +518,7 @@ export const HeartsView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
                 type="button"
                 disabled={selected.length !== 3}
                 onClick={() => submitPass(selected)}
-                className="pointer-events-auto px-5 py-1.5 text-sm font-bold text-black disabled:opacity-50 cursor-pointer"
-                style={{
-                  backgroundColor: '#ece9d8',
-                  borderTop: '2px solid #ffffff',
-                  borderLeft: '2px solid #ffffff',
-                  borderRight: '2px solid #808080',
-                  borderBottom: '2px solid #808080',
-                }}
+                className="pointer-events-auto xp-btn px-5 py-1.5 text-sm font-bold text-black tabular-nums disabled:opacity-50 cursor-pointer rounded-xs"
               >
                 确认传牌 ({selected.length}/3)
               </button>
@@ -555,14 +528,7 @@ export const HeartsView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
                 type="button"
                 disabled={!(selected.length === 1 && legalPlays.has(selected[0]))}
                 onClick={() => submitPlay(selected[0])}
-                className="pointer-events-auto px-5 py-1.5 text-sm font-bold text-black disabled:opacity-50 cursor-pointer"
-                style={{
-                  backgroundColor: '#ece9d8',
-                  borderTop: '2px solid #ffffff',
-                  borderLeft: '2px solid #ffffff',
-                  borderRight: '2px solid #808080',
-                  borderBottom: '2px solid #808080',
-                }}
+                className="pointer-events-auto xp-btn px-5 py-1.5 text-sm font-bold text-black disabled:opacity-50 cursor-pointer rounded-xs"
               >
                 出牌 [Space]
               </button>

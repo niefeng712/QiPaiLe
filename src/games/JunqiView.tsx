@@ -3,6 +3,7 @@ import { Net } from '../net/NetClient';
 import { FLAG, JqBoard, MINE, NAMES, SHORT } from '../shared/games/junqi/JqBoard';
 import type { PokerViewProps } from './DoudizhuView';
 import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
+import { drawLacqueredSeatBox } from './casinoChipCanvas';
 import { roundRectPath } from './pokerCardCanvas';
 import { drawRealisticTable } from './tableSurfaceCanvas';
 import { drawText, useHiDpiCanvas } from './useCanvas';
@@ -172,47 +173,109 @@ export const JunqiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
       layoutRef.current = { pts, pw, ph };
       drawRealisticTable(ctx, w, h, 'wood_desk');
 
-      ctx.fillStyle = 'rgba(0,0,0,0.45)';
-      ctx.fillRect(boardLeft - 2, boardTop - 1, boardW + 12, boardH + 12);
-      ctx.fillStyle = '#d9c39a';
-      ctx.fillRect(boardLeft - 6, boardTop - 6, boardW + 12, boardH + 12);
-      ctx.strokeStyle = '#8a5a2b';
+      // Aged military campaign map board with beveled frame
+      ctx.save();
+      roundRectPath(ctx, boardLeft - 4, boardTop - 3, boardW + 14, boardH + 14, 10);
+      ctx.fillStyle = 'rgba(0,0,0,0.48)';
+      ctx.fill();
+
+      roundRectPath(ctx, boardLeft - 10, boardTop - 10, boardW + 20, boardH + 20, 10);
+      const mapRimG = ctx.createLinearGradient(boardLeft, boardTop, boardLeft, boardTop + boardH);
+      mapRimG.addColorStop(0, '#81572a');
+      mapRimG.addColorStop(1, '#4b3014');
+      ctx.fillStyle = mapRimG;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(235, 198, 128, 0.45)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      roundRectPath(ctx, boardLeft - 5, boardTop - 5, boardW + 10, boardH + 10, 6);
+      const mapG = ctx.createLinearGradient(boardLeft, boardTop, boardLeft + boardW, boardTop + boardH);
+      mapG.addColorStop(0, '#e3cea2');
+      mapG.addColorStop(0.5, '#d7be8d');
+      mapG.addColorStop(1, '#c7aa74');
+      ctx.fillStyle = mapG;
+      ctx.fill();
+      ctx.strokeStyle = '#6c4921';
       ctx.lineWidth = 2;
-      ctx.strokeRect(boardLeft - 6, boardTop - 6, boardW + 12, boardH + 12);
+      ctx.stroke();
+      ctx.restore();
 
       const roadCol = 'rgb(89, 64, 31)';
       for (let i = 0; i < board.count(); i++) {
         for (const j of board.road[i]) {
           if (j <= i) continue;
           const isRail = board.railAdj[i].includes(j);
-          ctx.beginPath();
-          ctx.moveTo(pts[i][0], pts[i][1]);
-          ctx.lineTo(pts[j][0], pts[j][1]);
-          ctx.strokeStyle = isRail ? '#262626' : roadCol;
-          ctx.lineWidth = isRail ? Math.max(cw * 0.16, 3) : 1.5;
-          ctx.stroke();
+          if (isRail) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(pts[i][0], pts[i][1]);
+            ctx.lineTo(pts[j][0], pts[j][1]);
+            ctx.strokeStyle = '#1f2937';
+            ctx.lineWidth = Math.max(cw * 0.19, 4);
+            ctx.stroke();
+
+            ctx.setLineDash([Math.max(4, cw * 0.18), Math.max(4, cw * 0.18)]);
+            ctx.strokeStyle = '#e5e7eb';
+            ctx.lineWidth = Math.max(cw * 0.08, 1.8);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.restore();
+          } else {
+            ctx.beginPath();
+            ctx.moveTo(pts[i][0], pts[i][1]);
+            ctx.lineTo(pts[j][0], pts[j][1]);
+            ctx.strokeStyle = roadCol;
+            ctx.lineWidth = 1.6;
+            ctx.stroke();
+          }
         }
       }
 
       for (let i = 0; i < board.count(); i++) {
         const [px, py] = pts[i];
         if (board.camp[i]) {
+          ctx.save();
+          const cr = ph * 0.72;
+          const cg = ctx.createRadialGradient(px - cr * 0.25, py - cr * 0.25, cr * 0.1, px, py, cr);
+          cg.addColorStop(0, '#fff9e6');
+          cg.addColorStop(1, '#dfca9b');
           ctx.beginPath();
-          ctx.arc(px, py, ph * 0.72, 0, Math.PI * 2);
-          ctx.fillStyle = '#f2e6c9';
+          ctx.arc(px, py, cr, 0, Math.PI * 2);
+          ctx.fillStyle = cg;
           ctx.fill();
           ctx.strokeStyle = roadCol;
-          ctx.lineWidth = 1.5;
+          ctx.lineWidth = 1.6;
           ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(px, py, cr * 0.74, 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(138, 90, 43, 0.55)';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+          ctx.restore();
         } else if (board.hq[i]) {
-          ctx.fillStyle = '#f2e6c9';
-          ctx.fillRect(px - pw * 0.58, py - ph * 0.58, pw * 1.16, ph * 1.16);
-          ctx.strokeStyle = roadCol;
-          ctx.lineWidth = 1.5;
-          ctx.strokeRect(px - pw * 0.58, py - ph * 0.58, pw * 1.16, ph * 1.16);
+          ctx.save();
+          roundRectPath(ctx, px - pw * 0.58, py - ph * 0.58, pw * 1.16, ph * 1.16, 4);
+          ctx.fillStyle = '#efe0bc';
+          ctx.fill();
+          ctx.strokeStyle = '#6c4921';
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+          drawText(ctx, '★', px, py + 0.5, {
+            size: Math.max(9, Math.round(ph * 0.58)),
+            color: 'rgba(138, 90, 43, 0.55)',
+            align: 'center',
+            baseline: 'middle',
+          });
+          ctx.restore();
         } else {
-          ctx.fillStyle = '#f2e6c9';
-          ctx.fillRect(px - pw * 0.3, py - ph * 0.3, pw * 0.6, ph * 0.6);
+          roundRectPath(ctx, px - pw * 0.3, py - ph * 0.3, pw * 0.6, ph * 0.6, 3);
+          ctx.fillStyle = '#f3e7ca';
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(89, 64, 31, 0.4)';
+          ctx.lineWidth = 1;
+          ctx.stroke();
         }
       }
 
@@ -253,16 +316,41 @@ export const JunqiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
         const [ppx, ppy] = piecePos(i);
         const rx = ppx - pw / 2;
         const ry = ppy - ph / 2;
-        ctx.fillStyle = 'rgba(0,0,0,0.35)';
-        ctx.fillRect(rx + 1.5, ry + 2, pw, ph);
+        const rad = Math.max(3, Math.min(6, ph * 0.22));
+        ctx.save();
+        roundRectPath(ctx, rx + 1, ry + 3, pw, ph, rad);
+        ctx.fillStyle = 'rgba(0,0,0,0.42)';
+        ctx.fill();
+
+        roundRectPath(ctx, rx, ry, pw, ph, rad);
         ctx.fillStyle = COLORS[o];
-        ctx.fillRect(rx, ry, pw, ph);
-        ctx.strokeStyle = 'rgba(0,0,0,0.6)';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(rx, ry, pw, ph);
+        ctx.fill();
+        const pg = ctx.createLinearGradient(rx, ry, rx, ry + ph);
+        pg.addColorStop(0, 'rgba(255,255,255,0.28)');
+        pg.addColorStop(0.45, 'rgba(255,255,255,0)');
+        pg.addColorStop(1, 'rgba(0,0,0,0.32)');
+        ctx.fillStyle = pg;
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,0,0.68)';
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+
+        // Top specular hairline
+        roundRectPath(ctx, rx + 1, ry + 1, Math.max(2, pw - 2), Math.max(2, ph - 2), Math.max(2, rad - 1));
+        ctx.strokeStyle = 'rgba(255,255,255,0.32)';
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
+
         const c = Number(codes[i] ?? 0);
         if (c > 0) {
           const txt = n === 4 ? SHORT[c] : NAMES[c];
+          drawText(ctx, txt, ppx, ppy + 2, {
+            size: fs,
+            color: 'rgba(0,0,0,0.42)',
+            align: 'center',
+            baseline: 'middle',
+            bold: true,
+          });
           drawText(ctx, txt, ppx, ppy + 1, {
             size: fs,
             color: '#ffffff',
@@ -272,10 +360,12 @@ export const JunqiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
           });
         }
         if (i === sel) {
+          roundRectPath(ctx, rx - 2, ry - 2, pw + 4, ph + 4, rad + 1);
           ctx.strokeStyle = '#ffe066';
           ctx.lineWidth = 3;
-          ctx.strokeRect(rx - 2, ry - 2, pw + 4, ph + 4);
+          ctx.stroke();
         }
+        ctx.restore();
       }
 
       const lf = (state.last_fight as Record<string, unknown>) ?? {};
@@ -313,14 +403,7 @@ export const JunqiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
       const modeTitle = (n === 4 ? '四国军棋 · ' : '两国军棋 · ') + (modeMap[String(state.view ?? 'dark')] ?? '');
 
       if (compact) {
-        ctx.save();
-        roundRectPath(ctx, 4, 4, w - 8, 54, 10);
-        ctx.fillStyle = 'rgba(10, 31, 62, 0.92)';
-        ctx.fill();
-        ctx.strokeStyle = '#2c5997';
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-        ctx.restore();
+        drawLacqueredSeatBox(ctx, 4, 4, w - 8, 54, { radius: 10 });
         const slotW = Math.max(76, (w - 16) / Math.max(n, 1));
         for (let s = 0; s < n; s++) {
           const sx = 8 + s * slotW;
@@ -351,14 +434,7 @@ export const JunqiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
       } else {
         const panelW = 226;
         const panelH = 72 + n * 52;
-        ctx.save();
-        roundRectPath(ctx, 6, 6, panelW, panelH, 12);
-        ctx.fillStyle = 'rgba(10, 31, 62, 0.92)';
-        ctx.fill();
-        ctx.strokeStyle = '#2c5997';
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-        ctx.restore();
+        drawLacqueredSeatBox(ctx, 6, 6, panelW, panelH, { radius: 12 });
         drawText(ctx, modeTitle, 14, 28, {
           size: 15,
           color: '#ffe066',
@@ -369,16 +445,12 @@ export const JunqiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
         for (let s = 0; s < n; s++) {
           const isCur = s === cur && !state.over && String(state.phase ?? '') === 'play';
           const isOut = s < alive.length && !alive[s];
-          ctx.save();
-          roundRectPath(ctx, 12, py, panelW - 12, 44, 8);
-          ctx.fillStyle = isCur ? 'rgba(243, 182, 45, 0.14)' : 'rgba(19, 52, 102, 0.55)';
-          ctx.fill();
-          if (isCur) {
-            ctx.strokeStyle = '#ffe066';
-            ctx.lineWidth = 1.5;
-            ctx.stroke();
-          }
-          ctx.restore();
+          drawLacqueredSeatBox(ctx, 12, py, panelW - 12, 44, {
+            active: isCur,
+            isSelf: s === mySeat,
+            dimmed: isOut,
+            radius: 8,
+          });
 
           drawCartoonAvatar(ctx, 31, py + 22, 14.5, avatarSeedForSeat(s, nm(names, s)), {
             active: isCur,
@@ -483,19 +555,19 @@ export const JunqiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
 
       {req && req.to === mySeat && !state.over && (
         <div className="absolute top-14 inset-x-0 flex justify-center pointer-events-none z-20 px-3">
-          <div className="pointer-events-auto flex items-center gap-3 px-4 py-2.5 rounded-xl bg-[#0a1f3e]/95 border border-[#ffe066] shadow-2xl">
+          <div className="qpl-modal pointer-events-auto flex items-center gap-3 px-4 py-2.5 rounded-xl">
             <span className="text-sm font-bold text-[#ffe066]">{nm(names, req.from)} 请求和棋</span>
             <button
               type="button"
               onClick={() => Net.sendAction({ type: 'draw_resp', accept: true })}
-              className="px-3 py-1 rounded bg-[#f3b62d] hover:bg-[#ffc642] text-[#2b1a00] font-bold text-xs whitespace-nowrap cursor-pointer"
+              className="qpl-btn-gold px-3 py-1 rounded-lg font-bold text-xs whitespace-nowrap cursor-pointer"
             >
               同意和棋
             </button>
             <button
               type="button"
               onClick={() => Net.sendAction({ type: 'draw_resp', accept: false })}
-              className="px-3 py-1 rounded bg-[#1b4b8f] hover:bg-[#245eb0] text-white font-bold text-xs border border-[#4b80cb] whitespace-nowrap cursor-pointer"
+              className="qpl-btn-navy px-3 py-1 rounded-lg font-bold text-xs whitespace-nowrap cursor-pointer"
             >
               拒绝
             </button>
@@ -511,14 +583,14 @@ export const JunqiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
               setSel(-1);
               Net.sendAction({ type: 'shuffle_deploy' });
             }}
-            className="h-11 px-4 rounded-lg bg-[#1b4b8f] hover:bg-[#245eb0] text-white font-bold text-sm shadow-lg border border-[#4b80cb] whitespace-nowrap cursor-pointer"
+            className="qpl-btn-navy h-11 px-4 rounded-xl font-bold text-sm whitespace-nowrap cursor-pointer"
           >
             一键重排
           </button>
           <button
             type="button"
             onClick={() => Net.sendAction({ type: 'ready' })}
-            className="h-11 px-5 rounded-lg bg-[#f3b62d] hover:bg-[#ffc642] text-[#2b1a00] font-bold text-base shadow-lg border border-[#ffe066] whitespace-nowrap cursor-pointer"
+            className="qpl-btn-gold h-11 px-5 rounded-xl font-bold text-base whitespace-nowrap cursor-pointer"
           >
             布阵完成
           </button>
@@ -531,14 +603,14 @@ export const JunqiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
             type="button"
             disabled={Boolean(req)}
             onClick={() => Net.sendAction({ type: 'draw_offer' })}
-            className="h-9 px-3.5 rounded-lg bg-[#1b4b8f] hover:bg-[#245eb0] disabled:opacity-40 text-white font-bold text-sm shadow-lg border border-[#4b80cb] whitespace-nowrap cursor-pointer"
+            className="qpl-btn-navy h-9 px-3.5 rounded-lg disabled:opacity-40 font-bold text-sm whitespace-nowrap cursor-pointer"
           >
             求和
           </button>
           <button
             type="button"
             onClick={() => Net.sendAction({ type: 'resign' })}
-            className="h-9 px-3.5 rounded-lg bg-[#9c2b2b] hover:bg-[#b83636] text-white font-bold text-sm shadow-lg border border-[#e07070]/40 whitespace-nowrap cursor-pointer"
+            className="qpl-btn-crimson h-9 px-3.5 rounded-lg font-bold text-sm whitespace-nowrap cursor-pointer"
           >
             认输
           </button>

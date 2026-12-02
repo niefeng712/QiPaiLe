@@ -10,6 +10,7 @@ import {
 } from '../shared/games/ludo/LudoLogic';
 import type { PokerViewProps } from './DoudizhuView';
 import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
+import { drawLacqueredSeatBox } from './casinoChipCanvas';
 import { roundRectPath } from './pokerCardCanvas';
 import { drawRealisticTable } from './tableSurfaceCanvas';
 import { drawText, useHiDpiCanvas } from './useCanvas';
@@ -777,12 +778,11 @@ export const LudoView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => 
           const s = Number(sv);
           const isTurn = s === cur && !state.over;
           ctx.save();
-          roundRectPath(ctx, panelX, cardY, panelW, cardH, 12);
-          ctx.fillStyle = isTurn ? 'rgba(255, 224, 102, 0.2)' : 'rgba(0, 0, 0, 0.38)';
-          ctx.fill();
-          ctx.strokeStyle = isTurn ? '#ffe066' : 'rgba(255,255,255,0.14)';
-          ctx.lineWidth = isTurn ? 2.2 : 1;
-          ctx.stroke();
+          drawLacqueredSeatBox(ctx, panelX, cardY, panelW, cardH, {
+            active: isTurn,
+            isSelf: s === mySeat,
+            radius: 12,
+          });
 
           // Left color-ringed cartoon avatar
           let finCount = 0;
@@ -841,12 +841,10 @@ export const LudoView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => 
         const diceY = trayY + 26;
 
         ctx.save();
-        roundRectPath(ctx, panelX, trayY, panelW, 144, 14);
-        ctx.fillStyle = 'rgba(0,0,0,0.34)';
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(255,255,255,0.14)';
-        ctx.lineWidth = 1.2;
-        ctx.stroke();
+        drawLacqueredSeatBox(ctx, panelX, trayY, panelW, 144, {
+          active: canRoll,
+          radius: 14,
+        });
 
         const rollingAnim = now - animRef.current.rollMs < 420;
         let dice = Number(state.dice ?? 0);
@@ -875,13 +873,27 @@ export const LudoView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => 
         ctx.fill();
 
         roundRectPath(ctx, diceX, diceY, diceSize, diceSize, 18);
-        const dg = ctx.createLinearGradient(diceX, diceY, diceX, diceY + diceSize);
+        const dg = ctx.createRadialGradient(
+          diceX + diceSize * 0.28,
+          diceY + diceSize * 0.26,
+          diceSize * 0.08,
+          diceX + diceSize * 0.5,
+          diceY + diceSize * 0.5,
+          diceSize * 0.78,
+        );
         dg.addColorStop(0, '#ffffff');
-        dg.addColorStop(1, '#e6e8ec');
+        dg.addColorStop(0.65, '#f1f3f5');
+        dg.addColorStop(1, '#cfd5de');
         ctx.fillStyle = dg;
         ctx.fill();
-        ctx.strokeStyle = '#334155';
-        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+
+        // Top glossy highlight bevel
+        roundRectPath(ctx, diceX + 3, diceY + 3, diceSize - 6, diceSize - 6, 15);
+        ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+        ctx.lineWidth = 1.2;
         ctx.stroke();
 
         if (dice > 0) {
@@ -897,11 +909,18 @@ export const LudoView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => 
             6: [[-1, -1], [-1, 0], [-1, 1], [1, -1], [1, 0], [1, 1]],
           };
           const pts = pipPts[dice] ?? pipPts[6];
-          ctx.fillStyle = dice === 1 || dice === 4 ? '#d32f2f' : '#1e293b';
+          const pipCol = dice === 1 || dice === 4 ? '#d32f2f' : '#1e293b';
           const pipR = dice === 1 ? diceSize * 0.145 : diceSize * 0.095;
           for (const [px, py] of pts) {
+            const ppx = dcx + px * q;
+            const ppy = dcy + py * q;
             ctx.beginPath();
-            ctx.arc(dcx + px * q, dcy + py * q, pipR, 0, Math.PI * 2);
+            ctx.arc(ppx, ppy + 0.9, pipR, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(255,255,255,0.72)';
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(ppx, ppy, pipR, 0, Math.PI * 2);
+            ctx.fillStyle = pipCol;
             ctx.fill();
           }
         } else {
@@ -921,12 +940,11 @@ export const LudoView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => 
         const barY = panelY;
         const activeSeat = cur >= 0 && cur < 4 ? cur : Math.max(0, mySeat);
         ctx.save();
-        roundRectPath(ctx, panelX, barY, panelW, 56, 12);
-        ctx.fillStyle = 'rgba(0,0,0,0.45)';
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(255,224,102,0.35)';
-        ctx.lineWidth = 1.2;
-        ctx.stroke();
+        drawLacqueredSeatBox(ctx, panelX, barY, panelW, 56, {
+          active: !state.over && activeSeat === mySeat,
+          isSelf: activeSeat === mySeat,
+          radius: 12,
+        });
         drawCartoonAvatar(ctx, panelX + 26, barY + 28, 16, avatarSeedForSeat(activeSeat, nm(names, activeSeat)), {
           active: !state.over,
           isSelf: activeSeat === mySeat,
@@ -999,7 +1017,7 @@ export const LudoView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => 
       />
       <div className="absolute right-4 bottom-4 flex flex-col items-end gap-2">
         {mustMove && (
-          <div className="px-3.5 py-2 rounded-xl bg-amber-900/90 border border-[#ffe066] text-[#ffe066] font-bold text-sm shadow-lg animate-pulse">
+          <div className="qpl-callout px-3.5 py-2 rounded-xl text-[#ffe066] font-bold text-sm">
             请点击棋盘上发光的飞机
           </div>
         )}
@@ -1007,7 +1025,7 @@ export const LudoView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => 
           type="button"
           disabled={!canRoll}
           onClick={() => Net.sendAction({ type: 'roll' })}
-          className="min-w-[180px] h-14 px-6 rounded-xl bg-gradient-to-b from-[#f5b400] to-[#d98c00] hover:from-[#ffd13b] hover:to-[#e59a00] disabled:from-[#233a2e]/80 disabled:to-[#182920]/80 disabled:text-white/40 text-[#2b1a00] font-black text-2xl shadow-xl border-2 border-[#fff3b0] disabled:border-white/10 cursor-pointer transition-all"
+          className="qpl-btn-gold min-w-[180px] h-14 px-6 rounded-xl disabled:opacity-45 disabled:cursor-not-allowed font-black text-2xl cursor-pointer tabular-nums"
         >
           {state.over ? '游戏结束' : canRoll ? '🎲 掷骰子' : mustMove ? '请选择飞机' : '等待对手…'}
         </button>

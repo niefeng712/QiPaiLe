@@ -274,27 +274,51 @@ export const WinTractorView: React.FC<PokerViewProps> = ({ state, mySeat, names 
       if (state.over || state.sub_over) {
         const bw = Math.min(580, w - 36);
         const bx = (w - bw) / 2;
-        const by = 110;
+        const by = 104;
         ctx.save();
+        ctx.fillStyle = 'rgba(0,0,0,0.42)';
+        ctx.fillRect(bx + 4, by + 5, bw, 208);
         ctx.fillStyle = '#ece9d8';
-        ctx.fillRect(bx, by, bw, 196);
-        ctx.strokeStyle = '#000080';
+        ctx.fillRect(bx, by, bw, 208);
+        ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = 2;
-        ctx.strokeRect(bx, by, bw, 196);
+        ctx.beginPath();
+        ctx.moveTo(bx, by + 208);
+        ctx.lineTo(bx, by);
+        ctx.lineTo(bx + bw, by);
+        ctx.stroke();
+        ctx.strokeStyle = '#404040';
+        ctx.beginPath();
+        ctx.moveTo(bx + bw, by);
+        ctx.lineTo(bx + bw, by + 208);
+        ctx.lineTo(bx, by + 208);
+        ctx.stroke();
+        // Authentic Windows Classic blue gradient title bar
+        const tg = ctx.createLinearGradient(bx + 3, by + 3, bx + bw - 3, by + 3);
+        tg.addColorStop(0, '#0a246a');
+        tg.addColorStop(1, '#a6caf0');
+        ctx.fillStyle = tg;
+        ctx.fillRect(bx + 3, by + 3, bw - 6, 24);
+        drawText(ctx, '拖拉机升级 · 结算战报', bx + 12, by + 16, {
+          size: 13,
+          color: '#ffffff',
+          baseline: 'middle',
+          bold: true,
+        });
         const winArr = (state.over ? (state.winners as number[]) : (state.hand_winners as number[])) ?? [];
         const won = mySeat >= 0 && winArr.includes(mySeat);
         let head = won ? '我方胜出本副！' : '对方胜出本副';
         if (state.over) {
           head = won ? `🏆 我方打过 ${rankText(Number(state.target_lv ?? 14))}，赢得全场！` : '对方率先打过级，本完整局结束';
         }
-        drawText(ctx, head, w / 2, by + 34, { size: 22, color: '#000080', align: 'center', bold: true });
-        drawText(ctx, fixNames(String(state.event ?? ''), names), bx + 18, by + 74, {
+        drawText(ctx, head, w / 2, by + 52, { size: 22, color: '#000080', align: 'center', bold: true });
+        drawText(ctx, fixNames(String(state.event ?? ''), names), bx + 18, by + 90, {
           size: 14,
           color: '#222222',
           maxWidth: bw - 36,
         });
-        drawText(ctx, '底牌：', bx + 18, by + 138, { size: 14, color: '#000000', bold: true });
-        drawRow(bottom, bx + 74, by + 114, sw * 0.56, sh * 0.56);
+        drawText(ctx, '底牌：', bx + 18, by + 150, { size: 14, color: '#000000', bold: true });
+        drawRow(bottom, bx + 74, by + 124, sw * 0.56, sh * 0.56);
         ctx.restore();
       }
 
@@ -535,11 +559,8 @@ export const WinTractorView: React.FC<PokerViewProps> = ({ state, mySeat, names 
   return (
     <div className="relative w-full h-full flex flex-col select-none overflow-hidden">
       {/* Classic Windows Tractor Menu & Status Ribbon with Tractor Icon */}
-      <div
-        className="flex flex-wrap items-center justify-between gap-2 px-3 py-1 text-xs text-black border-b border-[#808080] shrink-0"
-        style={{ backgroundColor: '#ece9d8' }}
-      >
-        <div className="flex items-center gap-2 font-bold">
+      <div className="xp-ribbon flex flex-wrap items-center justify-between gap-2 px-3 py-1 text-xs text-black shrink-0">
+        <div className="flex items-center gap-2 font-bold tabular-nums">
           <TractorIcon size={20} />
           <span>拖拉机升级 (Windows版)</span>
           <span className="text-[#000080]">
@@ -553,14 +574,7 @@ export const WinTractorView: React.FC<PokerViewProps> = ({ state, mySeat, names 
           <button
             type="button"
             onClick={() => Net.startGame()}
-            className="px-2.5 py-0.5 text-xs font-medium cursor-pointer whitespace-nowrap"
-            style={{
-              backgroundColor: '#ece9d8',
-              borderTop: '1px solid #ffffff',
-              borderLeft: '1px solid #ffffff',
-              borderRight: '1px solid #808080',
-              borderBottom: '1px solid #808080',
-            }}
+            className="xp-btn px-2.5 py-0.5 text-xs font-medium cursor-pointer whitespace-nowrap rounded-xs"
           >
             重开整局[F2]
           </button>
@@ -580,14 +594,11 @@ export const WinTractorView: React.FC<PokerViewProps> = ({ state, mySeat, names 
             style={{ bottom: 'calc(min(19%, 118px) + 92px)' }}
           >
             <div
-              className="px-4 py-1 text-sm font-bold shadow-md"
+              className={`xp-bevel-out px-4 py-1 text-sm font-bold ${
+                callout.kind === 'bomb' || callout.kind === 'alert' ? 'text-[#8b0000]' : 'text-[#000080]'
+              }`}
               style={{
                 backgroundColor: callout.kind === 'bomb' || callout.kind === 'alert' ? '#ffe4e1' : '#fff7c2',
-                color: callout.kind === 'bomb' || callout.kind === 'alert' ? '#8b0000' : '#000080',
-                borderTop: '2px solid #ffffff',
-                borderLeft: '2px solid #ffffff',
-                borderRight: '2px solid #404040',
-                borderBottom: '2px solid #404040',
               }}
             >
               {fixNames(callout.text, names)}
@@ -599,13 +610,7 @@ export const WinTractorView: React.FC<PokerViewProps> = ({ state, mySeat, names 
             className="absolute inset-x-0 flex justify-center pointer-events-none z-10"
             style={{ bottom: 'calc(min(19%, 118px) + 58px)' }}
           >
-            <div
-              className="px-3 py-0.5 text-xs font-bold text-black shadow"
-              style={{
-                backgroundColor: '#ece9d8',
-                border: '1px solid #404040',
-              }}
-            >
+            <div className="xp-bevel-out px-3 py-0.5 text-xs font-bold text-black">
               {followHint}
             </div>
           </div>
@@ -621,15 +626,8 @@ export const WinTractorView: React.FC<PokerViewProps> = ({ state, mySeat, names 
                 type="button"
                 disabled={a.disabled}
                 onClick={a.onClick}
-                className="pointer-events-auto min-w-[96px] px-4 py-1.5 text-sm font-bold disabled:opacity-45 cursor-pointer whitespace-nowrap"
-                style={{
-                  backgroundColor: a.btnStyle?.backgroundColor ?? '#ece9d8',
-                  color: a.btnStyle?.color ?? '#000000',
-                  borderTop: '2px solid #ffffff',
-                  borderLeft: '2px solid #ffffff',
-                  borderRight: '2px solid #808080',
-                  borderBottom: '2px solid #808080',
-                }}
+                className="pointer-events-auto xp-btn min-w-[96px] px-4 py-1.5 text-sm font-bold tabular-nums disabled:opacity-45 cursor-pointer whitespace-nowrap rounded-xs"
+                style={a.btnStyle}
               >
                 {a.label}
               </button>

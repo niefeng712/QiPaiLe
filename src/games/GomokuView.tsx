@@ -3,6 +3,7 @@ import { Net } from '../net/NetClient';
 import { GomokuLogic } from '../shared/games/gomoku/GomokuLogic';
 import type { PokerViewProps } from './DoudizhuView';
 import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
+import { drawLacqueredSeatBox } from './casinoChipCanvas';
 import { roundRectPath } from './pokerCardCanvas';
 import { drawRealisticTable } from './tableSurfaceCanvas';
 import { drawText, useHiDpiCanvas } from './useCanvas';
@@ -117,14 +118,7 @@ export const GomokuView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
 
       // QQ Navy & Gold info panel
       if (compact) {
-        ctx.save();
-        roundRectPath(ctx, 6, 4, w - 12, 46, 10);
-        ctx.fillStyle = 'rgba(10, 31, 62, 0.92)';
-        ctx.fill();
-        ctx.strokeStyle = '#2c5997';
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-        ctx.restore();
+        drawLacqueredSeatBox(ctx, 6, 4, w - 12, 46, { radius: 10 });
 
         drawCartoonAvatar(ctx, 25, 27, 13, avatarSeedForSeat(bs, nm(names, bs)), {
           active: cur === bs && !state.over && !state.sub_over,
@@ -160,14 +154,7 @@ export const GomokuView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
       } else {
         const pw = 220;
         const ph = 248;
-        ctx.save();
-        roundRectPath(ctx, 6, 6, pw, ph, 12);
-        ctx.fillStyle = 'rgba(10, 31, 62, 0.92)';
-        ctx.fill();
-        ctx.strokeStyle = '#2c5997';
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-        ctx.restore();
+        drawLacqueredSeatBox(ctx, 6, 6, pw, ph, { radius: 12 });
         drawText(ctx, forbidOn ? 'QQ五子棋 · 有禁手' : 'QQ五子棋 · 无禁手', 16, 30, {
           size: 15,
           color: '#ffe066',
@@ -186,16 +173,11 @@ export const GomokuView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
         ];
         for (const c of cards) {
           const active = cur === c.seat && !state.over && !state.sub_over;
-          ctx.save();
-          roundRectPath(ctx, 12, c.y, pw - 12, 58, 9);
-          ctx.fillStyle = active ? 'rgba(243, 182, 45, 0.14)' : 'rgba(19, 52, 102, 0.58)';
-          ctx.fill();
-          if (active) {
-            ctx.strokeStyle = '#ffe066';
-            ctx.lineWidth = 1.5;
-            ctx.stroke();
-          }
-          ctx.restore();
+          drawLacqueredSeatBox(ctx, 12, c.y, pw - 12, 58, {
+            active,
+            isSelf: c.seat === mySeat,
+            radius: 9,
+          });
           drawCartoonAvatar(ctx, 34, c.y + 29, 15.5, avatarSeedForSeat(c.seat, nm(names, c.seat)), {
             active,
             isSelf: c.seat === mySeat,
@@ -229,15 +211,30 @@ export const GomokuView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
       const by = oy - cell / 2;
       const bw = cell * n;
       ctx.save();
-      ctx.fillStyle = 'rgba(0,0,0,0.45)';
-      ctx.fillRect(bx - 8, by - 6, bw + 24, bw + 24);
-      ctx.fillStyle = '#7c4f24';
-      ctx.fillRect(bx - 12, by - 12, bw + 24, bw + 24);
-      ctx.strokeStyle = '#d4a656';
+      roundRectPath(ctx, bx - 10, by - 8, bw + 26, bw + 26, 10);
+      ctx.fillStyle = 'rgba(0,0,0,0.48)';
+      ctx.fill();
+
+      roundRectPath(ctx, bx - 14, by - 14, bw + 28, bw + 28, 10);
+      const frameGrad = ctx.createLinearGradient(bx - 14, by - 14, bx - 14, by + bw + 14);
+      frameGrad.addColorStop(0, '#8d5a2b');
+      frameGrad.addColorStop(1, '#543214');
+      ctx.fillStyle = frameGrad;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(235, 188, 108, 0.52)';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      roundRectPath(ctx, bx, by, bw, bw, 4);
+      const kayaGrad = ctx.createLinearGradient(bx, by, bx + bw, by + bw);
+      kayaGrad.addColorStop(0, '#edc378');
+      kayaGrad.addColorStop(0.5, '#e2b262');
+      kayaGrad.addColorStop(1, '#d49d4b');
+      ctx.fillStyle = kayaGrad;
+      ctx.fill();
+      ctx.strokeStyle = '#6c421b';
       ctx.lineWidth = 1.5;
-      ctx.strokeRect(bx - 12, by - 12, bw + 24, bw + 24);
-      ctx.fillStyle = '#e3b870';
-      ctx.fillRect(bx, by, bw, bw);
+      ctx.stroke();
 
       // Board coordinates (A-O, 1-15)
       if (cell >= 18) {
@@ -293,29 +290,42 @@ export const GomokuView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
             rr *= 1 + 0.6 * (1 - easeOutCubic((now - animRef.current.dropMs) / 240));
           }
           ctx.beginPath();
-          ctx.arc(cx + 2, cy + 2, rr, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(0,0,0,0.3)';
+          ctx.arc(cx + 1.8, cy + 2.6, rr, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(0,0,0,0.34)';
           ctx.fill();
 
           const grad = ctx.createRadialGradient(
-            cx - rr * 0.3,
-            cy - rr * 0.3,
-            rr * 0.1,
+            cx - rr * 0.32,
+            cy - rr * 0.32,
+            rr * 0.08,
             cx,
             cy,
             rr,
           );
           if (v === 0) {
-            grad.addColorStop(0, '#555');
-            grad.addColorStop(1, '#121212');
+            grad.addColorStop(0, '#64748b');
+            grad.addColorStop(0.35, '#262930');
+            grad.addColorStop(1, '#0c0d10');
           } else {
             grad.addColorStop(0, '#ffffff');
-            grad.addColorStop(1, '#dcd8cf');
+            grad.addColorStop(0.68, '#f1ede3');
+            grad.addColorStop(1, '#c8c1b4');
           }
           ctx.beginPath();
           ctx.arc(cx, cy, rr, 0, Math.PI * 2);
           ctx.fillStyle = grad;
           ctx.fill();
+          ctx.strokeStyle = v === 0 ? 'rgba(0,0,0,0.5)' : 'rgba(130, 120, 102, 0.45)';
+          ctx.lineWidth = 0.8;
+          ctx.stroke();
+
+          if (v === 1) {
+            ctx.beginPath();
+            ctx.arc(cx, cy, rr * 0.88, Math.PI * 1.15, Math.PI * 1.8);
+            ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
+          }
         }
       }
 
@@ -435,21 +445,21 @@ export const GomokuView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
 
       {req && req.to === mySeat && !state.over && !state.sub_over && (
         <div className="absolute top-14 inset-x-0 flex justify-center pointer-events-none z-20 px-3">
-          <div className="pointer-events-auto flex items-center gap-3 px-4 py-2.5 rounded-xl bg-[#0a1f3e]/95 border border-[#ffe066] shadow-2xl">
+          <div className="qpl-modal pointer-events-auto flex items-center gap-3 px-4 py-2.5 rounded-xl">
             <span className="text-sm font-bold text-[#ffe066]">
               {nm(names, req.from)} 请求{req.kind === 'undo' ? '悔棋' : '和棋'}
             </span>
             <button
               type="button"
               onClick={() => Net.sendAction({ type: `${req.kind}_resp`, accept: true })}
-              className="px-3 py-1 rounded bg-[#f3b62d] hover:bg-[#ffc642] text-[#2b1a00] font-bold text-xs whitespace-nowrap cursor-pointer"
+              className="qpl-btn-gold px-3 py-1 rounded-lg font-bold text-xs whitespace-nowrap cursor-pointer"
             >
               同意
             </button>
             <button
               type="button"
               onClick={() => Net.sendAction({ type: `${req.kind}_resp`, accept: false })}
-              className="px-3 py-1 rounded bg-[#1b4b8f] hover:bg-[#245eb0] text-white font-bold text-xs border border-[#4b80cb] whitespace-nowrap cursor-pointer"
+              className="qpl-btn-navy px-3 py-1 rounded-lg font-bold text-xs whitespace-nowrap cursor-pointer"
             >
               拒绝
             </button>
@@ -463,21 +473,21 @@ export const GomokuView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
             type="button"
             disabled={movesCount === 0}
             onClick={() => Net.sendAction({ type: 'undo_req' })}
-            className="h-9 px-3.5 rounded-lg bg-[#1b4b8f] hover:bg-[#245eb0] disabled:opacity-40 text-white font-bold text-sm shadow-lg border border-[#4b80cb] whitespace-nowrap cursor-pointer"
+            className="qpl-btn-navy h-9 px-3.5 rounded-lg disabled:opacity-40 font-bold text-sm whitespace-nowrap cursor-pointer"
           >
             悔棋
           </button>
           <button
             type="button"
             onClick={() => Net.sendAction({ type: 'draw_offer' })}
-            className="h-9 px-3.5 rounded-lg bg-[#1b4b8f] hover:bg-[#245eb0] text-white font-bold text-sm shadow-lg border border-[#4b80cb] whitespace-nowrap cursor-pointer"
+            className="qpl-btn-navy h-9 px-3.5 rounded-lg font-bold text-sm whitespace-nowrap cursor-pointer"
           >
             求和
           </button>
           <button
             type="button"
             onClick={() => Net.sendAction({ type: 'resign' })}
-            className="h-9 px-3.5 rounded-lg bg-[#9c2b2b] hover:bg-[#b83636] text-white font-bold text-sm shadow-lg border border-[#e07070]/40 whitespace-nowrap cursor-pointer"
+            className="qpl-btn-crimson h-9 px-3.5 rounded-lg font-bold text-sm whitespace-nowrap cursor-pointer"
           >
             认输
           </button>
@@ -489,7 +499,7 @@ export const GomokuView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
           <button
             type="button"
             onClick={() => Net.sendAction({ type: 'next_hand' })}
-            className="pointer-events-auto min-w-[160px] h-11 px-6 rounded-lg bg-[#f3b62d] hover:bg-[#ffc642] text-[#2b1a00] font-bold text-base shadow-xl border border-[#ffe066] whitespace-nowrap cursor-pointer"
+            className="qpl-btn-gold pointer-events-auto min-w-[160px] h-11 px-6 rounded-xl font-bold text-base whitespace-nowrap cursor-pointer tabular-nums"
           >
             {String(state.match_mode ?? 'total') === 'bo'
               ? `继续第 ${Number(state.sub_round ?? 1) + 1} 盘（先赢${Number(state.target_wins ?? 2)}盘胜）`

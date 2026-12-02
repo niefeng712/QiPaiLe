@@ -121,18 +121,27 @@ export function drawCartoonAvatar(
 
   ctx.save();
 
-  // Active turn outer golden halo
+  // Active turn outer radial golden aura
   if (opts.active) {
     ctx.save();
+    const aura = ctx.createRadialGradient(cx, cy, r * 0.9, cx, cy, r + 9);
+    aura.addColorStop(0, 'rgba(255, 224, 102, 0.55)');
+    aura.addColorStop(0.55, 'rgba(255, 210, 64, 0.25)');
+    aura.addColorStop(1, 'rgba(255, 210, 64, 0)');
+    ctx.fillStyle = aura;
     ctx.beginPath();
-    ctx.arc(cx, cy, r + 4.5, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255, 224, 102, 0.28)';
+    ctx.arc(cx, cy, r + 9, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = '#ffe066';
-    ctx.lineWidth = 2.2;
-    ctx.stroke();
     ctx.restore();
   }
+
+  // Crisp contact drop shadow under portrait disc
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx + 0.5, cy + 2, r + 1, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+  ctx.fill();
+  ctx.restore();
 
   // Clipped circular portrait backdrop
   ctx.save();
@@ -480,13 +489,20 @@ export function drawCartoonAvatar(
 
   ctx.restore();
 
-  // Outer portrait border ring
+  // Outer brushed metallic bezel ring
   ctx.beginPath();
   ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  ctx.strokeStyle = opts.active
-    ? '#ffe066'
-    : opts.ringColor ?? (opts.isSelf ? '#fbbf24' : 'rgba(255, 255, 255, 0.78)');
-  ctx.lineWidth = opts.active ? 2.6 : 1.8;
+  if (opts.active) {
+    const rimGrad = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
+    rimGrad.addColorStop(0, '#fff7b8');
+    rimGrad.addColorStop(0.5, '#ffd54f');
+    rimGrad.addColorStop(1, '#c9880b');
+    ctx.strokeStyle = rimGrad;
+    ctx.lineWidth = 2.8;
+  } else {
+    ctx.strokeStyle = opts.ringColor ?? (opts.isSelf ? '#fbbf24' : 'rgba(255, 255, 255, 0.82)');
+    ctx.lineWidth = 2;
+  }
   ctx.stroke();
 
   // Optional corner badge (e.g., 庄 / 地 / 你)
@@ -499,7 +515,7 @@ export function drawCartoonAvatar(
     ctx.fillStyle = opts.badge === '庄' || opts.badge === '地主' ? '#ffe066' : '#ef4444';
     ctx.fill();
     ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1.3;
+    ctx.lineWidth = 1.4;
     ctx.stroke();
     drawText(ctx, opts.badge, bx, by + 0.5, {
       size: Math.max(9, Math.round(br * 1.15)),

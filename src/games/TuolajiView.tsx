@@ -18,6 +18,7 @@ import {
 } from '../shared/games/tuolaji/TljRules';
 import type { PokerViewProps } from './DoudizhuView';
 import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
+import { drawLacqueredSeatBox } from './casinoChipCanvas';
 import { drawCardBack, drawPokerCard, roundRectPath, type SuitIndex } from './pokerCardCanvas';
 import { drawRealisticTable } from './tableSurfaceCanvas';
 import { drawText, useHiDpiCanvas } from './useCanvas';
@@ -192,12 +193,7 @@ export const TuolajiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) 
       const theirsLv = Number(lv[1 - (me % 2)] ?? 2);
       const dl = Number(state.dealer ?? -1);
       ctx.save();
-      roundRectPath(ctx, 14, 10, 300, 134, 12);
-      ctx.fillStyle = 'rgba(8, 18, 28, 0.72)';
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.18)';
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
+      drawLacqueredSeatBox(ctx, 14, 10, 300, 134, { radius: 12 });
       const tr = Number(state.trump ?? -2);
       let tt = trumpText(tr);
       if (String(state.phase ?? '') === 'declare' && tr !== -2) tt += '（亮主中）';
@@ -205,11 +201,12 @@ export const TuolajiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) 
         tr === 1 || tr === 3 ? '#dc2626' : tr === 0 || tr === 2 ? '#111827' : tr === -1 ? '#6d28d9' : 'transparent';
       drawText(ctx, '主牌：', 22, 32, { size: 19, color: '#ffffff', bold: true });
       if (tr >= -1) {
+        roundRectPath(ctx, 78, 14, 222, 26, 6);
         ctx.fillStyle = trumpBg;
-        ctx.fillRect(78, 12, 222, 28);
-        ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.48)';
         ctx.lineWidth = 1;
-        ctx.strokeRect(78, 12, 222, 28);
+        ctx.stroke();
       }
       drawText(ctx, tt, tr >= -1 ? 86 : 78, 32, {
         size: 18,
@@ -254,12 +251,11 @@ export const TuolajiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) 
       const drawBox = (s: number, px: number, py: number) => {
         const isActive = s === cur && !state.over && !state.sub_over;
         ctx.save();
-        roundRectPath(ctx, px, py, 250, 128, 12);
-        ctx.fillStyle = isActive ? 'rgba(180, 128, 18, 0.42)' : 'rgba(8, 18, 28, 0.72)';
-        ctx.fill();
-        ctx.strokeStyle = isActive ? '#ffe066' : 'rgba(255,255,255,0.18)';
-        ctx.lineWidth = isActive ? 2 : 1.2;
-        ctx.stroke();
+        drawLacqueredSeatBox(ctx, px, py, 250, 128, {
+          active: isActive,
+          isSelf: s === mySeat,
+          radius: 12,
+        });
 
         drawCartoonAvatar(ctx, px + 30, py + 31, 19, avatarSeedForSeat(s, nm(names, s)), {
           active: isActive,
@@ -391,11 +387,7 @@ export const TuolajiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) 
         const bx = (w - bw) / 2;
         const by = 142;
         ctx.save();
-        ctx.fillStyle = 'rgba(0,0,0,0.82)';
-        ctx.fillRect(bx, by, bw, 210);
-        ctx.strokeStyle = '#d9a521';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(bx, by, bw, 210);
+        drawLacqueredSeatBox(ctx, bx, by, bw, 210, { active: true, radius: 14 });
         const winArr = (state.over ? (state.winners as number[]) : (state.hand_winners as number[])) ?? [];
         const won = mySeat >= 0 && winArr.includes(mySeat);
         let head = won ? '我方赢下这一副！' : '对方赢下这一副';
@@ -632,14 +624,14 @@ export const TuolajiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) 
       {callout && (
         <div className="absolute top-3 right-3 pointer-events-none z-20 max-w-[340px]">
           <div
-            className={`px-4 py-2 rounded-xl font-extrabold text-sm md:text-base shadow-xl border backdrop-blur-sm ${
+            className={`px-4 py-2 rounded-xl font-extrabold text-sm md:text-base shadow-xl border ${
               callout.kind === 'bomb'
-                ? 'bg-red-900/90 border-amber-300 text-amber-200'
+                ? 'bg-red-950/95 border-[#ffe066] text-[#ffe066]'
                 : callout.kind === 'trump'
-                ? 'bg-amber-900/90 border-yellow-300 text-yellow-100'
+                ? 'bg-amber-950/95 border-yellow-300 text-yellow-100'
                 : callout.kind === 'alert'
-                ? 'bg-rose-950/90 border-red-400 text-red-200'
-                : 'bg-emerald-950/90 border-emerald-300/60 text-emerald-100'
+                ? 'bg-rose-950/95 border-red-400 text-red-200'
+                : 'qpl-callout text-[#ffe066]'
             }`}
           >
             {fixNames(callout.text, names)}
@@ -651,7 +643,7 @@ export const TuolajiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) 
           className="absolute inset-x-0 flex justify-center pointer-events-none z-10"
           style={{ bottom: 'calc(min(18%, 128px) + 84px)' }}
         >
-          <div className="px-4 py-1 rounded-full bg-black/75 border border-amber-300/50 text-amber-100 text-xs md:text-sm font-bold shadow-lg">
+          <div className="px-4 py-1 rounded-lg bg-[#091830]/92 border border-[#ffe066]/45 text-[#ffe066] text-xs md:text-sm font-bold shadow-lg">
             {followHint}
           </div>
         </div>
@@ -667,13 +659,13 @@ export const TuolajiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) 
               type="button"
               disabled={a.disabled}
               onClick={a.onClick}
-              className={`pointer-events-auto min-w-[118px] h-12 px-4 rounded-xl font-bold text-lg shadow-lg border whitespace-nowrap cursor-pointer ${
+              className={`pointer-events-auto min-w-[118px] h-12 px-4 rounded-xl font-bold text-lg tabular-nums whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                 a.btnClass
-                  ? a.btnClass
+                  ? `${a.btnClass} shadow-lg border`
                   : a.highlight
-                    ? 'bg-[#d9a521] hover:bg-[#e8b632] text-[#2b1d00] border-[#ffe066]'
-                    : 'bg-[#2b7a4f] hover:bg-[#35935f] text-white border-white/15'
-              } disabled:bg-[#233a2e]/75 disabled:text-white/40`}
+                    ? 'qpl-btn-gold'
+                    : 'qpl-btn-emerald'
+              }`}
             >
               {a.label}
             </button>

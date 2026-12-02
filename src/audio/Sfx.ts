@@ -80,7 +80,20 @@ class SfxEngine {
   }
 
   hasSound(name: string): boolean {
-    return ['click', 'card', 'turn', 'win', 'lose', 'chat', 'tick', 'start', 'end', 'alert', 'bomb', 'hu'].includes(name);
+    return [
+      'click',
+      'card',
+      'turn',
+      'win',
+      'lose',
+      'chat',
+      'tick',
+      'start',
+      'end',
+      'alert',
+      'bomb',
+      'hu',
+    ].includes(name);
   }
 
   play(name: string): void {

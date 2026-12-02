@@ -12,6 +12,7 @@ import {
 } from '../shared/games/paodekuai/PdkRules';
 import type { PokerViewProps } from './DoudizhuView';
 import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
+import { drawLacqueredSeatBox } from './casinoChipCanvas';
 import { drawCardBack, drawPokerCard, roundRectPath, type SuitIndex } from './pokerCardCanvas';
 import { drawRealisticTable } from './tableSurfaceCanvas';
 import { drawText, useHiDpiCanvas } from './useCanvas';
@@ -169,12 +170,11 @@ export const PdkView: React.FC<PokerViewProps> = ({ state, room, mySeat, names }
       const drawBox = (s: number, px: number, py: number) => {
         const isActive = s === cur && !state.over && !state.sub_over;
         ctx.save();
-        roundRectPath(ctx, px, py, 224, 136, 12);
-        ctx.fillStyle = isActive ? 'rgba(180, 128, 18, 0.42)' : 'rgba(8, 18, 28, 0.72)';
-        ctx.fill();
-        ctx.strokeStyle = isActive ? '#ffe066' : 'rgba(255,255,255,0.18)';
-        ctx.lineWidth = isActive ? 2 : 1.2;
-        ctx.stroke();
+        drawLacqueredSeatBox(ctx, px, py, 224, 136, {
+          active: isActive,
+          isSelf: s === mySeat,
+          radius: 12,
+        });
 
         drawCartoonAvatar(ctx, px + 29, py + 28, 19, avatarSeedForSeat(s, nm(names, s)), {
           active: isActive,
@@ -188,12 +188,13 @@ export const PdkView: React.FC<PokerViewProps> = ({ state, room, mySeat, names }
           bold: true,
         });
         if (!state.over && !state.sub_over && cnt > 0 && cnt <= 2) {
-          const pulse = cnt === 1 ? 0.72 + 0.28 * Math.sin(now / 150) : 0.9;
           ctx.save();
-          ctx.globalAlpha = pulse;
           roundRectPath(ctx, px + 132, py + 54, 82, 26, 6);
-          ctx.fillStyle = cnt === 1 ? '#dc2626' : '#d97706';
+          ctx.fillStyle = cnt === 1 ? '#b91c1c' : '#b45309';
           ctx.fill();
+          ctx.strokeStyle = cnt === 1 ? '#fca5a5' : '#fde68a';
+          ctx.lineWidth = 1;
+          ctx.stroke();
           drawText(ctx, cnt === 1 ? '🚨 报单!' : '⚠️ 剩2张', px + 173, py + 72, {
             size: 13,
             color: '#ffffff',
@@ -201,7 +202,6 @@ export const PdkView: React.FC<PokerViewProps> = ({ state, room, mySeat, names }
             bold: true,
           });
           ctx.restore();
-          animRef.current.until = Math.max(animRef.current.until, now + 100);
         }
         drawText(ctx, `总分 ${scoreOf(s)}`, px + 12, py + 124, { size: 16, color: 'rgba(255,255,255,0.9)' });
         ctx.restore();
@@ -453,7 +453,7 @@ export const PdkView: React.FC<PokerViewProps> = ({ state, room, mySeat, names }
           <button
             type="button"
             onClick={() => Net.sendAction({ type: 'next_hand' })}
-            className="pointer-events-auto min-w-[160px] h-12 px-5 rounded-xl bg-[#d9a521] hover:bg-[#e8b632] text-[#2b1d00] font-bold text-lg shadow-lg border border-[#ffe066] whitespace-nowrap cursor-pointer"
+            className="pointer-events-auto qpl-btn-gold min-w-[160px] h-12 px-5 rounded-xl font-bold text-lg tabular-nums whitespace-nowrap cursor-pointer"
           >
             继续下一盘（第{Number(state.match_round ?? 1) + 1}/{Number(state.match_len ?? 3)}盘）
           </button>
@@ -462,12 +462,12 @@ export const PdkView: React.FC<PokerViewProps> = ({ state, room, mySeat, names }
       {callout && (
         <div className="absolute top-4 inset-x-0 flex justify-center pointer-events-none z-20">
           <div
-            className={`px-5 py-2 rounded-full font-extrabold text-base md:text-lg shadow-xl border backdrop-blur-sm ${
+            className={`px-5 py-2 rounded-xl font-extrabold text-base md:text-lg shadow-xl border ${
               callout.kind === 'bomb'
-                ? 'bg-red-900/90 border-amber-300 text-amber-200'
+                ? 'bg-red-950/95 border-[#ffe066] text-[#ffe066]'
                 : callout.kind === 'alert'
-                ? 'bg-amber-950/90 border-red-400 text-red-200'
-                : 'bg-emerald-950/90 border-emerald-300/60 text-emerald-100'
+                ? 'bg-amber-950/95 border-red-400 text-red-200'
+                : 'qpl-callout text-[#ffe066]'
             }`}
           >
             {fixNames(callout.text, names)}
@@ -480,10 +480,10 @@ export const PdkView: React.FC<PokerViewProps> = ({ state, room, mySeat, names }
           style={{ bottom: 'calc(min(19%, 134px) + 84px)' }}
         >
           <div
-            className={`px-4 py-1 rounded-full text-xs md:text-sm font-bold shadow-lg border ${
+            className={`px-4 py-1 rounded-lg text-xs md:text-sm font-bold shadow-lg border ${
               nextSingleWarn
-                ? 'bg-red-950/90 border-red-400/75 text-red-100'
-                : 'bg-amber-950/85 border-amber-400/60 text-amber-200'
+                ? 'bg-red-950/95 border-red-400/75 text-red-100'
+                : 'bg-[#091830]/92 border-[#ffe066]/45 text-[#ffe066]'
             }`}
           >
             {nextSingleWarn
@@ -504,28 +504,28 @@ export const PdkView: React.FC<PokerViewProps> = ({ state, room, mySeat, names }
               setSelected(new Set());
               Net.sendAction({ type: 'pass' });
             }}
-            className="pointer-events-auto min-w-[112px] h-12 px-4 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] disabled:bg-[#233a2e]/75 disabled:text-white/40 text-white font-bold text-lg shadow-lg border border-white/15"
+            className="pointer-events-auto qpl-btn-emerald min-w-[112px] h-12 px-4 rounded-xl font-bold text-lg cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
           >
             要不起
           </button>
           <button
             type="button"
             onClick={() => setSelected(new Set())}
-            className="pointer-events-auto min-w-[100px] h-12 px-4 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] text-white font-bold text-lg shadow-lg border border-white/15"
+            className="pointer-events-auto qpl-btn-navy min-w-[100px] h-12 px-4 rounded-xl font-bold text-lg cursor-pointer"
           >
             重选
           </button>
           <button
             type="button"
             onClick={runHint}
-            className="pointer-events-auto min-w-[100px] h-12 px-4 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] text-white font-bold text-lg shadow-lg border border-white/15"
+            className="pointer-events-auto qpl-btn-emerald min-w-[100px] h-12 px-4 rounded-xl font-bold text-lg cursor-pointer"
           >
             提示
           </button>
           <button
             type="button"
             onClick={() => playCards(hand.filter((c) => selected.has(Number(c))))}
-            className="pointer-events-auto min-w-[112px] h-12 px-4 rounded-xl bg-[#d9a521] hover:bg-[#e8b632] text-[#2b1d00] font-bold text-lg shadow-lg"
+            className="pointer-events-auto qpl-btn-gold min-w-[112px] h-12 px-4 rounded-xl font-bold text-lg cursor-pointer"
           >
             出牌
           </button>

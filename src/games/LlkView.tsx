@@ -10,6 +10,7 @@ import {
 } from '../shared/games/lianliankan/LlkLogic';
 import type { PokerViewProps } from './DoudizhuView';
 import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
+import { drawLacqueredSeatBox } from './casinoChipCanvas';
 import { drawPatternTile, getPatternDisplayName, type PatternTheme } from './patternTileCanvas';
 import { roundRectPath } from './pokerCardCanvas';
 import { drawRealisticTable } from './tableSurfaceCanvas';
@@ -286,22 +287,35 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
         }
 
         if (animRef.current.flash.length > 0 && now - animRef.current.flashMs < 460) {
+          const flPts = animRef.current.flash.map((idxRaw) => {
+            const idx = Number(idxRaw);
+            return [ox + ((idx % gw) + 0.5) * tw, oy + (Math.floor(idx / gw) + 0.5) * th] as const;
+          });
           ctx.save();
-          ctx.strokeStyle = '#ffeb3b';
-          ctx.shadowColor = '#ff9800';
-          ctx.shadowBlur = 10;
-          ctx.lineWidth = 4.5;
           ctx.lineJoin = 'round';
           ctx.lineCap = 'round';
           ctx.beginPath();
-          for (let k2 = 0; k2 < animRef.current.flash.length; k2++) {
-            const idx = Number(animRef.current.flash[k2]);
-            const lx = ox + ((idx % gw) + 0.5) * tw;
-            const ly = oy + (Math.floor(idx / gw) + 0.5) * th;
+          flPts.forEach(([lx, ly], k2) => {
             if (k2 === 0) ctx.moveTo(lx, ly);
             else ctx.lineTo(lx, ly);
-          }
+          });
+          ctx.strokeStyle = 'rgba(255, 165, 0, 0.72)';
+          ctx.shadowColor = '#ff9800';
+          ctx.shadowBlur = 16;
+          ctx.lineWidth = 8.5;
           ctx.stroke();
+
+          ctx.shadowBlur = 6;
+          ctx.strokeStyle = '#fff59d';
+          ctx.lineWidth = 3.2;
+          ctx.stroke();
+
+          for (const [lx, ly] of flPts) {
+            ctx.beginPath();
+            ctx.arc(lx, ly, 4.5, 0, Math.PI * 2);
+            ctx.fillStyle = '#ffffff';
+            ctx.fill();
+          }
           ctx.restore();
         }
 
@@ -467,12 +481,7 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
             const holdX = 6 + (areaW - holdW) / 2;
 
             ctx.save();
-            roundRectPath(ctx, holdX, holdY, holdW, holdH, 12);
-            ctx.fillStyle = 'rgba(12, 34, 24, 0.82)';
-            ctx.fill();
-            ctx.strokeStyle = 'rgba(130, 224, 170, 0.55)';
-            ctx.lineWidth = 1.5;
-            ctx.stroke();
+            drawLacqueredSeatBox(ctx, holdX, holdY, holdW, holdH, { radius: 12 });
 
             drawText(ctx, '暂存区（点击图案放回下方槽位）', holdX + holdW / 2, holdY + 13, {
               size: 11,
@@ -502,15 +511,32 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
           const isFull = tray.length >= 7;
           const isNearFull = tray.length === 6;
           ctx.save();
+          roundRectPath(ctx, dockX, dockY + 2, dockW, dockH, 14);
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+          ctx.fill();
+
           roundRectPath(ctx, dockX, dockY, dockW, dockH, 14);
-          ctx.fillStyle = isFull ? 'rgba(68, 18, 18, 0.92)' : 'rgba(42, 27, 14, 0.9)';
+          const dg = ctx.createLinearGradient(dockX, dockY, dockX, dockY + dockH);
+          if (isFull) {
+            dg.addColorStop(0, 'rgba(84, 22, 22, 0.95)');
+            dg.addColorStop(1, 'rgba(46, 10, 10, 0.98)');
+          } else {
+            dg.addColorStop(0, 'rgba(54, 34, 17, 0.94)');
+            dg.addColorStop(1, 'rgba(30, 18, 8, 0.97)');
+          }
+          ctx.fillStyle = dg;
           ctx.fill();
           ctx.strokeStyle = isFull
             ? '#ff5252'
             : isNearFull
               ? '#ffb300'
-              : 'rgba(217, 165, 33, 0.72)';
+              : 'rgba(217, 165, 33, 0.78)';
           ctx.lineWidth = isFull || isNearFull ? 2.5 : 1.8;
+          ctx.stroke();
+
+          roundRectPath(ctx, dockX + 1.5, dockY + 1.5, dockW - 3, dockH - 3, 12.5);
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+          ctx.lineWidth = 1;
           ctx.stroke();
 
           // Subtle header / warning inside or just above dock
@@ -574,12 +600,7 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
         const players = (state.players as Array<Record<string, unknown>>) ?? [];
         const cardH = 206 + players.length * 36;
         ctx.save();
-        roundRectPath(ctx, px, 4, 198, cardH, 14);
-        ctx.fillStyle = 'rgba(7, 22, 16, 0.78)';
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(217,165,33,0.48)';
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
+        drawLacqueredSeatBox(ctx, px, 4, 198, cardH, { radius: 14 });
 
         drawText(ctx, String(state.mode_name ?? '七槽三消 · 乱序迷阵'), px + 12, 26, {
           size: 15.5,
@@ -834,7 +855,7 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
             type="button"
             disabled={!playing || shiftOuts <= 0 || tray.length === 0}
             onClick={() => Net.sendAction({ type: 'shift_out' })}
-            className="min-[740px]:w-48 h-11 px-3 rounded-xl bg-[#0e7490] hover:bg-[#0891b2] disabled:bg-[#233a2e]/75 disabled:text-white/40 text-white font-bold text-sm min-[740px]:text-base shadow-lg border border-white/15 whitespace-nowrap shrink-0 cursor-pointer"
+            className="qpl-btn-cyan min-[740px]:w-48 h-11 px-3 rounded-xl disabled:opacity-45 disabled:cursor-not-allowed font-bold text-sm min-[740px]:text-base whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
           >
             {`移出3张（${shiftOuts}）`}
           </button>
@@ -843,7 +864,7 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
           type="button"
           disabled={!playing || undoCount <= 0}
           onClick={() => Net.sendAction({ type: 'undo' })}
-          className="min-[740px]:w-48 h-11 px-3 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] disabled:bg-[#233a2e]/75 disabled:text-white/40 text-white font-bold text-sm min-[740px]:text-base shadow-lg border border-white/15 whitespace-nowrap shrink-0 cursor-pointer"
+          className="qpl-btn-emerald min-[740px]:w-48 h-11 px-3 rounded-xl disabled:opacity-45 disabled:cursor-not-allowed font-bold text-sm min-[740px]:text-base whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
         >
           {`撤回一步（${undoCount}）`}
         </button>
@@ -851,7 +872,7 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
           type="button"
           disabled={!playing || shuffles <= 0}
           onClick={() => Net.sendAction({ type: 'shuffle' })}
-          className="min-[740px]:w-48 h-11 px-3 rounded-xl bg-[#d9a521] hover:bg-[#e8b632] disabled:bg-[#233a2e]/75 disabled:text-white/40 text-[#2b1d00] font-bold text-sm min-[740px]:text-base shadow-lg border border-[#ffe066]/40 whitespace-nowrap shrink-0 cursor-pointer"
+          className="qpl-btn-gold min-[740px]:w-48 h-11 px-3 rounded-xl disabled:opacity-45 disabled:cursor-not-allowed font-bold text-sm min-[740px]:text-base whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
         >
           {`洗牌重排（${shuffles}）`}
         </button>
@@ -859,7 +880,7 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
           type="button"
           disabled={!playing || hints <= 0}
           onClick={() => Net.sendAction({ type: 'hint' })}
-          className="min-[740px]:w-48 h-11 px-3 rounded-xl bg-[#2b7a4f] hover:bg-[#35935f] disabled:bg-[#233a2e]/75 disabled:text-white/40 text-white font-bold text-sm min-[740px]:text-base shadow-lg border border-white/15 whitespace-nowrap shrink-0 cursor-pointer"
+          className="qpl-btn-emerald min-[740px]:w-48 h-11 px-3 rounded-xl disabled:opacity-45 disabled:cursor-not-allowed font-bold text-sm min-[740px]:text-base whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
         >
           {isTriple ? `提示一组（${hints}）` : `提示一对（${hints}）`}
         </button>
@@ -867,7 +888,7 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
           <button
             type="button"
             onClick={() => Net.sendAction({ type: 'give_up' })}
-            className="min-[740px]:w-48 h-11 px-3 rounded-xl bg-[#b91c1c] hover:bg-[#dc2626] text-white font-bold text-sm min-[740px]:text-base shadow-lg border border-white/20 whitespace-nowrap shrink-0 cursor-pointer"
+            className="qpl-btn-crimson min-[740px]:w-48 h-11 px-3 rounded-xl font-bold text-sm min-[740px]:text-base whitespace-nowrap shrink-0 cursor-pointer"
           >
             放弃本局
           </button>

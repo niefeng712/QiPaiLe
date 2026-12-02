@@ -166,11 +166,19 @@ export const SpiderView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
         const isHintTo = hintBox?.to === c;
 
         ctx.save();
-        ctx.fillStyle = '#006030';
-        ctx.fillRect(cx, tabY, cw, ch);
-        ctx.strokeStyle = isHintTo ? '#ffff00' : '#004824';
+        roundRectPath(ctx, cx, tabY, cw, ch, 4);
+        ctx.fillStyle = 'rgba(0, 56, 24, 0.76)';
+        ctx.fill();
+        ctx.strokeStyle = isHintTo ? '#ffff00' : 'rgba(0, 34, 14, 0.9)';
         ctx.lineWidth = isHintTo ? 2.5 : 1.2;
-        ctx.strokeRect(cx + 0.5, tabY + 0.5, cw - 1, ch - 1);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(120, 220, 150, 0.22)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(cx + cw - 1, tabY + 3);
+        ctx.lineTo(cx + cw - 1, tabY + ch - 1);
+        ctx.lineTo(cx + 3, tabY + ch - 1);
+        ctx.stroke();
         ctx.restore();
 
         if (col.length === 0) {
@@ -233,12 +241,22 @@ export const SpiderView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
       const px = (w - pw) / 2;
       const py = h - ph - 10;
       ctx.save();
-      roundRectPath(ctx, px, py, pw, ph, 4);
-      ctx.fillStyle = '#034a24';
+      roundRectPath(ctx, px, py + 2, pw, ph, 6);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
       ctx.fill();
-      ctx.strokeStyle = '#0ca353';
-      ctx.lineWidth = 1.5;
+      roundRectPath(ctx, px, py, pw, ph, 6);
+      const spg = ctx.createLinearGradient(px, py, px, py + ph);
+      spg.addColorStop(0, '#096a35');
+      spg.addColorStop(0.55, '#034a24');
+      spg.addColorStop(1, '#023519');
+      ctx.fillStyle = spg;
+      ctx.fill();
+      ctx.strokeStyle = '#18b863';
+      ctx.lineWidth = 1.4;
       ctx.stroke();
+      roundRectPath(ctx, px + 1, py + 1, pw - 2, ph * 0.42, 5);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+      ctx.fill();
       drawText(ctx, `分数:  ${winScore}`, w / 2, py + 19, {
         size: 14,
         color: '#ffffff',
@@ -432,11 +450,8 @@ export const SpiderView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
   return (
     <div className="relative w-full h-full flex flex-col select-none overflow-hidden">
       {/* Classic Windows XP Spider menu bar */}
-      <div
-        className="flex flex-wrap items-center justify-between gap-2 px-3 py-1 text-xs text-black border-b border-[#808080] shrink-0"
-        style={{ backgroundColor: '#ece9d8' }}
-      >
-        <div className="flex items-center gap-2 font-bold">
+      <div className="xp-ribbon flex flex-wrap items-center justify-between gap-2 px-3 py-1 text-xs text-black shrink-0">
+        <div className="flex items-center gap-2 font-bold tabular-nums">
           <CartoonAvatar
             seed={avatarSeedForSeat(Math.max(0, mySeat), names[Math.max(0, mySeat)])}
             size={20}
@@ -453,14 +468,7 @@ export const SpiderView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
               setSel(null);
               Net.sendAction({ type: 'undo' });
             }}
-            className="px-2.5 py-0.5 text-xs font-medium disabled:opacity-45 cursor-pointer"
-            style={{
-              backgroundColor: '#ece9d8',
-              borderTop: '1px solid #ffffff',
-              borderLeft: '1px solid #ffffff',
-              borderRight: '1px solid #808080',
-              borderBottom: '1px solid #808080',
-            }}
+            className="xp-btn px-2.5 py-0.5 text-xs font-medium disabled:opacity-45 cursor-pointer rounded-xs"
           >
             撤销[Z]
           </button>
@@ -468,14 +476,7 @@ export const SpiderView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
             type="button"
             disabled={Boolean(state.over)}
             onClick={runHint}
-            className="px-2.5 py-0.5 text-xs font-medium disabled:opacity-45 cursor-pointer"
-            style={{
-              backgroundColor: '#ece9d8',
-              borderTop: '1px solid #ffffff',
-              borderLeft: '1px solid #ffffff',
-              borderRight: '1px solid #808080',
-              borderBottom: '1px solid #808080',
-            }}
+            className="xp-btn px-2.5 py-0.5 text-xs font-medium disabled:opacity-45 cursor-pointer rounded-xs"
           >
             提示[H]
           </button>
@@ -486,14 +487,7 @@ export const SpiderView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
               setSel(null);
               Net.sendAction({ type: 'deal' });
             }}
-            className="px-2.5 py-0.5 text-xs font-bold text-[#003399] disabled:opacity-45 cursor-pointer"
-            style={{
-              backgroundColor: '#ece9d8',
-              borderTop: '1px solid #ffffff',
-              borderLeft: '1px solid #ffffff',
-              borderRight: '1px solid #808080',
-              borderBottom: '1px solid #808080',
-            }}
+            className="xp-btn px-2.5 py-0.5 text-xs font-bold text-[#003399] tabular-nums disabled:opacity-45 cursor-pointer rounded-xs"
           >
             发牌({stockDeals}轮)
           </button>
@@ -503,14 +497,7 @@ export const SpiderView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
               setSel(null);
               Net.startGame();
             }}
-            className="px-2.5 py-0.5 text-xs font-medium cursor-pointer"
-            style={{
-              backgroundColor: '#ece9d8',
-              borderTop: '1px solid #ffffff',
-              borderLeft: '1px solid #ffffff',
-              borderRight: '1px solid #808080',
-              borderBottom: '1px solid #808080',
-            }}
+            className="xp-btn px-2.5 py-0.5 text-xs font-medium cursor-pointer rounded-xs"
           >
             新局[F2]
           </button>
@@ -521,14 +508,7 @@ export const SpiderView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
                 setSel(null);
                 Net.sendAction({ type: 'giveup' });
               }}
-              className="px-2.5 py-0.5 text-xs font-medium text-[#900] cursor-pointer"
-              style={{
-                backgroundColor: '#ece9d8',
-                borderTop: '1px solid #ffffff',
-                borderLeft: '1px solid #ffffff',
-                borderRight: '1px solid #808080',
-                borderBottom: '1px solid #808080',
-              }}
+              className="xp-btn px-2.5 py-0.5 text-xs font-medium text-[#900] cursor-pointer rounded-xs"
             >
               认输
             </button>

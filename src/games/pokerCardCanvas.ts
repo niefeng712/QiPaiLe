@@ -464,15 +464,22 @@ export function drawPokerCard(ctx: CanvasRenderingContext2D, opts: PokerCardDraw
 
   ctx.save();
   if (classic) {
-    ctx.shadowColor = selected ? 'rgba(255, 215, 0, 0.7)' : 'rgba(0, 0, 0, 0.35)';
-    ctx.shadowBlur = selected ? 8 : 2;
+    ctx.shadowColor = selected ? 'rgba(255, 215, 0, 0.72)' : 'rgba(0, 0, 0, 0.36)';
+    ctx.shadowBlur = selected ? 9 : 2.5;
     ctx.shadowOffsetX = 1;
-    ctx.shadowOffsetY = 1;
+    ctx.shadowOffsetY = 1.5;
   } else {
-    ctx.shadowColor = selected ? 'rgba(255, 204, 0, 0.55)' : 'rgba(0, 0, 0, 0.34)';
-    ctx.shadowBlur = selected ? 12 : Math.max(4, w * 0.09);
-    ctx.shadowOffsetX = 0;
-    ctx.shadowOffsetY = selected ? 4 : 2;
+    ctx.shadowColor = selected ? 'rgba(255, 204, 0, 0.6)' : 'rgba(0, 0, 0, 0.38)';
+    ctx.shadowBlur = selected ? 14 : Math.max(5, w * 0.1);
+    ctx.shadowOffsetX = 0.5;
+    ctx.shadowOffsetY = selected ? 5 : 2.5;
+  }
+
+  // Subtle 3D cardstock bottom thickness edge on modern parlor cards
+  if (!classic && w >= 38) {
+    roundRectPath(ctx, x, y + 1.8, w, h, rx);
+    ctx.fillStyle = selected ? '#d4a31e' : '#c9c1ae';
+    ctx.fill();
   }
 
   roundRectPath(ctx, x, y, w, h, rx);
@@ -484,9 +491,10 @@ export function drawPokerCard(ctx: CanvasRenderingContext2D, opts: PokerCardDraw
   } else if (subtle) {
     fill = '#f8f6ef';
   } else if (!classic) {
-    const grad = ctx.createLinearGradient(x, y, x, y + h);
+    const grad = ctx.createLinearGradient(x, y, x + w * 0.35, y + h);
     grad.addColorStop(0, '#ffffff');
-    grad.addColorStop(1, '#faf6ea');
+    grad.addColorStop(0.55, '#fdfaf1');
+    grad.addColorStop(1, '#f4eedf');
     fill = grad;
   }
   ctx.fillStyle = fill;
@@ -497,12 +505,26 @@ export function drawPokerCard(ctx: CanvasRenderingContext2D, opts: PokerCardDraw
   ctx.shadowOffsetX = 0;
   ctx.shadowOffsetY = 0;
 
+  // Delicate diagonal linen sheen on modern cards
+  if (!classic && w >= 46 && !subtle) {
+    ctx.save();
+    roundRectPath(ctx, x, y, w, h, rx);
+    ctx.clip();
+    const sheen = ctx.createLinearGradient(x, y, x + w, y + h);
+    sheen.addColorStop(0, 'rgba(255, 255, 255, 0.32)');
+    sheen.addColorStop(0.45, 'rgba(255, 255, 255, 0)');
+    sheen.addColorStop(1, 'rgba(0, 0, 0, 0.025)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(x, y, w, h);
+    ctx.restore();
+  }
+
   roundRectPath(ctx, x, y, w, h, rx);
   if (selected || highlight) {
     ctx.strokeStyle = classic ? '#0055ff' : '#ffcf33';
     ctx.lineWidth = classic ? Math.max(2.2, w * 0.036) : Math.max(2.5, w * 0.042);
   } else {
-    ctx.strokeStyle = classic ? '#000000' : 'rgba(25, 34, 42, 0.42)';
+    ctx.strokeStyle = classic ? '#000000' : 'rgba(25, 34, 42, 0.44)';
     ctx.lineWidth = classic ? 1 : 1.3;
   }
   ctx.stroke();
@@ -594,10 +616,15 @@ export function drawCardBack(
   const isWin = theme === 'win_blue' || theme === 'win_spider';
   const rx = isWin ? Math.max(2.5, Math.min(w * 0.05, 4)) : Math.max(4, Math.min(w * 0.1, 10));
   ctx.save();
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.30)';
-  ctx.shadowBlur = isWin ? 2 : Math.max(3, w * 0.08);
-  ctx.shadowOffsetX = isWin ? 1 : 0;
-  ctx.shadowOffsetY = isWin ? 1 : 2;
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.34)';
+  ctx.shadowBlur = isWin ? 2.5 : Math.max(3.5, w * 0.085);
+  ctx.shadowOffsetX = isWin ? 1 : 0.5;
+  ctx.shadowOffsetY = isWin ? 1.5 : 2;
+  if (!isWin && w >= 36) {
+    roundRectPath(ctx, x, y + 1.5, w, h, rx);
+    ctx.fillStyle = '#c9c1ae';
+    ctx.fill();
+  }
   roundRectPath(ctx, x, y, w, h, rx);
   ctx.fillStyle = isWin ? '#ffffff' : '#f9f6ee';
   ctx.fill();
@@ -605,7 +632,7 @@ export function drawCardBack(
   ctx.shadowOffsetX = 0;
   ctx.shadowOffsetY = 0;
 
-  ctx.strokeStyle = isWin ? '#000000' : 'rgba(0,0,0,0.28)';
+  ctx.strokeStyle = isWin ? '#000000' : 'rgba(0,0,0,0.32)';
   ctx.lineWidth = 1;
   ctx.stroke();
 

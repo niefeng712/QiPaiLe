@@ -576,34 +576,52 @@ export function drawMahjongTile(
 
   ctx.save();
   // Drop shadow
-  ctx.fillStyle = highlight ? 'rgba(255, 213, 79, 0.45)' : 'rgba(0, 0, 0, 0.34)';
-  roundRectPath(ctx, x + 1, y + depth + 2, w, h, rx);
+  ctx.fillStyle = highlight ? 'rgba(255, 213, 79, 0.52)' : 'rgba(0, 0, 0, 0.38)';
+  roundRectPath(ctx, x + 1.2, y + depth + 2.2, w, h, rx);
   ctx.fill();
 
-  // Jade bamboo 3D backing edge
+  // Jade bamboo 3D backing edge (rich multi-stop cylinder bevel)
   roundRectPath(ctx, x, y + depth, w, h, rx);
-  ctx.fillStyle = '#1e6e42';
+  const jadeGrad = ctx.createLinearGradient(x, y + depth, x + w, y + depth + h);
+  jadeGrad.addColorStop(0, '#299459');
+  jadeGrad.addColorStop(0.55, '#19643b');
+  jadeGrad.addColorStop(1, '#0f4226');
+  ctx.fillStyle = jadeGrad;
   ctx.fill();
-  ctx.strokeStyle = '#13492b';
+  ctx.strokeStyle = '#0c361f';
   ctx.lineWidth = 1;
   ctx.stroke();
 
   // Ivory tile body
   roundRectPath(ctx, x, y, w, h, rx);
-  const grad = ctx.createLinearGradient(x, y, x, y + h);
-  grad.addColorStop(0, '#fffdf7');
-  grad.addColorStop(1, '#f4ebd4');
+  const grad = ctx.createLinearGradient(x, y, x + w * 0.3, y + h);
+  grad.addColorStop(0, '#ffffff');
+  grad.addColorStop(0.55, '#fdfaf1');
+  grad.addColorStop(1, '#efe4cb');
   ctx.fillStyle = grad;
   ctx.fill();
 
-  ctx.strokeStyle = highlight ? '#ffd54f' : 'rgba(95, 86, 70, 0.72)';
-  ctx.lineWidth = highlight ? Math.max(2.2, w * 0.065) : 1.1;
+  // Glossy top-left sheen
+  if (w >= 20) {
+    ctx.save();
+    roundRectPath(ctx, x + 1, y + 1, Math.max(4, w - 2), Math.max(4, h * 0.42), Math.max(2, rx - 1));
+    const sheen = ctx.createLinearGradient(x, y, x, y + h * 0.42);
+    sheen.addColorStop(0, 'rgba(255, 255, 255, 0.65)');
+    sheen.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = sheen;
+    ctx.fill();
+    ctx.restore();
+  }
+
+  roundRectPath(ctx, x, y, w, h, rx);
+  ctx.strokeStyle = highlight ? '#ffd54f' : 'rgba(84, 72, 54, 0.78)';
+  ctx.lineWidth = highlight ? Math.max(2.2, w * 0.068) : 1.1;
   ctx.stroke();
 
   // Subtle carved bevel line
   if (w >= 26) {
     roundRectPath(ctx, x + 2, y + 2, w - 4, h - 4, Math.max(2, rx - 1.5));
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.82)';
     ctx.lineWidth = 1;
     ctx.stroke();
   }
@@ -657,7 +675,7 @@ export function drawMahjongTile(
 
   if (dimmed) {
     roundRectPath(ctx, x, y, w, h, rx);
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.24)';
     ctx.fill();
   }
 
@@ -674,19 +692,26 @@ export function drawMahjongBack(
   const rx = Math.max(3, Math.min(w * 0.14, 7));
   const depth = Math.max(2, h * 0.065);
   ctx.save();
+  roundRectPath(ctx, x + 0.8, y + depth + 1.5, w, h, rx);
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+  ctx.fill();
+
   roundRectPath(ctx, x, y + depth, w, h, rx);
-  ctx.fillStyle = '#144b2c';
+  ctx.fillStyle = '#0f3c23';
   ctx.fill();
 
   roundRectPath(ctx, x, y, w, h, rx);
-  ctx.fillStyle = '#247849';
+  const backGrad = ctx.createLinearGradient(x, y, x, y + h);
+  backGrad.addColorStop(0, '#2e9158');
+  backGrad.addColorStop(1, '#1c633b');
+  ctx.fillStyle = backGrad;
   ctx.fill();
-  ctx.strokeStyle = '#43a96b';
+  ctx.strokeStyle = '#56bf7f';
   ctx.lineWidth = 1.4;
   ctx.stroke();
 
   roundRectPath(ctx, x + 2.5, y + 2.5, Math.max(2, w - 5), Math.max(2, h - 5), Math.max(1.5, rx - 1.5));
-  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+  ctx.strokeStyle = 'rgba(255,255,255,0.28)';
   ctx.lineWidth = 1;
   ctx.stroke();
   ctx.restore();

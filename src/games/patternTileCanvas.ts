@@ -1694,32 +1694,52 @@ export function drawPatternTile(
   const lip = Math.max(3.5, h * 0.1);
 
   // Soft elevation drop shadow
-  roundRectPath(ctx, x + 1.5, y + 2.8, w, h, radius);
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+  roundRectPath(ctx, x + 1.5, y + 3, w, h, radius);
+  ctx.fillStyle = selected ? 'rgba(255, 213, 79, 0.45)' : 'rgba(0, 0, 0, 0.36)';
   ctx.fill();
 
   // Warm honey-wood 3D bottom lip
   roundRectPath(ctx, x, y, w, h, radius);
-  ctx.fillStyle = selected ? '#d9a521' : '#b48d56';
+  const lipGrad = ctx.createLinearGradient(x, y, x + w, y + h);
+  if (selected) {
+    lipGrad.addColorStop(0, '#ffdf6b');
+    lipGrad.addColorStop(1, '#c4890d');
+  } else {
+    lipGrad.addColorStop(0, '#c89f68');
+    lipGrad.addColorStop(1, '#8d6a3c');
+  }
+  ctx.fillStyle = lipGrad;
   ctx.fill();
 
   // Ceramic-ivory face with balanced sheen
   const faceH = Math.max(10, h - lip);
   const grad = ctx.createLinearGradient(x, y, x, y + faceH);
   if (selected) {
-    grad.addColorStop(0, '#fffde4');
-    grad.addColorStop(1, '#ffeb99');
+    grad.addColorStop(0, '#fffef0');
+    grad.addColorStop(1, '#ffe680');
   } else {
     grad.addColorStop(0, '#ffffff');
-    grad.addColorStop(1, '#f7f1e3');
+    grad.addColorStop(1, '#f4ecdc');
   }
   roundRectPath(ctx, x + 0.9, y + 0.9, Math.max(4, w - 1.8), Math.max(4, faceH - 0.9), Math.max(4, radius - 1));
   ctx.fillStyle = grad;
   ctx.fill();
 
-  ctx.strokeStyle = selected ? '#f59f00' : '#cfb88e';
+  ctx.strokeStyle = selected ? '#f59f00' : '#c9b185';
   ctx.lineWidth = selected ? 2.2 : 1.15;
   ctx.stroke();
+
+  // Subtle top glossy highlight band
+  if (w >= 22 && faceH >= 22) {
+    ctx.save();
+    roundRectPath(ctx, x + 2, y + 2, Math.max(4, w - 4), Math.max(4, faceH * 0.36), Math.max(3, radius - 2));
+    const gloss = ctx.createLinearGradient(x, y + 2, x, y + 2 + faceH * 0.36);
+    gloss.addColorStop(0, 'rgba(255, 255, 255, 0.72)');
+    gloss.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = gloss;
+    ctx.fill();
+    ctx.restore();
+  }
 
   // Harmonious circular pastel medallion behind the icon so every motif pops clearly
   const cx = x + w / 2;

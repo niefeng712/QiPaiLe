@@ -3,7 +3,7 @@ import { Net } from '../net/NetClient';
 import { SOL_RANK_TXT, solIsRed, solRank, solSuit } from '../shared/games/solitaire/SolitaireLogic';
 import type { PokerViewProps } from './DoudizhuView';
 import { CartoonAvatar, avatarSeedForSeat } from './avatarCanvas';
-import { drawCardBack, drawPokerCard, type SuitIndex } from './pokerCardCanvas';
+import { drawCardBack, drawPokerCard, roundRectPath, type SuitIndex } from './pokerCardCanvas';
 import { drawRealisticTable } from './tableSurfaceCanvas';
 import { drawText, useHiDpiCanvas } from './useCanvas';
 
@@ -139,11 +139,21 @@ export const SolitaireView: React.FC<PokerViewProps> = ({ state, mySeat, names }
 
   const drawSlot = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, label: string, red = false, hl = false, isRecycle = false) => {
     ctx.save();
-    ctx.fillStyle = '#006800';
-    ctx.fillRect(x, y, w, h);
-    ctx.strokeStyle = hl ? '#ffff00' : '#004800';
+    roundRectPath(ctx, x, y, w, h, 4);
+    ctx.fillStyle = 'rgba(0, 56, 12, 0.78)';
+    ctx.fill();
+    ctx.strokeStyle = hl ? '#ffff00' : 'rgba(0, 32, 8, 0.9)';
     ctx.lineWidth = hl ? 2.5 : 1.5;
-    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+    ctx.stroke();
+
+    // Recessed inner highlight (bottom-right rim)
+    ctx.strokeStyle = hl ? '#ffff00' : 'rgba(130, 230, 140, 0.25)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x + w - 1, y + 3);
+    ctx.lineTo(x + w - 1, y + h - 1);
+    ctx.lineTo(x + 3, y + h - 1);
+    ctx.stroke();
 
     if (isRecycle) {
       // Classic Windows green circle recycle mark on empty stock
@@ -152,11 +162,11 @@ export const SolitaireView: React.FC<PokerViewProps> = ({ state, mySeat, names }
       const r = Math.min(w, h) * 0.24;
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.strokeStyle = '#00b800';
+      ctx.strokeStyle = '#22e64b';
       ctx.lineWidth = Math.max(3, w * 0.06);
       ctx.stroke();
     } else if (label) {
-      const slotColor = red ? 'rgba(255, 110, 110, 0.55)' : 'rgba(255, 255, 255, 0.36)';
+      const slotColor = red ? 'rgba(255, 118, 118, 0.6)' : 'rgba(255, 255, 255, 0.38)';
       drawText(ctx, label, x + w / 2, y + h / 2 + 2, {
         size: Math.max(16, Math.min(28, w * 0.34)),
         color: slotColor,
@@ -477,11 +487,8 @@ export const SolitaireView: React.FC<PokerViewProps> = ({ state, mySeat, names }
   return (
     <div className="relative w-full h-full flex flex-col select-none overflow-hidden">
       {/* Classic Windows XP Solitaire menu / tool ribbon */}
-      <div
-        className="flex flex-wrap items-center justify-between gap-2 px-3 py-1 text-xs text-black border-b border-[#808080] shrink-0"
-        style={{ backgroundColor: '#ece9d8' }}
-      >
-        <div className="flex items-center gap-2 font-bold">
+      <div className="xp-ribbon flex flex-wrap items-center justify-between gap-2 px-3 py-1 text-xs text-black shrink-0">
+        <div className="flex items-center gap-2 font-bold tabular-nums">
           <CartoonAvatar
             seed={avatarSeedForSeat(Math.max(0, mySeat), names[Math.max(0, mySeat)])}
             size={20}
@@ -498,14 +505,7 @@ export const SolitaireView: React.FC<PokerViewProps> = ({ state, mySeat, names }
               setSel(null);
               Net.sendAction({ type: 'undo' });
             }}
-            className="px-2.5 py-0.5 text-xs font-medium disabled:opacity-45 cursor-pointer"
-            style={{
-              backgroundColor: '#ece9d8',
-              borderTop: '1px solid #ffffff',
-              borderLeft: '1px solid #ffffff',
-              borderRight: '1px solid #808080',
-              borderBottom: '1px solid #808080',
-            }}
+            className="xp-btn px-2.5 py-0.5 text-xs font-medium disabled:opacity-45 cursor-pointer rounded-xs"
           >
             撤销[Z]
           </button>
@@ -513,14 +513,7 @@ export const SolitaireView: React.FC<PokerViewProps> = ({ state, mySeat, names }
             type="button"
             disabled={Boolean(state.over)}
             onClick={runHint}
-            className="px-2.5 py-0.5 text-xs font-medium disabled:opacity-45 cursor-pointer"
-            style={{
-              backgroundColor: '#ece9d8',
-              borderTop: '1px solid #ffffff',
-              borderLeft: '1px solid #ffffff',
-              borderRight: '1px solid #808080',
-              borderBottom: '1px solid #808080',
-            }}
+            className="xp-btn px-2.5 py-0.5 text-xs font-medium disabled:opacity-45 cursor-pointer rounded-xs"
           >
             提示[H]
           </button>
@@ -531,14 +524,7 @@ export const SolitaireView: React.FC<PokerViewProps> = ({ state, mySeat, names }
               setSel(null);
               Net.sendAction({ type: 'auto_complete' });
             }}
-            className="px-2.5 py-0.5 text-xs font-bold text-[#003399] disabled:opacity-45 cursor-pointer"
-            style={{
-              backgroundColor: '#ece9d8',
-              borderTop: '1px solid #ffffff',
-              borderLeft: '1px solid #ffffff',
-              borderRight: '1px solid #808080',
-              borderBottom: '1px solid #808080',
-            }}
+            className="xp-btn px-2.5 py-0.5 text-xs font-bold text-[#003399] disabled:opacity-45 cursor-pointer rounded-xs"
           >
             {state.can_auto ? '一键全收' : '自动收牌'}
           </button>
@@ -548,14 +534,7 @@ export const SolitaireView: React.FC<PokerViewProps> = ({ state, mySeat, names }
               setSel(null);
               Net.startGame();
             }}
-            className="px-2.5 py-0.5 text-xs font-medium cursor-pointer"
-            style={{
-              backgroundColor: '#ece9d8',
-              borderTop: '1px solid #ffffff',
-              borderLeft: '1px solid #ffffff',
-              borderRight: '1px solid #808080',
-              borderBottom: '1px solid #808080',
-            }}
+            className="xp-btn px-2.5 py-0.5 text-xs font-medium cursor-pointer rounded-xs"
           >
             新局[F2]
           </button>
@@ -566,14 +545,7 @@ export const SolitaireView: React.FC<PokerViewProps> = ({ state, mySeat, names }
                 setSel(null);
                 Net.sendAction({ type: 'giveup' });
               }}
-              className="px-2.5 py-0.5 text-xs font-medium text-[#900] cursor-pointer"
-              style={{
-                backgroundColor: '#ece9d8',
-                borderTop: '1px solid #ffffff',
-                borderLeft: '1px solid #ffffff',
-                borderRight: '1px solid #808080',
-                borderBottom: '1px solid #808080',
-              }}
+              className="xp-btn px-2.5 py-0.5 text-xs font-medium text-[#900] cursor-pointer rounded-xs"
             >
               认输
             </button>

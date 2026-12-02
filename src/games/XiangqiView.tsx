@@ -3,6 +3,7 @@ import { Net } from '../net/NetClient';
 import { legalFrom, pieceName } from '../shared/games/xiangqi/XqRules';
 import type { PokerViewProps } from './DoudizhuView';
 import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
+import { drawLacqueredSeatBox } from './casinoChipCanvas';
 import { roundRectPath } from './pokerCardCanvas';
 import { drawRealisticTable } from './tableSurfaceCanvas';
 import { drawText, useHiDpiCanvas } from './useCanvas';
@@ -114,14 +115,7 @@ export const XiangqiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) 
 
       // QQ Navy & Gold player & capture panel
       if (compact) {
-        ctx.save();
-        roundRectPath(ctx, 6, 4, w - 12, 46, 10);
-        ctx.fillStyle = 'rgba(10, 31, 62, 0.92)';
-        ctx.fill();
-        ctx.strokeStyle = '#2c5997';
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-        ctx.restore();
+        drawLacqueredSeatBox(ctx, 6, 4, w - 12, 46, { radius: 10 });
         drawCartoonAvatar(ctx, 25, 27, 13, avatarSeedForSeat(rs, nm(names, rs)), {
           active: cur === rs && !state.over && !state.sub_over,
           isSelf: rs === mySeat,
@@ -160,14 +154,7 @@ export const XiangqiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) 
       } else {
         const pw = 226;
         const ph = 310;
-        ctx.save();
-        roundRectPath(ctx, 6, 6, pw, ph, 12);
-        ctx.fillStyle = 'rgba(10, 31, 62, 0.92)';
-        ctx.fill();
-        ctx.strokeStyle = '#2c5997';
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-        ctx.restore();
+        drawLacqueredSeatBox(ctx, 6, 6, pw, ph, { radius: 12 });
 
         drawText(ctx, 'QQ中国象棋', 16, 30, {
           size: 16,
@@ -193,16 +180,11 @@ export const XiangqiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) 
         ];
         for (const card of cards) {
           const active = cur === card.seat && !state.over && !state.sub_over;
-          ctx.save();
-          roundRectPath(ctx, 12, card.y, pw - 12, 114, 9);
-          ctx.fillStyle = active ? 'rgba(243, 182, 45, 0.14)' : 'rgba(19, 52, 102, 0.58)';
-          ctx.fill();
-          if (active) {
-            ctx.strokeStyle = '#ffe066';
-            ctx.lineWidth = 1.5;
-            ctx.stroke();
-          }
-          ctx.restore();
+          drawLacqueredSeatBox(ctx, 12, card.y, pw - 12, 114, {
+            active,
+            isSelf: card.seat === mySeat,
+            radius: 9,
+          });
           drawCartoonAvatar(ctx, 34, card.y + 27, 15.5, avatarSeedForSeat(card.seat, nm(names, card.seat)), {
             active,
             isSelf: card.seat === mySeat,
@@ -244,20 +226,44 @@ export const XiangqiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) 
         return [ox + x * c, oy + y * c];
       };
 
-      // Board sitting cleanly on wood desk with drop shadow
-      const bx = ox - c * 0.6;
-      const by = oy - c * 0.6;
-      const bw = c * 9.2;
-      const bh = c * 10.2;
-      ctx.fillStyle = 'rgba(0,0,0,0.45)';
-      ctx.fillRect(bx + 4, by + 6, bw, bh);
-      ctx.fillStyle = '#e3b870';
-      ctx.fillRect(bx, by, bw, bh);
-      ctx.strokeStyle = '#8a5a2b';
-      ctx.lineWidth = 4;
-      ctx.strokeRect(bx, by, bw, bh);
+      // Carved camphor wood Xiangqi board resting on desk
+      const bx = ox - c * 0.65;
+      const by = oy - c * 0.65;
+      const bw = c * 9.3;
+      const bh = c * 10.3;
+      ctx.save();
+      roundRectPath(ctx, bx + 4, by + 7, bw, bh, 8);
+      ctx.fillStyle = 'rgba(0,0,0,0.48)';
+      ctx.fill();
 
-      ctx.strokeStyle = 'rgb(76, 46, 18)';
+      roundRectPath(ctx, bx - 6, by - 6, bw + 12, bh + 12, 10);
+      const frameG = ctx.createLinearGradient(bx, by, bx, by + bh);
+      frameG.addColorStop(0, '#8e5a2b');
+      frameG.addColorStop(1, '#583414');
+      ctx.fillStyle = frameG;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(235, 188, 108, 0.5)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      roundRectPath(ctx, bx, by, bw, bh, 5);
+      const woodG = ctx.createLinearGradient(bx, by, bx + bw, by + bh);
+      woodG.addColorStop(0, '#ecc177');
+      woodG.addColorStop(0.5, '#e2b261');
+      woodG.addColorStop(1, '#d39c4a');
+      ctx.fillStyle = woodG;
+      ctx.fill();
+      ctx.strokeStyle = '#6c421b';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Subtle double outer grid border
+      ctx.strokeStyle = 'rgba(76, 46, 18, 0.55)';
+      ctx.lineWidth = 2.2;
+      ctx.strokeRect(ox - 4, oy - 4, 8 * c + 8, 9 * c + 8);
+      ctx.restore();
+
+      ctx.strokeStyle = 'rgb(72, 42, 16)';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       for (let y = 0; y < 10; y++) {
@@ -281,20 +287,50 @@ export const XiangqiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) 
         ctx.moveTo(ox + 5 * c, oy + py * c);
         ctx.lineTo(ox + 3 * c, oy + (py + 2) * c);
       }
+      // Traditional cannon & soldier star crosshairs
+      const markPts: Array<[number, number]> = [
+        [1, 2], [7, 2], [1, 7], [7, 7],
+        [0, 3], [2, 3], [4, 3], [6, 3], [8, 3],
+        [0, 6], [2, 6], [4, 6], [6, 6], [8, 6],
+      ];
+      const gap = c * 0.09;
+      const arm = c * 0.16;
+      for (const [mx, my] of markPts) {
+        const cxm = ox + mx * c;
+        const cym = oy + my * c;
+        if (mx > 0) {
+          ctx.moveTo(cxm - gap, cym - gap - arm);
+          ctx.lineTo(cxm - gap, cym - gap);
+          ctx.lineTo(cxm - gap - arm, cym - gap);
+          ctx.moveTo(cxm - gap, cym + gap + arm);
+          ctx.lineTo(cxm - gap, cym + gap);
+          ctx.lineTo(cxm - gap - arm, cym + gap);
+        }
+        if (mx < 8) {
+          ctx.moveTo(cxm + gap, cym - gap - arm);
+          ctx.lineTo(cxm + gap, cym - gap);
+          ctx.lineTo(cxm + gap + arm, cym - gap);
+          ctx.moveTo(cxm + gap, cym + gap + arm);
+          ctx.lineTo(cxm + gap, cym + gap);
+          ctx.lineTo(cxm + gap + arm, cym + gap);
+        }
+      }
       ctx.stroke();
 
       const rf = Math.round(c * 0.42);
       drawText(ctx, '楚 河', ox + 2.1 * c, oy + 4.5 * c + 2, {
         size: rf,
-        color: 'rgb(76, 46, 18)',
+        color: 'rgba(72, 42, 16, 0.88)',
         align: 'center',
         baseline: 'middle',
+        bold: true,
       });
       drawText(ctx, '汉 界', ox + 5.9 * c, oy + 4.5 * c + 2, {
         size: rf,
-        color: 'rgb(76, 46, 18)',
+        color: 'rgba(72, 42, 16, 0.88)',
         align: 'center',
         baseline: 'middle',
+        bold: true,
       });
 
       const last = (state.last as number[]) ?? [];
@@ -318,23 +354,57 @@ export const XiangqiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) 
           py = ay + (py - ay) * t;
         }
         const r = c * 0.44;
+        // 3D turned boxwood Xiangqi piece
+        ctx.save();
         ctx.beginPath();
-        ctx.arc(px + 2, py + 3, r, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(0,0,0,0.3)';
+        ctx.arc(px + 1.5, py + 4.5, r, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(0,0,0,0.34)';
         ctx.fill();
 
+        // Lower cylinder edge thickness
         ctx.beginPath();
-        ctx.arc(px, py, r, 0, Math.PI * 2);
-        ctx.fillStyle = '#f7e7c4';
+        ctx.arc(px, py + 3.2, r, 0, Math.PI * 2);
+        ctx.fillStyle = '#b18345';
         ctx.fill();
-
-        const col = v > 0 ? '#c0392b' : '#1f1f1f';
-        ctx.beginPath();
-        ctx.arc(px, py, r * 0.86, 0, Math.PI * 2);
-        ctx.strokeStyle = col;
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = 'rgba(68, 42, 16, 0.72)';
+        ctx.lineWidth = 1;
         ctx.stroke();
 
+        // Warm wooden dome radial face
+        const faceG = ctx.createRadialGradient(px - r * 0.3, py - r * 0.32, r * 0.08, px, py, r);
+        faceG.addColorStop(0, '#fff8e4');
+        faceG.addColorStop(0.68, '#f0d49f');
+        faceG.addColorStop(1, '#cfa462');
+        ctx.beginPath();
+        ctx.arc(px, py, r, 0, Math.PI * 2);
+        ctx.fillStyle = faceG;
+        ctx.fill();
+        ctx.strokeStyle = '#9c6e34';
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+
+        // Top specular rim arc
+        ctx.beginPath();
+        ctx.arc(px, py, r * 0.92, Math.PI * 1.1, Math.PI * 1.85);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+
+        const col = v > 0 ? '#b91c1c' : '#18181b';
+        ctx.beginPath();
+        ctx.arc(px, py, r * 0.81, 0, Math.PI * 2);
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+
+        // Subtle etched highlight below glyph
+        drawText(ctx, pieceName(v), px, py + 2, {
+          size: fs,
+          color: 'rgba(255,255,255,0.45)',
+          align: 'center',
+          baseline: 'middle',
+          bold: true,
+        });
         drawText(ctx, pieceName(v), px, py + 1, {
           size: fs,
           color: col,
@@ -342,6 +412,7 @@ export const XiangqiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) 
           baseline: 'middle',
           bold: true,
         });
+        ctx.restore();
 
         if (i === sel) {
           ctx.beginPath();
@@ -425,21 +496,21 @@ export const XiangqiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) 
 
       {req && req.to === mySeat && !state.over && !state.sub_over && (
         <div className="absolute top-14 inset-x-0 flex justify-center pointer-events-none z-20 px-3">
-          <div className="pointer-events-auto flex items-center gap-3 px-4 py-2.5 rounded-xl bg-[#0a1f3e]/95 border border-[#ffe066] shadow-2xl">
+          <div className="qpl-modal pointer-events-auto flex items-center gap-3 px-4 py-2.5 rounded-xl">
             <span className="text-sm font-bold text-[#ffe066]">
               {nm(names, req.from)} 请求{req.kind === 'undo' ? '悔棋' : '和棋'}
             </span>
             <button
               type="button"
               onClick={() => Net.sendAction({ type: `${req.kind}_resp`, accept: true })}
-              className="px-3 py-1 rounded bg-[#f3b62d] hover:bg-[#ffc642] text-[#2b1a00] font-bold text-xs whitespace-nowrap cursor-pointer"
+              className="qpl-btn-gold px-3 py-1 rounded-lg font-bold text-xs whitespace-nowrap cursor-pointer"
             >
               同意
             </button>
             <button
               type="button"
               onClick={() => Net.sendAction({ type: `${req.kind}_resp`, accept: false })}
-              className="px-3 py-1 rounded bg-[#1b4b8f] hover:bg-[#245eb0] text-white font-bold text-xs border border-[#4b80cb] whitespace-nowrap cursor-pointer"
+              className="qpl-btn-navy px-3 py-1 rounded-lg font-bold text-xs whitespace-nowrap cursor-pointer"
             >
               拒绝
             </button>
@@ -452,7 +523,7 @@ export const XiangqiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) 
           <button
             type="button"
             onClick={() => Net.sendAction({ type: 'next_hand' })}
-            className="pointer-events-auto min-w-[160px] h-11 px-6 rounded-lg bg-[#f3b62d] hover:bg-[#ffc642] text-[#2b1a00] font-bold text-base shadow-xl border border-[#ffe066] whitespace-nowrap cursor-pointer"
+            className="qpl-btn-gold pointer-events-auto min-w-[160px] h-11 px-6 rounded-xl font-bold text-base whitespace-nowrap cursor-pointer tabular-nums"
           >
             {String(state.match_mode ?? 'total') === 'bo'
               ? `继续第 ${Number(state.sub_round ?? 1) + 1} 盘（先赢${Number(state.target_wins ?? 2)}盘胜）`
@@ -467,21 +538,21 @@ export const XiangqiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) 
             type="button"
             disabled={plies === 0}
             onClick={() => Net.sendAction({ type: 'undo_req' })}
-            className="h-9 px-3.5 rounded-lg bg-[#1b4b8f] hover:bg-[#245eb0] disabled:opacity-40 text-white font-bold text-sm shadow-lg border border-[#4b80cb] whitespace-nowrap cursor-pointer"
+            className="qpl-btn-navy h-9 px-3.5 rounded-lg disabled:opacity-40 font-bold text-sm whitespace-nowrap cursor-pointer"
           >
             悔棋
           </button>
           <button
             type="button"
             onClick={() => Net.sendAction({ type: 'draw_offer' })}
-            className="h-9 px-3.5 rounded-lg bg-[#1b4b8f] hover:bg-[#245eb0] text-white font-bold text-sm shadow-lg border border-[#4b80cb] whitespace-nowrap cursor-pointer"
+            className="qpl-btn-navy h-9 px-3.5 rounded-lg font-bold text-sm whitespace-nowrap cursor-pointer"
           >
             求和
           </button>
           <button
             type="button"
             onClick={() => Net.sendAction({ type: 'resign' })}
-            className="h-9 px-3.5 rounded-lg bg-[#9c2b2b] hover:bg-[#b83636] text-white font-bold text-sm shadow-lg border border-[#e07070]/40 whitespace-nowrap cursor-pointer"
+            className="qpl-btn-crimson h-9 px-3.5 rounded-lg font-bold text-sm whitespace-nowrap cursor-pointer"
           >
             认输
           </button>

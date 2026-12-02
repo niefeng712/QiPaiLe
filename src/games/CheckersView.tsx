@@ -3,6 +3,7 @@ import { Net } from '../net/NetClient';
 import { cells, depth, minDepth, reachable, zone } from '../shared/games/checkers/CcRules';
 import type { PokerViewProps } from './DoudizhuView';
 import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
+import { drawLacqueredSeatBox } from './casinoChipCanvas';
 import { roundRectPath } from './pokerCardCanvas';
 import { drawRealisticTable } from './tableSurfaceCanvas';
 import { drawText, useHiDpiCanvas } from './useCanvas';
@@ -200,19 +201,37 @@ export const CheckersView: React.FC<PokerViewProps> = ({ state, mySeat, names })
         usedPts.add(homeOf(state, Number(s)));
       }
 
-      // Physical round wooden game platter resting on the desk
+      // Physical beveled walnut/birch platter resting on the desk
       ctx.save();
-      const platterR = Math.min(areaW, areaH) * 0.485;
+      const platterR = Math.min(areaW, areaH) * 0.488;
       ctx.beginPath();
-      ctx.arc(centerX + 3, centerY + 5, platterR, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(0,0,0,0.42)';
+      ctx.arc(centerX + 3, centerY + 6, platterR, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(0,0,0,0.48)';
       ctx.fill();
+
+      const rimGrad = ctx.createRadialGradient(
+        centerX - platterR * 0.25,
+        centerY - platterR * 0.25,
+        platterR * 0.2,
+        centerX,
+        centerY,
+        platterR,
+      );
+      rimGrad.addColorStop(0, '#4f331c');
+      rimGrad.addColorStop(0.84, '#362111');
+      rimGrad.addColorStop(1, '#24140a');
       ctx.beginPath();
       ctx.arc(centerX, centerY, platterR, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(244, 228, 193, 0.1)';
+      ctx.fillStyle = rimGrad;
       ctx.fill();
-      ctx.strokeStyle = 'rgba(255, 224, 102, 0.28)';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgba(255, 224, 102, 0.42)';
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, platterR * 0.94, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255, 240, 195, 0.14)';
+      ctx.lineWidth = 1;
       ctx.stroke();
       ctx.restore();
 
@@ -228,11 +247,16 @@ export const CheckersView: React.FC<PokerViewProps> = ({ state, mySeat, names })
         }
       }
 
-      // Holes
-      ctx.fillStyle = 'rgba(0,0,0,0.38)';
+      // Sunken peg holes with inner shadow
       for (const [px, py] of pts) {
+        const hr = r * 0.54;
+        const hg = ctx.createRadialGradient(px, py - hr * 0.18, hr * 0.1, px, py, hr);
+        hg.addColorStop(0, 'rgba(0,0,0,0.58)');
+        hg.addColorStop(0.75, 'rgba(0,0,0,0.34)');
+        hg.addColorStop(1, 'rgba(255,235,190,0.16)');
         ctx.beginPath();
-        ctx.arc(px, py, r * 0.54, 0, Math.PI * 2);
+        ctx.arc(px, py, hr, 0, Math.PI * 2);
+        ctx.fillStyle = hg;
         ctx.fill();
       }
 
@@ -304,24 +328,38 @@ export const CheckersView: React.FC<PokerViewProps> = ({ state, mySeat, names })
         const hv = homeOf(state, v);
         const col = hv >= 0 ? COLORS[hv] : '#888888';
         const [ppx, ppy] = piecePos(i);
+        const mr = r * 0.92;
         ctx.beginPath();
-        ctx.arc(ppx + 1.5, ppy + 2, r * 0.9, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(0,0,0,0.35)';
+        ctx.arc(ppx + 1.5, ppy + 2.5, mr, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(0,0,0,0.42)';
         ctx.fill();
 
+        const mg = ctx.createRadialGradient(ppx - mr * 0.3, ppy - mr * 0.34, mr * 0.12, ppx, ppy, mr);
+        mg.addColorStop(0, '#ffffff');
+        mg.addColorStop(0.28, col);
+        mg.addColorStop(0.84, col);
+        mg.addColorStop(1, 'rgba(0, 0, 0, 0.45)');
         ctx.beginPath();
-        ctx.arc(ppx, ppy, r * 0.9, 0, Math.PI * 2);
+        ctx.arc(ppx, ppy, mr, 0, Math.PI * 2);
         ctx.fillStyle = col;
         ctx.fill();
+        ctx.fillStyle = mg;
+        ctx.fill();
+
+        // Caustic bottom glint inside glass marble
+        ctx.beginPath();
+        ctx.arc(ppx + mr * 0.2, ppy + mr * 0.36, mr * 0.28, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255,255,255,0.24)';
+        ctx.fill();
 
         ctx.beginPath();
-        ctx.arc(ppx - r * 0.28, ppy - r * 0.28, r * 0.3, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(255,255,255,0.45)';
+        ctx.arc(ppx - mr * 0.32, ppy - mr * 0.32, mr * 0.24, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255,255,255,0.68)';
         ctx.fill();
 
         if (i === sel) {
           ctx.beginPath();
-          ctx.arc(pts[i][0], pts[i][1], r * 1.08, 0, Math.PI * 2);
+          ctx.arc(pts[i][0], pts[i][1], r * 1.1, 0, Math.PI * 2);
           ctx.strokeStyle = '#ffe066';
           ctx.lineWidth = 3;
           ctx.stroke();
@@ -352,14 +390,7 @@ export const CheckersView: React.FC<PokerViewProps> = ({ state, mySeat, names })
       const mw = (state.match_wins as Record<string, number>) ?? {};
 
       if (compact) {
-        ctx.save();
-        roundRectPath(ctx, 4, 4, w - 8, 52, 10);
-        ctx.fillStyle = 'rgba(10, 31, 62, 0.92)';
-        ctx.fill();
-        ctx.strokeStyle = '#2c5997';
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-        ctx.restore();
+        drawLacqueredSeatBox(ctx, 4, 4, w - 8, 52, { radius: 10 });
         drawText(ctx, state.far ? '飞棋' : '传统', 12, 34, {
           size: 13,
           color: '#ffe066',
@@ -391,14 +422,7 @@ export const CheckersView: React.FC<PokerViewProps> = ({ state, mySeat, names })
       } else {
         const panelW = 228;
         const panelH = 66 + order.length * 52;
-        ctx.save();
-        roundRectPath(ctx, 6, 6, panelW, panelH, 12);
-        ctx.fillStyle = 'rgba(10, 31, 62, 0.92)';
-        ctx.fill();
-        ctx.strokeStyle = '#2c5997';
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-        ctx.restore();
+        drawLacqueredSeatBox(ctx, 6, 6, panelW, panelH, { radius: 12 });
         drawText(ctx, state.far ? '飞棋玩法 · 隔空飞跳' : '传统玩法 · 相邻格跳', 16, 29, {
           size: 15,
           color: '#ffe066',
@@ -419,16 +443,12 @@ export const CheckersView: React.FC<PokerViewProps> = ({ state, mySeat, names })
           const finIdx = finished.indexOf(s);
           const pCount = Number(prog[String(s)] ?? 0);
 
-          ctx.save();
-          roundRectPath(ctx, 12, py, panelW - 12, 44, 8);
-          ctx.fillStyle = isCur ? 'rgba(243, 182, 45, 0.14)' : 'rgba(19, 52, 102, 0.55)';
-          ctx.fill();
-          if (isCur) {
-            ctx.strokeStyle = '#ffe066';
-            ctx.lineWidth = 1.5;
-            ctx.stroke();
-          }
-          ctx.restore();
+          drawLacqueredSeatBox(ctx, 12, py, panelW - 12, 44, {
+            active: isCur,
+            isSelf: s === mySeat,
+            dimmed: isRes,
+            radius: 8,
+          });
 
           drawCartoonAvatar(ctx, 31, py + 22, 14.5, avatarSeedForSeat(s, nm(names, s)), {
             active: isCur && !state.over && !state.sub_over,
@@ -550,7 +570,7 @@ export const CheckersView: React.FC<PokerViewProps> = ({ state, mySeat, names })
             <button
               type="button"
               onClick={() => Net.sendAction({ type: 'pass' })}
-              className="h-10 px-4 rounded-lg bg-[#f3b62d] hover:bg-[#ffc642] text-[#2b1a00] font-bold text-sm shadow-lg border border-[#ffe066] whitespace-nowrap cursor-pointer"
+              className="qpl-btn-gold h-10 px-4 rounded-xl font-bold text-sm whitespace-nowrap cursor-pointer"
             >
               无棋跳过
             </button>
@@ -559,7 +579,7 @@ export const CheckersView: React.FC<PokerViewProps> = ({ state, mySeat, names })
             <button
               type="button"
               onClick={() => Net.sendAction({ type: 'resign' })}
-              className="h-10 px-4 rounded-lg bg-[#1b4b8f] hover:bg-[#245eb0] text-white font-bold text-sm shadow-lg border border-[#4b80cb] whitespace-nowrap cursor-pointer"
+              className="qpl-btn-navy h-10 px-4 rounded-xl font-bold text-sm whitespace-nowrap cursor-pointer"
             >
               认输
             </button>
@@ -571,7 +591,7 @@ export const CheckersView: React.FC<PokerViewProps> = ({ state, mySeat, names })
           <button
             type="button"
             onClick={() => Net.sendAction({ type: 'next_hand' })}
-            className="pointer-events-auto min-w-[160px] h-11 px-6 rounded-lg bg-[#f3b62d] hover:bg-[#ffc642] text-[#2b1a00] font-bold text-base shadow-xl border border-[#ffe066] whitespace-nowrap cursor-pointer"
+            className="qpl-btn-gold pointer-events-auto min-w-[160px] h-11 px-6 rounded-xl font-bold text-base whitespace-nowrap cursor-pointer tabular-nums"
           >
             {String(state.match_mode ?? 'total') === 'bo'
               ? `继续第 ${Number(state.sub_round ?? 1) + 1} 盘（先赢${Number(state.target_wins ?? 2)}盘胜）`

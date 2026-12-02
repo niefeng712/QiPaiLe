@@ -15,6 +15,7 @@ import {
 } from '../shared/games/mahjong/MjRules';
 import type { PokerViewProps } from './DoudizhuView';
 import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
+import { drawLacqueredSeatBox } from './casinoChipCanvas';
 import { drawMahjongBack, drawMahjongTile } from './mahjongTileCanvas';
 import { roundRectPath } from './pokerCardCanvas';
 import { drawRealisticTable } from './tableSurfaceCanvas';
@@ -225,14 +226,23 @@ export const MahjongView: React.FC<PokerViewProps> = ({ state, room, mySeat, nam
         drawMahjongTile(ctx, x, y, rw, rh, t, hl, dimmed);
         if (wildTile >= 0 && t === wildTile && rw >= 20) {
           const bw = Math.max(13, Math.min(20, rw * 0.42));
+          const bx = x + rw - bw - 1.5;
+          const by = y + 1.5;
           ctx.save();
-          ctx.fillStyle = '#c0392b';
-          ctx.fillRect(x + rw - bw - 1, y + 1, bw, bw);
+          roundRectPath(ctx, bx, by + 1, bw, bw, 4);
+          ctx.fillStyle = 'rgba(0,0,0,0.28)';
+          ctx.fill();
+          roundRectPath(ctx, bx, by, bw, bw, 4);
+          const wg = ctx.createLinearGradient(bx, by, bx, by + bw);
+          wg.addColorStop(0, '#e53935');
+          wg.addColorStop(1, '#991b1b');
+          ctx.fillStyle = wg;
+          ctx.fill();
           ctx.strokeStyle = '#ffe066';
-          ctx.lineWidth = 1;
-          ctx.strokeRect(x + rw - bw - 1, y + 1, bw, bw);
-          drawText(ctx, wildLabel, x + rw - bw / 2 - 1, y + bw * 0.56 + 1, {
-            size: Math.max(10, bw * 0.68),
+          ctx.lineWidth = 1.1;
+          ctx.stroke();
+          drawText(ctx, wildLabel, bx + bw / 2, by + bw * 0.56, {
+            size: Math.max(10, bw * 0.66),
             color: '#ffe066',
             align: 'center',
             baseline: 'middle',
@@ -300,12 +310,17 @@ export const MahjongView: React.FC<PokerViewProps> = ({ state, room, mySeat, nam
         const isActive = s === cur && !state.over && !state.sub_over;
         const wObj = winOf(s);
         ctx.save();
-        roundRectPath(ctx, px, py, wbox, 92, 12);
-        ctx.fillStyle = isActive ? 'rgba(66, 52, 18, 0.88)' : 'rgba(9, 25, 19, 0.78)';
-        ctx.fill();
-        ctx.strokeStyle = isActive ? '#ffe066' : 'rgba(217, 165, 33, 0.42)';
-        ctx.lineWidth = isActive ? 2 : 1.2;
-        ctx.stroke();
+        drawLacqueredSeatBox(ctx, px, py, wbox, 92, {
+          active: isActive,
+          isSelf: s === mySeat,
+          radius: 12,
+        });
+        if (wObj) {
+          roundRectPath(ctx, px, py, wbox, 92, 12);
+          ctx.strokeStyle = '#ffe066';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
 
         drawCartoonAvatar(ctx, px + 28, py + 46, 19, avatarSeedForSeat(s, nm(names, s)), {
           active: isActive,
@@ -372,53 +387,105 @@ export const MahjongView: React.FC<PokerViewProps> = ({ state, room, mySeat, nam
         drawTilesRow(reveal[right], w - 258, lmY + sw * 1.3 + 6, sw * 0.75, 248);
       }
 
-      // Center wall + wild indicator + rivers
+      // Center automatic Mahjong turntable console + wild indicator
       const wallN = Number(state.wall ?? 0);
       const wallCol = wallN <= 8 ? '#ff6b6b' : wallN <= 16 ? '#ffe066' : '#ffffff';
+      const consoleW = wildTile >= 0 ? 228 : 168;
+      const consoleH = 56;
+      const consoleX = cx - consoleW / 2;
+      const consoleY = cy - consoleH / 2;
+      const windChars = ['东', '南', '西', '北'];
+      const windSeats = [
+        { seatIdx: top, label: windChars[top % 4], wx: cx, wy: consoleY + 6, align: 'center' as const },
+        { seatIdx: me, label: windChars[me % 4], wx: cx, wy: consoleY + consoleH - 5, align: 'center' as const },
+        { seatIdx: left, label: windChars[left % 4], wx: consoleX + 10, wy: cy + 1, align: 'center' as const },
+        { seatIdx: right, label: windChars[right % 4], wx: consoleX + consoleW - 10, wy: cy + 1, align: 'center' as const },
+      ];
+
+      ctx.save();
+      roundRectPath(ctx, consoleX, consoleY + 2, consoleW, consoleH, 12);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
+      ctx.fill();
+
+      roundRectPath(ctx, consoleX, consoleY, consoleW, consoleH, 12);
+      const cg = ctx.createLinearGradient(consoleX, consoleY, consoleX, consoleY + consoleH);
+      cg.addColorStop(0, '#0f2d23');
+      cg.addColorStop(0.5, '#091f18');
+      cg.addColorStop(1, '#061510');
+      ctx.fillStyle = cg;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(217, 165, 33, 0.68)';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      roundRectPath(ctx, consoleX + 2.5, consoleY + 2.5, consoleW - 5, consoleH - 5, 10);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      // 4 directional active turn wind indicators
+      for (const wd of windSeats) {
+        const isLit = cur === wd.seatIdx && !state.over && !state.sub_over;
+        if (isLit) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(wd.wx, wd.wy - 0.5, 7, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(255, 224, 102, 0.24)';
+          ctx.fill();
+          ctx.restore();
+        }
+        drawText(ctx, wd.label, wd.wx, wd.wy, {
+          size: 10.5,
+          color: isLit ? '#ffe066' : 'rgba(180, 214, 196, 0.38)',
+          align: wd.align,
+          baseline: 'middle',
+          bold: isLit,
+        });
+      }
+      ctx.restore();
+
       if (wildTile >= 0) {
-        const iw = Math.max(24, Math.min(rw, 34));
+        const iw = Math.max(24, Math.min(rw, 33));
         const ih = iw * 1.36;
-        ctx.save();
-        roundRectPath(ctx, cx - 108, cy - 28, 216, 56, 10);
-        ctx.fillStyle = 'rgba(7, 22, 16, 0.72)';
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(217, 165, 33, 0.45)';
-        ctx.lineWidth = 1.2;
-        ctx.stroke();
-        ctx.restore();
-        drawText(ctx, `剩余 ${wallN} 张`, cx - 32, cy - 5, {
+        const textCx = cx - 36;
+        drawText(ctx, `剩余 ${wallN} 张`, textCx, cy - 4, {
           size: 16,
           color: wallCol,
           align: 'center',
           bold: true,
         });
-        drawText(ctx, `${String(state.mode_name ?? '')}`, cx - 32, cy + 17, {
-          size: 13,
+        drawText(ctx, `${String(state.mode_name ?? '')}`, textCx, cy + 16, {
+          size: 12.5,
           color: '#ffe066',
           align: 'center',
         });
-        if (wildShow >= 0) {
-          drawTile(cx + 38, cy - ih / 2, iw, ih, wildShow);
-        }
-        drawTile(cx + 38 + iw + 5, cy - ih / 2, iw, ih, wildTile, true);
-      } else {
+
+        // Recessed pedestal slot for wild indicator tiles
+        const pedX = cx + 22;
+        const pedW = (wildShow >= 0 ? iw * 2 + 12 : iw + 8);
         ctx.save();
-        roundRectPath(ctx, cx - 72, cy - 26, 144, 52, 10);
-        ctx.fillStyle = 'rgba(7, 22, 16, 0.68)';
+        roundRectPath(ctx, pedX - 4, cy - ih / 2 - 3, pedW, ih + 6, 6);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
         ctx.fill();
-        ctx.strokeStyle = 'rgba(217, 165, 33, 0.45)';
-        ctx.lineWidth = 1.2;
+        ctx.strokeStyle = 'rgba(217, 165, 33, 0.35)';
+        ctx.lineWidth = 1;
         ctx.stroke();
         ctx.restore();
+
+        if (wildShow >= 0) {
+          drawTile(pedX, cy - ih / 2, iw, ih, wildShow);
+        }
+        drawTile(pedX + (wildShow >= 0 ? iw + 4 : 0), cy - ih / 2, iw, ih, wildTile, true);
+      } else {
         drawText(ctx, `剩余 ${wallN} 张`, cx, cy - 4, {
           size: 17,
           color: wallCol,
           align: 'center',
           bold: true,
         });
-        drawText(ctx, String(state.mode_name ?? ''), cx, cy + 18, {
-          size: 14,
-          color: 'rgba(255,255,255,0.75)',
+        drawText(ctx, String(state.mode_name ?? ''), cx, cy + 16, {
+          size: 13,
+          color: 'rgba(220, 240, 228, 0.78)',
           align: 'center',
         });
       }
@@ -504,11 +571,7 @@ export const MahjongView: React.FC<PokerViewProps> = ({ state, room, mySeat, nam
       if (state.over || state.sub_over) {
         const rw0 = Math.min(760, w - 40);
         const rx0 = (w - rw0) / 2;
-        ctx.fillStyle = 'rgba(0,0,0,0.84)';
-        ctx.fillRect(rx0, 70, rw0, 330);
-        ctx.strokeStyle = '#d9a521';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(rx0, 70, rw0, 330);
+        drawLacqueredSeatBox(ctx, rx0, 70, rw0, 330, { active: true, radius: 14 });
         const mr = Number(state.match_round ?? 1);
         const titleTxt = state.over
           ? matchLen > 1
@@ -833,12 +896,12 @@ export const MahjongView: React.FC<PokerViewProps> = ({ state, room, mySeat, nam
       {callout && (
         <div className="pointer-events-none absolute top-2.5 left-2.5 z-20 max-w-[235px]">
           <div
-            className={`px-3 py-1.5 rounded-xl font-bold text-xs sm:text-sm shadow-lg border backdrop-blur-sm ${
+            className={`px-3 py-1.5 rounded-xl font-bold text-xs sm:text-sm ${
               callout.kind === 'danger'
-                ? 'bg-red-900/90 text-red-100 border-red-400'
+                ? 'bg-red-950/95 text-red-100 border border-red-400 shadow-xl'
                 : callout.kind === 'hu'
-                  ? 'bg-amber-900/90 text-[#ffe066] border-[#ffe066]'
-                  : 'bg-black/80 text-[#ffe066] border-[#d9a521]/60'
+                  ? 'bg-amber-950/95 text-[#ffe066] border border-[#ffe066] shadow-xl'
+                  : 'qpl-callout text-[#ffe066]'
             }`}
           >
             {callout.text}
@@ -850,14 +913,14 @@ export const MahjongView: React.FC<PokerViewProps> = ({ state, room, mySeat, nam
           className="pointer-events-none absolute left-3 z-10 max-w-[340px]"
           style={{ bottom: 'calc(clamp(44px, 14.5vh, 78px) * 1.38 + 46px)' }}
         >
-          <div className="px-3 py-1.5 rounded-xl bg-black/80 border border-[#d9a521]/50 shadow-lg flex flex-wrap items-center gap-1.5 text-xs">
+          <div className="qpl-panel px-3 py-1.5 rounded-xl flex flex-wrap items-center gap-1.5 text-xs">
             <span className="font-bold text-[#ffe066]">{showTingTitle}</span>
             {showTingList.map((t) => {
               const rem = Math.max(0, 4 - (visibleCounts[t] ?? 0));
               return (
                 <span
                   key={t}
-                  className={`px-1.5 py-0.5 rounded border font-bold ${
+                  className={`px-1.5 py-0.5 rounded border font-bold tabular-nums ${
                     rem === 0
                       ? 'bg-white/10 text-white/45 border-white/15 line-through'
                       : 'bg-emerald-950/90 text-emerald-100 border-emerald-400/50'
@@ -882,11 +945,9 @@ export const MahjongView: React.FC<PokerViewProps> = ({ state, room, mySeat, nam
               type="button"
               disabled={a.disabled}
               onClick={a.onClick}
-              className={`pointer-events-auto min-w-[112px] h-12 px-4 rounded-xl font-bold text-lg shadow-lg border whitespace-nowrap cursor-pointer ${
-                a.highlight
-                  ? 'bg-[#d9a521] hover:bg-[#e8b632] text-[#2b1d00] border-[#ffe066]'
-                  : 'bg-[#2b7a4f] hover:bg-[#35935f] text-white border-white/15'
-              } disabled:bg-[#233a2e]/75 disabled:text-white/40`}
+              className={`pointer-events-auto min-w-[112px] h-12 px-4 rounded-xl font-bold text-lg whitespace-nowrap cursor-pointer tabular-nums ${
+                a.highlight ? 'qpl-btn-gold' : 'qpl-btn-emerald'
+              } disabled:opacity-45 disabled:cursor-not-allowed`}
             >
               {a.label}
             </button>
