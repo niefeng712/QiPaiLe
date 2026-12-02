@@ -6,7 +6,7 @@ import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
 import { drawLacqueredSeatBox } from './casinoChipCanvas';
 import { roundRectPath } from './pokerCardCanvas';
 import { drawRealisticTable } from './tableSurfaceCanvas';
-import { drawText, useHiDpiCanvas } from './useCanvas';
+import { ScaledOverlay, drawText, useScaledHiDpiCanvas } from './useCanvas';
 
 const COLORS = ['#e74c3c', '#f39c12', '#27ae60', '#2980b9'];
 
@@ -107,7 +107,7 @@ export const JunqiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, mySeat, myTurn]);
 
-  const canvasRef = useHiDpiCanvas(
+  const { canvasRef, viewport, toPoint } = useScaledHiDpiCanvas(
     (ctx, w, h, now) => {
       const raw = board.pos.map((p) => {
         let qx = p.x;
@@ -129,10 +129,11 @@ export const JunqiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
 
       const compact = w < 720;
       const topBarH = compact ? 60 : 0;
+      const bottomReserve = compact ? 52 : 0;
       const offX = compact ? 8 : 240;
       const offY = compact ? topBarH + 4 : 6;
       const availW = Math.max(120, w - offX - 8);
-      const availH = Math.max(120, h - offY - 8);
+      const availH = Math.max(120, h - offY - 8 - bottomReserve);
       let cw = 30;
       let pw = 26;
       let ph = 18;
@@ -485,13 +486,12 @@ export const JunqiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
       return now < animRef.current.until;
     },
     [state, board, n, me, mySeat, names, sel, dests],
+    { minW: 560, minH: 480 },
   );
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (state.over || mySeat < 0) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const px = e.clientX - rect.left;
-    const py = e.clientY - rect.top;
+    const { x: px, y: py } = toPoint(e);
     const { pts, pw, ph } = layoutRef.current;
     let i = -1;
     let bd = Math.max(pw, ph) * 0.6;
@@ -550,72 +550,74 @@ export const JunqiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
   const showPlayActs = ph === 'play' && !state.over && mySeat >= 0 && mySeat < alive.length && alive[mySeat];
 
   return (
-    <div className="relative w-full h-full select-none">
+    <div className="relative w-full h-full select-none overflow-hidden">
       <canvas ref={canvasRef} onPointerDown={onPointerDown} className="w-full h-full block cursor-pointer" />
 
-      {req && req.to === mySeat && !state.over && (
-        <div className="absolute top-14 inset-x-0 flex justify-center pointer-events-none z-20 px-3">
-          <div className="qpl-modal pointer-events-auto flex items-center gap-3 px-4 py-2.5 rounded-xl">
-            <span className="text-sm font-bold text-[#ffe066]">{nm(names, req.from)} 请求和棋</span>
+      <ScaledOverlay viewport={viewport}>
+        {req && req.to === mySeat && !state.over && (
+          <div className="absolute top-14 inset-x-0 flex justify-center pointer-events-none z-20 px-3">
+            <div className="qpl-modal pointer-events-auto flex items-center gap-3 px-4 py-2.5 rounded-xl">
+              <span className="text-sm font-bold text-[#ffe066]">{nm(names, req.from)} 请求和棋</span>
+              <button
+                type="button"
+                onClick={() => Net.sendAction({ type: 'draw_resp', accept: true })}
+                className="qpl-btn-gold px-3 py-1 rounded-lg font-bold text-xs whitespace-nowrap cursor-pointer"
+              >
+                同意和棋
+              </button>
+              <button
+                type="button"
+                onClick={() => Net.sendAction({ type: 'draw_resp', accept: false })}
+                className="qpl-btn-navy px-3 py-1 rounded-lg font-bold text-xs whitespace-nowrap cursor-pointer"
+              >
+                拒绝
+              </button>
+            </div>
+          </div>
+        )}
+
+        {showReady && (
+          <div className="pointer-events-auto absolute left-3 bottom-4 flex items-center gap-2">
             <button
               type="button"
-              onClick={() => Net.sendAction({ type: 'draw_resp', accept: true })}
-              className="qpl-btn-gold px-3 py-1 rounded-lg font-bold text-xs whitespace-nowrap cursor-pointer"
+              onClick={() => {
+                setSel(-1);
+                Net.sendAction({ type: 'shuffle_deploy' });
+              }}
+              className="qpl-btn-navy h-11 px-4 rounded-xl font-bold text-sm whitespace-nowrap cursor-pointer"
             >
-              同意和棋
+              一键重排
             </button>
             <button
               type="button"
-              onClick={() => Net.sendAction({ type: 'draw_resp', accept: false })}
-              className="qpl-btn-navy px-3 py-1 rounded-lg font-bold text-xs whitespace-nowrap cursor-pointer"
+              onClick={() => Net.sendAction({ type: 'ready' })}
+              className="qpl-btn-gold h-11 px-5 rounded-xl font-bold text-base whitespace-nowrap cursor-pointer"
             >
-              拒绝
+              布阵完成
             </button>
           </div>
-        </div>
-      )}
+        )}
 
-      {showReady && (
-        <div className="absolute left-3 bottom-4 flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setSel(-1);
-              Net.sendAction({ type: 'shuffle_deploy' });
-            }}
-            className="qpl-btn-navy h-11 px-4 rounded-xl font-bold text-sm whitespace-nowrap cursor-pointer"
-          >
-            一键重排
-          </button>
-          <button
-            type="button"
-            onClick={() => Net.sendAction({ type: 'ready' })}
-            className="qpl-btn-gold h-11 px-5 rounded-xl font-bold text-base whitespace-nowrap cursor-pointer"
-          >
-            布阵完成
-          </button>
-        </div>
-      )}
-
-      {showPlayActs && (
-        <div className="absolute left-3 bottom-4 flex items-center gap-2">
-          <button
-            type="button"
-            disabled={Boolean(req)}
-            onClick={() => Net.sendAction({ type: 'draw_offer' })}
-            className="qpl-btn-navy h-9 px-3.5 rounded-lg disabled:opacity-40 font-bold text-sm whitespace-nowrap cursor-pointer"
-          >
-            求和
-          </button>
-          <button
-            type="button"
-            onClick={() => Net.sendAction({ type: 'resign' })}
-            className="qpl-btn-crimson h-9 px-3.5 rounded-lg font-bold text-sm whitespace-nowrap cursor-pointer"
-          >
-            认输
-          </button>
-        </div>
-      )}
+        {showPlayActs && (
+          <div className="pointer-events-auto absolute left-3 bottom-4 flex items-center gap-2">
+            <button
+              type="button"
+              disabled={Boolean(req)}
+              onClick={() => Net.sendAction({ type: 'draw_offer' })}
+              className="qpl-btn-navy h-9 px-3.5 rounded-lg disabled:opacity-40 font-bold text-sm whitespace-nowrap cursor-pointer"
+            >
+              求和
+            </button>
+            <button
+              type="button"
+              onClick={() => Net.sendAction({ type: 'resign' })}
+              className="qpl-btn-crimson h-9 px-3.5 rounded-lg font-bold text-sm whitespace-nowrap cursor-pointer"
+            >
+              认输
+            </button>
+          </div>
+        )}
+      </ScaledOverlay>
     </div>
   );
 };

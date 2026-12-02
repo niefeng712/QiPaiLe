@@ -788,25 +788,25 @@ export function App() {
 
       {/* ======================= HALL SCREEN (QQ游戏大厅布局) ======================= */}
       {screen === 'hall' && (
-        <div className="relative z-10 flex-1 min-h-0 flex flex-col gap-2.5 p-2.5 md:p-3.5">
+        <div className="relative z-10 flex-1 min-h-0 flex flex-col gap-2 p-2 md:p-3 overflow-y-auto lg:overflow-hidden [@media(max-height:700px)]:overflow-y-auto">
           {/* QQ Hall Top Toolbar */}
-          <header className="qpl-topbar flex flex-wrap items-center gap-3 rounded-xl px-3.5 py-2 shrink-0">
-            <div className="flex items-center gap-2.5 min-w-0">
+          <header className="qpl-topbar flex flex-wrap items-center gap-2 sm:gap-3 rounded-xl px-2.5 sm:px-3.5 py-1.5 sm:py-2 shrink-0">
+            <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
               <img
                 src="/icon.svg"
                 alt="棋牌乐"
-                className="w-10 h-10 md:w-11 md:h-11 rounded-lg border border-[#ffe066]/60 shrink-0"
+                className="w-8 h-8 sm:w-10 sm:h-10 md:w-11 md:h-11 rounded-lg border border-[#ffe066]/60 shrink-0"
               />
               <div className="min-w-0">
                 <div className="flex items-baseline gap-2">
-                  <h1 className="text-xl md:text-2xl font-bold text-[#ffe066] tracking-wide leading-tight whitespace-nowrap">
+                  <h1 className="text-base sm:text-xl md:text-2xl font-bold text-[#ffe066] tracking-wide leading-tight whitespace-nowrap">
                     棋牌乐游戏大厅
                   </h1>
                   <span className="hidden md:inline text-xs text-[#9ec7ff] whitespace-nowrap">
                     {readyCount()} 款经典棋牌休闲游戏
                   </span>
                 </div>
-                <p className="text-xs text-white/75 truncate">
+                <p className="hidden sm:block text-xs text-white/75 truncate">
                   经典对战 · 单机练习 · 联机好友房
                 </p>
               </div>
@@ -814,7 +814,7 @@ export function App() {
 
             <div className="flex-1" />
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
               <span className="text-xs md:text-sm text-[#d6e7ff] hidden xl:inline tabular-nums whitespace-nowrap">
                 {totalStats.played > 0
                   ? `总战绩 ${totalStats.played}局 ${totalStats.won}胜 · 积分 ${totalStats.points >= 0 ? '+' : ''}${totalStats.points}`
@@ -880,7 +880,7 @@ export function App() {
           </header>
 
           {/* QQ Hall 3-Column Body: Left Tree + Center Showcase/Launch + Right Room Table List */}
-          <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-3">
+          <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-2.5 sm:gap-3">
             {/* Left Sidebar: QQ Category & Quick Game List */}
             <aside className="qpl-panel hidden lg:flex w-[220px] shrink-0 min-h-0 rounded-xl p-2.5 flex-col gap-2">
               <div className="text-xs font-bold text-[#ffe066] px-2 py-1 border-b border-[#244b82] flex items-center justify-between">
@@ -979,8 +979,8 @@ export function App() {
               </div>
 
               {/* Game card grid */}
-              <div className="flex-1 min-h-0 rounded-xl bg-[#081933]/75 border border-[#28538e]/85 p-2.5 overflow-y-auto shadow-[inset_0_2px_10px_rgba(0,0,0,0.45)]">
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-2.5">
+              <div className="flex-1 min-h-[220px] sm:min-h-[260px] lg:min-h-0 rounded-xl bg-[#081933]/75 border border-[#28538e]/85 p-2 sm:p-2.5 overflow-y-auto shadow-[inset_0_2px_10px_rgba(0,0,0,0.45)]">
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-2 sm:gap-2.5">
                   {visibleGames.map((g) => (
                     <GameCard
                       key={g.id}
@@ -998,7 +998,7 @@ export function App() {
 
               {/* Selected game detail, quick rules & QQ launch dock */}
               {selectedDef && (
-                <div className="qpl-panel rounded-xl p-3.5 flex flex-col md:flex-row items-stretch md:items-center gap-3.5 shrink-0">
+                <div className="qpl-panel rounded-xl p-2.5 md:p-3.5 flex flex-col md:flex-row items-stretch md:items-center gap-2.5 md:gap-3.5 shrink-0">
                   <div className="flex-1 min-w-0">
                     <div className="flex flex-wrap items-baseline gap-2.5">
                       <h2 className="text-lg md:text-xl font-bold text-[#ffe066] whitespace-nowrap">
@@ -1110,7 +1110,7 @@ export function App() {
             </section>
 
             {/* Right Column: Online QQ Tables / Rooms */}
-            <aside className="qpl-panel w-full lg:w-[295px] shrink-0 min-h-0 rounded-xl p-3 flex flex-col gap-2.5">
+            <aside className="qpl-panel w-full lg:w-[295px] shrink-0 min-h-0 max-h-[340px] lg:max-h-none rounded-xl p-2.5 sm:p-3 flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#244b82] shrink-0">
                 <h2 className="text-lg font-bold text-[#ffe066] whitespace-nowrap">在线游戏桌</h2>
                 <div className="flex items-center gap-2">
@@ -1204,10 +1204,10 @@ export function App() {
 
       {/* ======================= ROOM SCREEN ======================= */}
       {screen === 'room' && snap.room && (
-        <div className="relative z-10 flex-1 min-h-0 flex flex-col gap-3 p-3.5 md:p-5">
-          <div className="qpl-topbar shrink-0 rounded-xl px-4 py-3">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-xl md:text-2xl font-bold text-[#ffe066]">
+        <div className="relative z-10 flex-1 min-h-0 flex flex-col gap-2.5 p-2.5 md:p-4 overflow-y-auto lg:overflow-hidden [@media(max-height:660px)]:overflow-y-auto">
+          <div className="qpl-topbar shrink-0 rounded-xl px-3 sm:px-4 py-2 sm:py-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-lg sm:text-xl md:text-2xl font-bold text-[#ffe066]">
                 {snap.room.title}
               </h1>
               {snap.mode !== 'offline' ? (
@@ -1262,9 +1262,9 @@ export function App() {
             </p>
           </div>
 
-          <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4">
             {/* Seats */}
-            <div className="qpl-panel rounded-xl p-4 flex flex-col gap-3 min-h-0 overflow-y-auto">
+            <div className="qpl-panel rounded-xl p-3 sm:p-4 flex flex-col gap-2.5 min-h-[180px] lg:min-h-0 overflow-y-auto">
               <h2 className="text-xl font-bold text-[#ffe066] border-b border-[#244b82] pb-2">牌桌座位</h2>
               <div className="space-y-2.5">
                 {snap.room.seats.map((s, idx) => {
@@ -1335,17 +1335,17 @@ export function App() {
             </div>
 
             {/* Rules */}
-            <div className="qpl-panel rounded-xl p-4 flex flex-col gap-3 min-h-0">
-              <h2 className="text-xl font-bold text-[#ffe066] border-b border-[#244b82] pb-2 shrink-0">
+            <div className="qpl-panel rounded-xl p-3 sm:p-4 flex flex-col gap-2.5 min-h-[200px] lg:min-h-0">
+              <h2 className="text-lg sm:text-xl font-bold text-[#ffe066] border-b border-[#244b82] pb-1.5 shrink-0">
                 玩法规则与计分设置
               </h2>
               <div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 pr-1">
                 {/* Universal per-round score & match count configuration */}
-                <div className="flex flex-wrap items-center gap-2.5 pb-2 border-b border-[#234a80]">
-                  <label className="w-32 text-base text-[#ffe066] font-semibold shrink-0">
+                <div className="flex flex-wrap items-center gap-2 pb-2 border-b border-[#234a80]">
+                  <label className="w-24 sm:w-32 text-sm sm:text-base text-[#ffe066] font-semibold shrink-0">
                     {isMultiplierScoreGame(snap.room.game_id) ? '底分倍率：' : '每盘计分：'}
                   </label>
-                  <div className="flex-1 min-w-[200px]">
+                  <div className="flex-1 min-w-[140px]">
                     <NumberPresetControl
                       variant="room"
                       disabled={!isHost}
@@ -1365,11 +1365,11 @@ export function App() {
                   const roomCfg = getMatchCountConfig(snap.room.game_id);
                   const roomCountVal = snap.room.rules[roomCfg.key] ?? roomCfg.defaultVal;
                   return (
-                    <div className="flex flex-wrap items-center gap-2.5 pb-2 border-b border-[#234a80]">
-                      <label className="w-32 text-base text-[#ffe066] font-semibold shrink-0">
+                    <div className="flex flex-wrap items-center gap-2 pb-2 border-b border-[#234a80]">
+                      <label className="w-24 sm:w-32 text-sm sm:text-base text-[#ffe066] font-semibold shrink-0">
                         {roomCfg.label}：
                       </label>
-                      <div className="flex-1 min-w-[200px]">
+                      <div className="flex-1 min-w-[140px]">
                         <NumberPresetControl
                           variant="room"
                           disabled={!isHost}
@@ -1390,8 +1390,8 @@ export function App() {
                 {(roomGameDef?.rules ?? []).map((rule) => {
                   const currentVal = snap.room?.rules[rule.key] ?? rule.default;
                   return (
-                    <div key={rule.key} className="flex flex-wrap items-center gap-2.5">
-                      <label className="w-32 text-base text-[#c4ddff] shrink-0">
+                    <div key={rule.key} className="flex flex-wrap items-center gap-2">
+                      <label className="w-24 sm:w-32 text-sm sm:text-base text-[#c4ddff] shrink-0">
                         {rule.label}：
                       </label>
                       <select
@@ -1401,7 +1401,7 @@ export function App() {
                           clickSfx();
                           Net.setRule(rule.key, e.target.value);
                         }}
-                        className="flex-1 min-w-[200px] px-3 py-2 rounded-lg bg-[#081730] border border-[#2e5f9e] focus:border-[#ffe066] focus:outline-none text-white text-sm md:text-base disabled:opacity-65 cursor-pointer disabled:cursor-not-allowed"
+                        className="flex-1 min-w-[140px] px-3 py-1.5 sm:py-2 rounded-lg bg-[#081730] border border-[#2e5f9e] focus:border-[#ffe066] focus:outline-none text-white text-sm md:text-base disabled:opacity-65 cursor-pointer disabled:cursor-not-allowed"
                       >
                         {rule.options.map(([val, optLabel]) => (
                           <option key={val} value={val}>
@@ -1484,25 +1484,34 @@ export function App() {
 
       {/* ======================= GAME SCREEN ======================= */}
       {screen === 'game' && snap.state && (
-        <div className="relative z-10 flex-1 min-h-0 flex flex-col gap-1.5 p-2 md:p-3">
+        <div className="relative z-10 flex-1 min-h-0 flex flex-col gap-1 sm:gap-1.5 p-1 sm:p-2 md:p-3">
           {/* Top game bar (QQ Navy & Gold) */}
-          <div className="qpl-topbar rounded-xl px-3 py-1.5 flex flex-wrap items-center gap-2 shrink-0">
-            <span className="text-lg md:text-xl font-bold text-[#ffe066] shrink-0 whitespace-nowrap">
+          <div className="qpl-topbar rounded-xl px-2 sm:px-3 py-1 sm:py-1.5 flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
+            <span className="text-sm sm:text-lg md:text-xl font-bold text-[#ffe066] shrink-0 whitespace-nowrap">
               {gameDef?.name ?? ''}
             </span>
-            <span className="flex-1 min-w-[160px] text-xs md:text-base text-white/95 leading-snug">
-              {(isAuto ? '[托管中] ' : '') +
+            {(() => {
+              const statusFull =
+                (isAuto ? '[托管中] ' : '') +
                 getStatusText(
                   String(snap.state.game_id ?? snap.room?.game_id ?? ''),
                   snap.state,
                   mySeat,
                   seatNames,
-                )}
-            </span>
+                );
+              return (
+                <span
+                  title={statusFull}
+                  className="flex-1 min-w-[120px] text-xs md:text-base text-white/95 leading-snug line-clamp-1 md:line-clamp-2"
+                >
+                  {statusFull}
+                </span>
+              );
+            })()}
 
             {countdownLeft !== null && (
               <span
-                className={`text-base md:text-xl font-bold min-w-[84px] text-center tabular-nums whitespace-nowrap ${
+                className={`text-xs sm:text-base md:text-xl font-bold min-w-[64px] sm:min-w-[84px] text-center tabular-nums whitespace-nowrap ${
                   countdownRed ? 'text-[#ff6b6b]' : 'text-[#ffe066]'
                 }`}
               >
@@ -1510,7 +1519,7 @@ export function App() {
               </span>
             )}
 
-            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            <div className="flex flex-wrap items-center gap-1 sm:gap-1.5 shrink-0">
               {mySeat >= 0 && !gameOver && (
                 <button
                   type="button"
@@ -1518,7 +1527,7 @@ export function App() {
                     clickSfx();
                     Net.setAuto(!isAuto);
                   }}
-                  className={`px-3 py-1.5 rounded-lg text-xs md:text-sm font-semibold cursor-pointer transition-colors whitespace-nowrap border ${
+                  className={`px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg text-xs md:text-sm font-semibold cursor-pointer transition-colors whitespace-nowrap border ${
                     isAuto
                       ? 'bg-[#f3b62d] border-[#ffe066] text-[#211500]'
                       : 'bg-[#1b4b8f] hover:bg-[#235cad] border-[#3f75bf] text-white'
@@ -1534,7 +1543,7 @@ export function App() {
                   clickSfx();
                   setScoreBoardOpen(true);
                 }}
-                className="px-3 py-1.5 rounded-lg bg-[#1b4b8f] hover:bg-[#235cad] border border-[#3f75bf] text-xs md:text-sm font-semibold cursor-pointer whitespace-nowrap"
+                className="px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg bg-[#1b4b8f] hover:bg-[#235cad] border border-[#3f75bf] text-xs md:text-sm font-semibold cursor-pointer whitespace-nowrap"
               >
                 每盘计分
               </button>
@@ -1545,7 +1554,7 @@ export function App() {
                   clickSfx();
                   setChatOpen(true);
                 }}
-                className="px-3 py-1.5 rounded-lg bg-[#1b4b8f] hover:bg-[#235cad] border border-[#3f75bf] text-xs md:text-sm font-semibold cursor-pointer whitespace-nowrap"
+                className="px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg bg-[#1b4b8f] hover:bg-[#235cad] border border-[#3f75bf] text-xs md:text-sm font-semibold cursor-pointer whitespace-nowrap"
               >
                 聊天
               </button>
@@ -1558,7 +1567,7 @@ export function App() {
                       clickSfx();
                       Net.startGame();
                     }}
-                    className="px-3.5 py-1.5 rounded-lg bg-[#f3b62d] hover:bg-[#ffd15c] border border-[#ffe899] text-[#211500] text-xs md:text-sm font-bold whitespace-nowrap cursor-pointer tabular-nums"
+                    className="px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-lg bg-[#f3b62d] hover:bg-[#ffd15c] border border-[#ffe899] text-[#211500] text-xs md:text-sm font-bold whitespace-nowrap cursor-pointer tabular-nums"
                   >
                     {seriesSubOver
                       ? `继续下一局 (${seriesRound + 1}/${seriesTotal})`
@@ -1572,7 +1581,7 @@ export function App() {
                       clickSfx();
                       Net.backToRoom();
                     }}
-                    className="px-3 py-1.5 rounded-lg bg-[#1b4b8f] hover:bg-[#235cad] border border-[#3f75bf] text-xs md:text-sm font-semibold whitespace-nowrap cursor-pointer"
+                    className="px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg bg-[#1b4b8f] hover:bg-[#235cad] border border-[#3f75bf] text-xs md:text-sm font-semibold whitespace-nowrap cursor-pointer"
                   >
                     返回房间
                   </button>
@@ -1585,7 +1594,7 @@ export function App() {
                   clickSfx();
                   Net.leaveRoom();
                 }}
-                className="px-3 py-1.5 rounded-lg bg-[#1b4b8f] hover:bg-[#235cad] border border-[#3f75bf] text-xs md:text-sm font-semibold cursor-pointer whitespace-nowrap"
+                className="px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg bg-[#1b4b8f] hover:bg-[#235cad] border border-[#3f75bf] text-xs md:text-sm font-semibold cursor-pointer whitespace-nowrap"
               >
                 离开
               </button>
@@ -1594,23 +1603,23 @@ export function App() {
 
           {/* Live Match Scoreboard Strip */}
           {snap.room && (
-            <div className="rounded-xl bg-[#091c38]/90 border border-[#28538e] px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs md:text-sm shrink-0">
-              <div className="flex flex-wrap items-center gap-3">
-                <span className="px-2 py-0.5 rounded bg-[#f3b62d]/15 border border-[#f3b62d]/45 text-[#ffe066] font-bold tabular-nums">
+            <div className="rounded-xl bg-[#091c38]/90 border border-[#28538e] px-2.5 sm:px-3 py-1 sm:py-1.5 flex items-center justify-between gap-2 text-xs md:text-sm shrink-0 overflow-x-auto whitespace-nowrap">
+              <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+                <span className="px-1.5 sm:px-2 py-0.5 rounded bg-[#f3b62d]/15 border border-[#f3b62d]/45 text-[#ffe066] font-bold tabular-nums">
                   {matchProgressLabel(
                     String(snap.state.game_id ?? snap.room.game_id),
                     snap.state,
                   )}
                 </span>
-                <span className="text-[#9ec7ff] tabular-nums">
+                <span className="hidden sm:inline text-[#9ec7ff] tabular-nums">
                   {isMultiplierScoreGame(snap.room.game_id) ? '底分倍率' : '每盘分值'}：
                   <strong className="text-[#ffe066]">
                     {snap.room.rules.round_points ?? defaultRoundPoints(snap.room.game_id)}
                     {isMultiplierScoreGame(snap.room.game_id) ? '倍' : '分'}
                   </strong>
                 </span>
-                <span className="text-white/25">|</span>
-                <div className="flex flex-wrap items-center gap-3 tabular-nums">
+                <span className="hidden sm:inline text-white/25">|</span>
+                <div className="flex items-center gap-2 sm:gap-3 tabular-nums">
                   {snap.room.seats.map((s, idx) => {
                     if (s.kind === 'empty') return null;
                     const tot = Number(snap.room?.scores[String(idx)] ?? 0);
@@ -1623,13 +1632,13 @@ export function App() {
                     return (
                       <span
                         key={idx}
-                        className={`flex items-center gap-1.5 ${
+                        className={`flex items-center gap-1 ${
                           idx === mySeat ? 'text-[#ffe066] font-bold' : 'text-white/90'
                         }`}
                       >
                         <CartoonAvatar
                           seed={avatarSeedForSeat(idx, s.name)}
-                          size={20}
+                          size={16}
                           isSelf={idx === mySeat}
                         />
                         <span>{s.name}:</span>
@@ -1637,7 +1646,7 @@ export function App() {
                           {tot > 0 ? `+${tot}` : tot}分
                         </span>
                         {lastDelta !== null && (
-                          <span className="text-[11px] text-white/65">
+                          <span className="hidden md:inline text-[11px] text-white/65">
                             ({lastDelta >= 0 ? `+${lastDelta}` : lastDelta})
                           </span>
                         )}
@@ -1737,14 +1746,14 @@ export function App() {
       {/* ======================= STATS MODAL ======================= */}
       {statsOpen && (
         <div
-          className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50"
+          className="fixed inset-0 bg-black/60 flex items-center justify-center p-3 sm:p-4 z-50"
           onClick={() => setStatsOpen(false)}
         >
           <div
-            className="qpl-modal w-full max-w-[660px] rounded-xl p-5 flex flex-col gap-3"
+            className="qpl-modal w-full max-w-[660px] max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-xl p-4 sm:p-5 flex flex-col gap-3"
             onClick={(e) => e.stopPropagation()}
           >
-            <h2 className="text-2xl font-bold text-[#ffe066]">我的战绩与积分</h2>
+            <h2 className="text-xl sm:text-2xl font-bold text-[#ffe066]">我的战绩与积分</h2>
             <div className="max-h-[380px] overflow-y-auto pr-1">
               <div className="grid grid-cols-5 gap-x-3 gap-y-2 text-sm md:text-base tabular-nums">
                 <div className="text-[#ffe066] font-semibold">游戏</div>
@@ -1811,11 +1820,11 @@ export function App() {
       {/* ======================= ROUND SCOREBOARD MODAL ======================= */}
       {scoreBoardOpen && snap.room && (
         <div
-          className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50"
+          className="fixed inset-0 bg-black/60 flex items-center justify-center p-3 sm:p-4 z-50"
           onClick={() => setScoreBoardOpen(false)}
         >
           <div
-            className="qpl-modal w-full max-w-[720px] rounded-xl p-5 flex flex-col gap-3"
+            className="qpl-modal w-full max-w-[720px] max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-xl p-4 sm:p-5 flex flex-col gap-3"
             onClick={(e) => e.stopPropagation()}
           >
             {(() => {
@@ -1971,11 +1980,11 @@ export function App() {
       {/* ======================= QUICK CHAT MODAL ======================= */}
       {chatOpen && snap.mode !== 'none' && (
         <div
-          className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50"
+          className="fixed inset-0 bg-black/60 flex items-center justify-center p-3 sm:p-4 z-50"
           onClick={() => setChatOpen(false)}
         >
           <div
-            className="qpl-modal w-full max-w-[680px] rounded-xl p-5 flex flex-col gap-3"
+            className="qpl-modal w-full max-w-[680px] max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-xl p-4 sm:p-5 flex flex-col gap-3"
             onClick={(e) => e.stopPropagation()}
           >
             <h2 className="text-2xl font-bold text-[#ffe066]">快捷聊天</h2>

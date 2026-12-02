@@ -15,7 +15,7 @@ import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
 import { drawLacqueredSeatBox } from './casinoChipCanvas';
 import { drawCardBack, drawPokerCard, roundRectPath, type SuitIndex } from './pokerCardCanvas';
 import { drawRealisticTable } from './tableSurfaceCanvas';
-import { drawText, useHiDpiCanvas } from './useCanvas';
+import { drawText, ScaledOverlay, useScaledHiDpiCanvas } from './useCanvas';
 
 function nm(names: string[], i: number): string {
   return i >= 0 && i < names.length ? names[i] : `座位${i + 1}`;
@@ -200,7 +200,7 @@ export const DoudizhuView: React.FC<PokerViewProps> = ({ state, room, mySeat, na
     });
   };
 
-  const canvasRef = useHiDpiCanvas(
+  const { canvasRef, viewport, toPoint } = useScaledHiDpiCanvas(
     (ctx, w, h, now) => {
       hitsRef.current = [];
       drawRealisticTable(ctx, w, h, 'card_felt');
@@ -549,13 +549,12 @@ export const DoudizhuView: React.FC<PokerViewProps> = ({ state, room, mySeat, na
       return now < animRef.current.until;
     },
     [state, room, mySeat, names, hand, selected],
+    { minW: 960, minH: 560 },
   );
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (e.button !== 0) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const px = e.clientX - rect.left;
-    const py = e.clientY - rect.top;
+    const { x: px, y: py } = toPoint(e);
     const hits = hitsRef.current;
     for (let i = hits.length - 1; i >= 0; i--) {
       const it = hits[i];
@@ -651,9 +650,7 @@ export const DoudizhuView: React.FC<PokerViewProps> = ({ state, room, mySeat, na
       playCards(picked);
       return;
     }
-    const rect = e.currentTarget.getBoundingClientRect();
-    const px = e.clientX - rect.left;
-    const py = e.clientY - rect.top;
+    const { x: px, y: py } = toPoint(e);
     const hits = hitsRef.current;
     for (let i = hits.length - 1; i >= 0; i--) {
       const it = hits[i];
@@ -752,61 +749,63 @@ export const DoudizhuView: React.FC<PokerViewProps> = ({ state, room, mySeat, na
     dangerWarn !== '';
 
   return (
-    <div className="relative w-full h-full select-none">
+    <div className="relative w-full h-full select-none overflow-hidden">
       <canvas
         ref={canvasRef}
         onPointerDown={onPointerDown}
         onContextMenu={onContextMenu}
         className="w-full h-full block cursor-pointer"
       />
-      {callout && (
-        <div
-          className="absolute inset-x-0 flex justify-center pointer-events-none z-20"
-          style={{ top: Number(state.n ?? 3) === 4 ? '14%' : '16%' }}
-        >
+      <ScaledOverlay viewport={viewport}>
+        {callout && (
           <div
-            className={`px-5 py-2 rounded-xl font-extrabold text-base md:text-lg shadow-xl border ${
-              callout.kind === 'bomb'
-                ? 'bg-red-950/95 border-[#ffe066] text-[#ffe066]'
-                : callout.kind === 'alert'
-                ? 'bg-amber-950/95 border-red-400 text-red-200'
-                : 'qpl-callout text-[#ffe066]'
-            }`}
+            className="absolute inset-x-0 flex justify-center pointer-events-none z-20"
+            style={{ top: Number(state.n ?? 3) === 4 ? '14%' : '16%' }}
           >
-            {fixNames(callout.text, names)}
-          </div>
-        </div>
-      )}
-      {showDanger && (
-        <div
-          className="absolute inset-x-0 flex justify-center pointer-events-none z-10"
-          style={{ bottom: 'calc(min(19%, 134px) + 84px)' }}
-        >
-          <div className="px-4 py-1 rounded-lg bg-red-950/95 border border-red-400/75 text-red-100 text-xs md:text-sm font-bold shadow-lg">
-            {dangerWarn}
-          </div>
-        </div>
-      )}
-      {actions.length > 0 && (
-        <div
-          className="absolute inset-x-0 flex items-center justify-center gap-3 pointer-events-none"
-          style={{ bottom: state.sub_over ? '42%' : 'calc(min(19%, 134px) + 26px)' }}
-        >
-          {actions.map((a, idx) => (
-            <button
-              key={idx}
-              type="button"
-              disabled={a.disabled}
-              onClick={a.onClick}
-              className={`pointer-events-auto min-w-[116px] h-12 px-5 rounded-xl font-bold text-lg tabular-nums whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
-                a.highlight ? 'qpl-btn-gold' : 'qpl-btn-emerald'
+            <div
+              className={`px-5 py-2 rounded-xl font-extrabold text-base md:text-lg shadow-xl border ${
+                callout.kind === 'bomb'
+                  ? 'bg-red-950/95 border-[#ffe066] text-[#ffe066]'
+                  : callout.kind === 'alert'
+                  ? 'bg-amber-950/95 border-red-400 text-red-200'
+                  : 'qpl-callout text-[#ffe066]'
               }`}
             >
-              {a.label}
-            </button>
-          ))}
-        </div>
-      )}
+              {fixNames(callout.text, names)}
+            </div>
+          </div>
+        )}
+        {showDanger && (
+          <div
+            className="absolute inset-x-0 flex justify-center pointer-events-none z-10"
+            style={{ bottom: 'calc(min(19%, 134px) + 84px)' }}
+          >
+            <div className="px-4 py-1 rounded-lg bg-red-950/95 border border-red-400/75 text-red-100 text-xs md:text-sm font-bold shadow-lg">
+              {dangerWarn}
+            </div>
+          </div>
+        )}
+        {actions.length > 0 && (
+          <div
+            className="absolute inset-x-0 flex items-center justify-center gap-3 pointer-events-none"
+            style={{ bottom: state.sub_over ? '42%' : 'calc(min(19%, 134px) + 26px)' }}
+          >
+            {actions.map((a, idx) => (
+              <button
+                key={idx}
+                type="button"
+                disabled={a.disabled}
+                onClick={a.onClick}
+                className={`pointer-events-auto min-w-[116px] h-12 px-5 rounded-xl font-bold text-lg tabular-nums whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                  a.highlight ? 'qpl-btn-gold' : 'qpl-btn-emerald'
+                }`}
+              >
+                {a.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </ScaledOverlay>
     </div>
   );
 };

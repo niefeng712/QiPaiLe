@@ -6,7 +6,7 @@ import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
 import { drawLacqueredSeatBox, drawStackedCasinoChips } from './casinoChipCanvas';
 import { drawCardBack, drawPokerCard, roundRectPath, type SuitIndex } from './pokerCardCanvas';
 import { drawRealisticTable } from './tableSurfaceCanvas';
-import { drawText, useHiDpiCanvas } from './useCanvas';
+import { drawText, ScaledOverlay, useScaledHiDpiCanvas } from './useCanvas';
 
 function nm(names: string[], i: number): string {
   return i >= 0 && i < names.length ? names[i] : `座位${i + 1}`;
@@ -117,7 +117,7 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
     });
   };
 
-  const canvasRef = useHiDpiCanvas(
+  const { canvasRef, viewport, toPoint } = useScaledHiDpiCanvas(
     (ctx, w, h, now) => {
       myCardsBoxRef.current = null;
       const ps = (state.players as Array<Record<string, unknown>>) ?? [];
@@ -447,6 +447,7 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
       return now < animRef.current.until;
     },
     [state, mySeat, names],
+    { minW: 960, minH: 560 },
   );
 
   const actions = useMemo(() => {
@@ -500,62 +501,62 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
     if (e.button !== 0 || !state.can_peek) return;
     const box = myCardsBoxRef.current;
     if (!box) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const px = e.clientX - rect.left;
-    const py = e.clientY - rect.top;
+    const { x: px, y: py } = toPoint(e);
     if (px >= box.x - 6 && px <= box.x + box.w + 6 && py >= box.y - 6 && py <= box.y + box.h + 6) {
       Net.sendAction({ type: 'peek' });
     }
   };
 
   return (
-    <div className="relative w-full h-full select-none">
+    <div className="relative w-full h-full select-none overflow-hidden">
       <canvas
         ref={canvasRef}
         onPointerDown={onPointerDown}
         className={`w-full h-full block ${state.can_peek ? 'cursor-pointer' : ''}`}
       />
-      {callout && (
-        <div className="pointer-events-none absolute top-3 inset-x-0 flex justify-center z-20 px-4">
-          <div
-            className={`px-4 py-1.5 rounded-xl font-bold text-sm shadow-lg border ${
-              callout.kind === 'danger'
-                ? 'bg-red-950/95 text-red-100 border-red-400'
-                : 'qpl-callout text-[#ffe066]'
-            }`}
-          >
-            {callout.text}
-          </div>
-        </div>
-      )}
-      {(myHandName || blindHint) && !state.over && !state.sub_over && (
-        <div className="pointer-events-none absolute bottom-4 left-4 z-10 px-3 py-1 rounded-lg bg-[#091830]/92 border border-[#ffe066]/45 text-[#ffe066] text-xs sm:text-sm font-bold shadow">
-          {myHandName ? `当前牌型：${myHandName}` : '闷牌中（点击「看牌」翻开底牌）'}
-        </div>
-      )}
-      {ruleHint && !state.over && !state.sub_over && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-[68px] flex justify-center px-3 z-10">
-          <div className="px-3.5 py-1 rounded-lg bg-[#091830]/92 border border-[#ffe066]/35 text-[#ffe066] text-xs font-medium shadow">
-            💡 {ruleHint}
-          </div>
-        </div>
-      )}
-      {actions.length > 0 && (
-        <div className="absolute inset-x-0 bottom-3 flex flex-wrap items-center justify-center gap-3 pointer-events-none">
-          {actions.map((a, idx) => (
-            <button
-              key={idx}
-              type="button"
-              onClick={a.onClick}
-              className={`pointer-events-auto min-w-[116px] h-12 px-5 rounded-xl font-bold text-lg tabular-nums whitespace-nowrap cursor-pointer ${
-                a.highlight ? 'qpl-btn-gold' : 'qpl-btn-emerald'
+      <ScaledOverlay viewport={viewport}>
+        {callout && (
+          <div className="pointer-events-none absolute top-3 inset-x-0 flex justify-center z-20 px-4">
+            <div
+              className={`px-4 py-1.5 rounded-xl font-bold text-sm shadow-lg border ${
+                callout.kind === 'danger'
+                  ? 'bg-red-950/95 text-red-100 border-red-400'
+                  : 'qpl-callout text-[#ffe066]'
               }`}
             >
-              {a.label}
-            </button>
-          ))}
-        </div>
-      )}
+              {callout.text}
+            </div>
+          </div>
+        )}
+        {(myHandName || blindHint) && !state.over && !state.sub_over && (
+          <div className="pointer-events-none absolute bottom-4 left-4 z-10 px-3 py-1 rounded-lg bg-[#091830]/92 border border-[#ffe066]/45 text-[#ffe066] text-xs sm:text-sm font-bold shadow">
+            {myHandName ? `当前牌型：${myHandName}` : '闷牌中（点击「看牌」翻开底牌）'}
+          </div>
+        )}
+        {ruleHint && !state.over && !state.sub_over && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-[68px] flex justify-center px-3 z-10">
+            <div className="px-3.5 py-1 rounded-lg bg-[#091830]/92 border border-[#ffe066]/35 text-[#ffe066] text-xs font-medium shadow">
+              💡 {ruleHint}
+            </div>
+          </div>
+        )}
+        {actions.length > 0 && (
+          <div className="absolute inset-x-0 bottom-3 flex flex-wrap items-center justify-center gap-3 pointer-events-none">
+            {actions.map((a, idx) => (
+              <button
+                key={idx}
+                type="button"
+                onClick={a.onClick}
+                className={`pointer-events-auto min-w-[116px] h-12 px-5 rounded-xl font-bold text-lg tabular-nums whitespace-nowrap cursor-pointer ${
+                  a.highlight ? 'qpl-btn-gold' : 'qpl-btn-emerald'
+                }`}
+              >
+                {a.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </ScaledOverlay>
     </div>
   );
 };

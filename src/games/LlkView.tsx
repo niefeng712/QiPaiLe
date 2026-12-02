@@ -14,7 +14,7 @@ import { drawLacqueredSeatBox } from './casinoChipCanvas';
 import { drawPatternTile, getPatternDisplayName, type PatternTheme } from './patternTileCanvas';
 import { roundRectPath } from './pokerCardCanvas';
 import { drawRealisticTable } from './tableSurfaceCanvas';
-import { drawText, useHiDpiCanvas } from './useCanvas';
+import { ScaledOverlay, drawText, useScaledHiDpiCanvas } from './useCanvas';
 
 function nm(names: string[], i: number): string {
   return i >= 0 && i < names.length ? names[i] : `座位${i + 1}`;
@@ -198,7 +198,7 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
     }
   }, [state, sel, isClassic, isTriple, tiles, freeSet]);
 
-  const canvasRef = useHiDpiCanvas(
+  const { canvasRef, viewport, toPoint } = useScaledHiDpiCanvas(
     (ctx, w, h, now) => {
       stackHitsRef.current = [];
       holdHitsRef.current = [];
@@ -714,6 +714,7 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
       return !state.over;
     },
     [state, mySeat, names, sel, hoverId, hoverHold, isClassic, isTriple, tiles, tray, holding, freeSet, availablePairCount, diff, theme],
+    { minW: 580, minH: 500 },
   );
 
   const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -722,9 +723,7 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
       if (hoverHold !== -1) setHoverHold(-1);
       return;
     }
-    const rect = e.currentTarget.getBoundingClientRect();
-    const px = e.clientX - rect.left;
-    const py = e.clientY - rect.top;
+    const { x: px, y: py } = toPoint(e);
 
     // Check holding shelf first
     let foundHold = -1;
@@ -755,9 +754,7 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (e.button !== 0) return;
     if (state.over || !state.playing) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const px = e.clientX - rect.left;
-    const py = e.clientY - rect.top;
+    const { x: px, y: py } = toPoint(e);
 
     if (isTriple) {
       // 1) Click holding shelf tile -> return to tray
@@ -840,7 +837,7 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
   const undoCount = Number(state.undo_count ?? 0);
 
   return (
-    <div className="relative w-full h-full select-none">
+    <div className="relative w-full h-full select-none overflow-hidden">
       <canvas
         ref={canvasRef}
         onPointerMove={onPointerMove}
@@ -849,51 +846,53 @@ export const LlkView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
       />
 
       {/* Action Controls: desktop right-bottom column; compact horizontal bottom bar */}
-      <div className="absolute right-2 left-2 bottom-2 min-[740px]:left-auto min-[740px]:right-4 min-[740px]:bottom-4 flex flex-row min-[740px]:flex-col justify-center gap-1.5 min-[740px]:gap-2">
-        {isTriple && (
+      <ScaledOverlay viewport={viewport}>
+        <div className="pointer-events-none absolute right-2 left-2 bottom-2 min-[740px]:left-auto min-[740px]:right-4 min-[740px]:bottom-4 flex flex-row min-[740px]:flex-col justify-center gap-1.5 min-[740px]:gap-2">
+          {isTriple && (
+            <button
+              type="button"
+              disabled={!playing || shiftOuts <= 0 || tray.length === 0}
+              onClick={() => Net.sendAction({ type: 'shift_out' })}
+              className="pointer-events-auto qpl-btn-cyan min-[740px]:w-48 h-9 min-[740px]:h-11 px-2.5 min-[740px]:px-3 rounded-xl disabled:opacity-45 disabled:cursor-not-allowed font-bold text-xs min-[740px]:text-base whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
+            >
+              {`移出3张（${shiftOuts}）`}
+            </button>
+          )}
           <button
             type="button"
-            disabled={!playing || shiftOuts <= 0 || tray.length === 0}
-            onClick={() => Net.sendAction({ type: 'shift_out' })}
-            className="qpl-btn-cyan min-[740px]:w-48 h-11 px-3 rounded-xl disabled:opacity-45 disabled:cursor-not-allowed font-bold text-sm min-[740px]:text-base whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
+            disabled={!playing || undoCount <= 0}
+            onClick={() => Net.sendAction({ type: 'undo' })}
+            className="pointer-events-auto qpl-btn-emerald min-[740px]:w-48 h-9 min-[740px]:h-11 px-2.5 min-[740px]:px-3 rounded-xl disabled:opacity-45 disabled:cursor-not-allowed font-bold text-xs min-[740px]:text-base whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
           >
-            {`移出3张（${shiftOuts}）`}
+            {`撤回一步（${undoCount}）`}
           </button>
-        )}
-        <button
-          type="button"
-          disabled={!playing || undoCount <= 0}
-          onClick={() => Net.sendAction({ type: 'undo' })}
-          className="qpl-btn-emerald min-[740px]:w-48 h-11 px-3 rounded-xl disabled:opacity-45 disabled:cursor-not-allowed font-bold text-sm min-[740px]:text-base whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
-        >
-          {`撤回一步（${undoCount}）`}
-        </button>
-        <button
-          type="button"
-          disabled={!playing || shuffles <= 0}
-          onClick={() => Net.sendAction({ type: 'shuffle' })}
-          className="qpl-btn-gold min-[740px]:w-48 h-11 px-3 rounded-xl disabled:opacity-45 disabled:cursor-not-allowed font-bold text-sm min-[740px]:text-base whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
-        >
-          {`洗牌重排（${shuffles}）`}
-        </button>
-        <button
-          type="button"
-          disabled={!playing || hints <= 0}
-          onClick={() => Net.sendAction({ type: 'hint' })}
-          className="qpl-btn-emerald min-[740px]:w-48 h-11 px-3 rounded-xl disabled:opacity-45 disabled:cursor-not-allowed font-bold text-sm min-[740px]:text-base whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
-        >
-          {isTriple ? `提示一组（${hints}）` : `提示一对（${hints}）`}
-        </button>
-        {isTriple && tray.length >= 7 && playing && (
           <button
             type="button"
-            onClick={() => Net.sendAction({ type: 'give_up' })}
-            className="qpl-btn-crimson min-[740px]:w-48 h-11 px-3 rounded-xl font-bold text-sm min-[740px]:text-base whitespace-nowrap shrink-0 cursor-pointer"
+            disabled={!playing || shuffles <= 0}
+            onClick={() => Net.sendAction({ type: 'shuffle' })}
+            className="pointer-events-auto qpl-btn-gold min-[740px]:w-48 h-9 min-[740px]:h-11 px-2.5 min-[740px]:px-3 rounded-xl disabled:opacity-45 disabled:cursor-not-allowed font-bold text-xs min-[740px]:text-base whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
           >
-            放弃本局
+            {`洗牌重排（${shuffles}）`}
           </button>
-        )}
-      </div>
+          <button
+            type="button"
+            disabled={!playing || hints <= 0}
+            onClick={() => Net.sendAction({ type: 'hint' })}
+            className="pointer-events-auto qpl-btn-emerald min-[740px]:w-48 h-9 min-[740px]:h-11 px-2.5 min-[740px]:px-3 rounded-xl disabled:opacity-45 disabled:cursor-not-allowed font-bold text-xs min-[740px]:text-base whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
+          >
+            {isTriple ? `提示一组（${hints}）` : `提示一对（${hints}）`}
+          </button>
+          {isTriple && tray.length >= 7 && playing && (
+            <button
+              type="button"
+              onClick={() => Net.sendAction({ type: 'give_up' })}
+              className="pointer-events-auto qpl-btn-crimson min-[740px]:w-48 h-9 min-[740px]:h-11 px-2.5 min-[740px]:px-3 rounded-xl font-bold text-xs min-[740px]:text-base whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              放弃本局
+            </button>
+          )}
+        </div>
+      </ScaledOverlay>
     </div>
   );
 };

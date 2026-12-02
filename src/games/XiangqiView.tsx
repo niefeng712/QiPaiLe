@@ -6,7 +6,7 @@ import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
 import { drawLacqueredSeatBox } from './casinoChipCanvas';
 import { roundRectPath } from './pokerCardCanvas';
 import { drawRealisticTable } from './tableSurfaceCanvas';
-import { drawText, useHiDpiCanvas } from './useCanvas';
+import { ScaledOverlay, drawText, useScaledHiDpiCanvas } from './useCanvas';
 
 function nm(n: string[], i: number): string {
   return i >= 0 && i < n.length ? n[i] : '?';
@@ -95,13 +95,14 @@ export const XiangqiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) 
     setDests([]);
   }, [state]);
 
-  const canvasRef = useHiDpiCanvas(
+  const { canvasRef, viewport, toPoint } = useScaledHiDpiCanvas(
     (ctx, w, h, now) => {
       const compact = w < 740;
       const sideW = compact ? 0 : 238;
       const topH = compact ? 54 : 0;
+      const bottomReserve = compact ? 44 : 0;
       const availW = Math.max(120, w - sideW - 14);
-      const availH = Math.max(120, h - topH - 12);
+      const availH = Math.max(120, h - topH - 12 - bottomReserve);
       const c = Math.max(20, Math.min(availW / 9.6, availH / 10.6));
       const ox = sideW + 6 + (availW - 9 * c) / 2 + c / 2;
       const oy = topH + 4 + (availH - 10 * c) / 2 + c / 2;
@@ -449,13 +450,12 @@ export const XiangqiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) 
       return now < animRef.current.until;
     },
     [state, mySeat, names, sel, dests, rs, bs],
+    { minW: 520, minH: 460 },
   );
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (state.over || state.sub_over || req || Number(state.current_seat ?? -1) !== mySeat) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const px = e.clientX - rect.left;
-    const py = e.clientY - rect.top;
+    const { x: px, y: py } = toPoint(e);
     const { ox, oy, c, flip } = geomRef.current;
     let x = Math.round((px - ox) / c);
     let y = Math.round((py - oy) / c);
@@ -491,73 +491,75 @@ export const XiangqiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) 
   const plies = Number(state.plies ?? 0);
 
   return (
-    <div className="relative w-full h-full select-none">
+    <div className="relative w-full h-full select-none overflow-hidden">
       <canvas ref={canvasRef} onPointerDown={onPointerDown} className="w-full h-full block cursor-pointer" />
 
-      {req && req.to === mySeat && !state.over && !state.sub_over && (
-        <div className="absolute top-14 inset-x-0 flex justify-center pointer-events-none z-20 px-3">
-          <div className="qpl-modal pointer-events-auto flex items-center gap-3 px-4 py-2.5 rounded-xl">
-            <span className="text-sm font-bold text-[#ffe066]">
-              {nm(names, req.from)} 请求{req.kind === 'undo' ? '悔棋' : '和棋'}
-            </span>
+      <ScaledOverlay viewport={viewport}>
+        {req && req.to === mySeat && !state.over && !state.sub_over && (
+          <div className="absolute top-14 inset-x-0 flex justify-center pointer-events-none z-20 px-3">
+            <div className="qpl-modal pointer-events-auto flex items-center gap-3 px-4 py-2.5 rounded-xl">
+              <span className="text-sm font-bold text-[#ffe066]">
+                {nm(names, req.from)} 请求{req.kind === 'undo' ? '悔棋' : '和棋'}
+              </span>
+              <button
+                type="button"
+                onClick={() => Net.sendAction({ type: `${req.kind}_resp`, accept: true })}
+                className="qpl-btn-gold px-3 py-1 rounded-lg font-bold text-xs whitespace-nowrap cursor-pointer"
+              >
+                同意
+              </button>
+              <button
+                type="button"
+                onClick={() => Net.sendAction({ type: `${req.kind}_resp`, accept: false })}
+                className="qpl-btn-navy px-3 py-1 rounded-lg font-bold text-xs whitespace-nowrap cursor-pointer"
+              >
+                拒绝
+              </button>
+            </div>
+          </div>
+        )}
+
+        {Boolean(state.sub_over) && mySeat >= 0 && (
+          <div className="absolute inset-x-0 bottom-5 flex items-center justify-center pointer-events-none">
             <button
               type="button"
-              onClick={() => Net.sendAction({ type: `${req.kind}_resp`, accept: true })}
-              className="qpl-btn-gold px-3 py-1 rounded-lg font-bold text-xs whitespace-nowrap cursor-pointer"
+              onClick={() => Net.sendAction({ type: 'next_hand' })}
+              className="qpl-btn-gold pointer-events-auto min-w-[160px] h-11 px-6 rounded-xl font-bold text-base whitespace-nowrap cursor-pointer tabular-nums"
             >
-              同意
-            </button>
-            <button
-              type="button"
-              onClick={() => Net.sendAction({ type: `${req.kind}_resp`, accept: false })}
-              className="qpl-btn-navy px-3 py-1 rounded-lg font-bold text-xs whitespace-nowrap cursor-pointer"
-            >
-              拒绝
+              {String(state.match_mode ?? 'total') === 'bo'
+                ? `继续第 ${Number(state.sub_round ?? 1) + 1} 盘（先赢${Number(state.target_wins ?? 2)}盘胜）`
+                : `继续下一盘（第 ${Number(state.sub_round ?? 1) + 1}/${Number(state.match_len ?? 5)} 盘）`}
             </button>
           </div>
-        </div>
-      )}
+        )}
 
-      {Boolean(state.sub_over) && mySeat >= 0 && (
-        <div className="absolute inset-x-0 bottom-5 flex items-center justify-center pointer-events-none">
-          <button
-            type="button"
-            onClick={() => Net.sendAction({ type: 'next_hand' })}
-            className="qpl-btn-gold pointer-events-auto min-w-[160px] h-11 px-6 rounded-xl font-bold text-base whitespace-nowrap cursor-pointer tabular-nums"
-          >
-            {String(state.match_mode ?? 'total') === 'bo'
-              ? `继续第 ${Number(state.sub_round ?? 1) + 1} 盘（先赢${Number(state.target_wins ?? 2)}盘胜）`
-              : `继续下一盘（第 ${Number(state.sub_round ?? 1) + 1}/${Number(state.match_len ?? 5)} 盘）`}
-          </button>
-        </div>
-      )}
-
-      {canAct && (
-        <div className="absolute right-4 bottom-4 flex items-center gap-2">
-          <button
-            type="button"
-            disabled={plies === 0}
-            onClick={() => Net.sendAction({ type: 'undo_req' })}
-            className="qpl-btn-navy h-9 px-3.5 rounded-lg disabled:opacity-40 font-bold text-sm whitespace-nowrap cursor-pointer"
-          >
-            悔棋
-          </button>
-          <button
-            type="button"
-            onClick={() => Net.sendAction({ type: 'draw_offer' })}
-            className="qpl-btn-navy h-9 px-3.5 rounded-lg font-bold text-sm whitespace-nowrap cursor-pointer"
-          >
-            求和
-          </button>
-          <button
-            type="button"
-            onClick={() => Net.sendAction({ type: 'resign' })}
-            className="qpl-btn-crimson h-9 px-3.5 rounded-lg font-bold text-sm whitespace-nowrap cursor-pointer"
-          >
-            认输
-          </button>
-        </div>
-      )}
+        {canAct && (
+          <div className="pointer-events-auto absolute right-4 bottom-4 flex items-center gap-2">
+            <button
+              type="button"
+              disabled={plies === 0}
+              onClick={() => Net.sendAction({ type: 'undo_req' })}
+              className="qpl-btn-navy h-9 px-3.5 rounded-lg disabled:opacity-40 font-bold text-sm whitespace-nowrap cursor-pointer"
+            >
+              悔棋
+            </button>
+            <button
+              type="button"
+              onClick={() => Net.sendAction({ type: 'draw_offer' })}
+              className="qpl-btn-navy h-9 px-3.5 rounded-lg font-bold text-sm whitespace-nowrap cursor-pointer"
+            >
+              求和
+            </button>
+            <button
+              type="button"
+              onClick={() => Net.sendAction({ type: 'resign' })}
+              className="qpl-btn-crimson h-9 px-3.5 rounded-lg font-bold text-sm whitespace-nowrap cursor-pointer"
+            >
+              认输
+            </button>
+          </div>
+        )}
+      </ScaledOverlay>
     </div>
   );
 };

@@ -5,7 +5,7 @@ import type { PokerViewProps } from './DoudizhuView';
 import { CartoonAvatar, avatarSeedForSeat } from './avatarCanvas';
 import { drawCardBack, drawPokerCard, roundRectPath, type SuitIndex } from './pokerCardCanvas';
 import { drawRealisticTable } from './tableSurfaceCanvas';
-import { drawText, useHiDpiCanvas } from './useCanvas';
+import { drawText, useScaledHiDpiCanvas } from './useCanvas';
 
 export function spiderStatusText(s: Record<string, unknown>): string {
   const ev = String(s.event ?? '');
@@ -92,11 +92,12 @@ const SpiderFireworksOverlay: React.FC = () => {
       ctx.globalAlpha = 1;
       raf = requestAnimationFrame(loop);
     };
+    const observer = new ResizeObserver(resize);
+    observer.observe(canvas);
     raf = requestAnimationFrame(loop);
-    window.addEventListener('resize', resize);
     return () => {
       cancelAnimationFrame(raf);
-      window.removeEventListener('resize', resize);
+      observer.disconnect();
     };
   }, []);
 
@@ -146,7 +147,7 @@ export const SpiderView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
     });
   };
 
-  const canvasRef = useHiDpiCanvas(
+  const { canvasRef, toPoint } = useScaledHiDpiCanvas(
     (ctx, w, h) => {
       hitsRef.current = [];
       drawRealisticTable(ctx, w, h, 'classic_baize');
@@ -292,6 +293,7 @@ export const SpiderView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
       return false;
     },
     [cols, downCount, completed, stockDeals, sel, hintBox, moves, winScore],
+    { minW: 860, minH: 540 },
   );
 
   const runHint = () => {
@@ -321,9 +323,7 @@ export const SpiderView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (state.over || e.button === 2) return;
     setHintBox(null);
-    const rect = e.currentTarget.getBoundingClientRect();
-    const px = e.clientX - rect.left;
-    const py = e.clientY - rect.top;
+    const { x: px, y: py } = toPoint(e);
 
     const hits = hitsRef.current;
     let hit: HitArea | null = null;
@@ -367,9 +367,7 @@ export const SpiderView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
     e.preventDefault();
     if (state.over) return;
     setHintBox(null);
-    const rect = e.currentTarget.getBoundingClientRect();
-    const px = e.clientX - rect.left;
-    const py = e.clientY - rect.top;
+    const { x: px, y: py } = toPoint(e);
     const hits = hitsRef.current;
     for (let i = hits.length - 1; i >= 0; i--) {
       const h = hits[i];
@@ -450,8 +448,8 @@ export const SpiderView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
   return (
     <div className="relative w-full h-full flex flex-col select-none overflow-hidden">
       {/* Classic Windows XP Spider menu bar */}
-      <div className="xp-ribbon flex flex-wrap items-center justify-between gap-2 px-3 py-1 text-xs text-black shrink-0">
-        <div className="flex items-center gap-2 font-bold tabular-nums">
+      <div className="xp-ribbon flex items-center justify-between gap-2 px-2 sm:px-3 py-1 text-xs text-black shrink-0 overflow-x-auto whitespace-nowrap">
+        <div className="flex items-center gap-2 font-bold tabular-nums shrink-0">
           <CartoonAvatar
             seed={avatarSeedForSeat(Math.max(0, mySeat), names[Math.max(0, mySeat)])}
             size={20}
@@ -460,7 +458,7 @@ export const SpiderView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
           <span>🕷 蜘蛛纸牌 (Spider Solitaire)</span>
           <span className="text-[#555] font-normal">· {suitLabel} · 完成 {completed.length}/8</span>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             disabled={Boolean(state.over) || !state.can_undo}

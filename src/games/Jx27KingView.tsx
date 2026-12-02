@@ -22,7 +22,7 @@ import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
 import { drawLacqueredSeatBox } from './casinoChipCanvas';
 import { drawCardBack, drawPokerCard, roundRectPath, type SuitIndex } from './pokerCardCanvas';
 import { drawRealisticTable } from './tableSurfaceCanvas';
-import { drawText, useHiDpiCanvas } from './useCanvas';
+import { drawText, ScaledOverlay, useScaledHiDpiCanvas } from './useCanvas';
 
 function nm(names: string[], i: number): string {
   return i >= 0 && i < names.length ? names[i] : `座位${i + 1}`;
@@ -205,7 +205,7 @@ export const Jx27KingView: React.FC<PokerViewProps> = ({ state, mySeat, names })
     });
   };
 
-  const canvasRef = useHiDpiCanvas(
+  const { canvasRef, viewport, toPoint } = useScaledHiDpiCanvas(
     (ctx, w, h, now) => {
       hitsRef.current = [];
       drawRealisticTable(ctx, w, h, 'card_felt');
@@ -522,13 +522,12 @@ export const Jx27KingView: React.FC<PokerViewProps> = ({ state, mySeat, names })
       return now < animRef.current.until;
     },
     [state, mySeat, names, hand, selected, ctxRules, nPlayers, is3p, ph, effectiveTrump],
+    { minW: 1040, minH: 600 },
   );
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (e.button !== 0) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const px = e.clientX - rect.left;
-    const py = e.clientY - rect.top;
+    const { x: px, y: py } = toPoint(e);
     const hits = hitsRef.current;
     for (let i = hits.length - 1; i >= 0; i--) {
       const it = hits[i];
@@ -621,9 +620,7 @@ export const Jx27KingView: React.FC<PokerViewProps> = ({ state, mySeat, names })
       playCards(cards);
       return;
     }
-    const rect = e.currentTarget.getBoundingClientRect();
-    const px = e.clientX - rect.left;
-    const py = e.clientY - rect.top;
+    const { x: px, y: py } = toPoint(e);
     const hits = hitsRef.current;
     for (let i = hits.length - 1; i >= 0; i--) {
       const it = hits[i];
@@ -717,83 +714,85 @@ export const Jx27KingView: React.FC<PokerViewProps> = ({ state, mySeat, names })
   const followHint = String(state.follow_hint ?? '');
 
   return (
-    <div className="relative w-full h-full select-none">
+    <div className="relative w-full h-full select-none overflow-hidden">
       <canvas
         ref={canvasRef}
         onPointerDown={onPointerDown}
         onContextMenu={onContextMenu}
         className="w-full h-full block cursor-pointer"
       />
-      {callout && (
-        <div className="absolute top-3 right-3 pointer-events-none z-20 max-w-[340px]">
+      <ScaledOverlay viewport={viewport}>
+        {callout && (
+          <div className="absolute top-3 right-3 pointer-events-none z-20 max-w-[340px]">
+            <div
+              className={`px-4 py-2 rounded-xl font-extrabold text-sm md:text-base shadow-xl border ${
+                callout.kind === 'bomb'
+                  ? 'bg-red-950/95 border-[#ffe066] text-[#ffe066]'
+                  : callout.kind === 'trump'
+                  ? 'bg-amber-950/95 border-yellow-300 text-yellow-100'
+                  : callout.kind === 'alert'
+                  ? 'bg-rose-950/95 border-red-400 text-red-200'
+                  : 'qpl-callout text-[#ffe066]'
+              }`}
+            >
+              {fixNames(callout.text, names)}
+            </div>
+          </div>
+        )}
+        {myTurn && ph === 'play' && followHint && (
           <div
-            className={`px-4 py-2 rounded-xl font-extrabold text-sm md:text-base shadow-xl border ${
-              callout.kind === 'bomb'
-                ? 'bg-red-950/95 border-[#ffe066] text-[#ffe066]'
-                : callout.kind === 'trump'
-                ? 'bg-amber-950/95 border-yellow-300 text-yellow-100'
-                : callout.kind === 'alert'
-                ? 'bg-rose-950/95 border-red-400 text-red-200'
-                : 'qpl-callout text-[#ffe066]'
-            }`}
+            className="absolute inset-x-0 flex justify-center pointer-events-none z-10"
+            style={{ bottom: 'calc(min(17.5%, 124px) + 84px)' }}
           >
-            {fixNames(callout.text, names)}
+            <div className="px-4 py-1 rounded-lg bg-[#091830]/92 border border-[#ffe066]/45 text-[#ffe066] text-xs md:text-sm font-bold shadow-lg">
+              {followHint}
+            </div>
           </div>
-        </div>
-      )}
-      {myTurn && ph === 'play' && followHint && (
-        <div
-          className="absolute inset-x-0 flex justify-center pointer-events-none z-10"
-          style={{ bottom: 'calc(min(17.5%, 124px) + 84px)' }}
-        >
-          <div className="px-4 py-1 rounded-lg bg-[#091830]/92 border border-[#ffe066]/45 text-[#ffe066] text-xs md:text-sm font-bold shadow-lg">
-            {followHint}
-          </div>
-        </div>
-      )}
-      {(actions.length > 0 || (myTurn && ph === 'bury' && is3p)) && (
-        <div
-          className="absolute inset-x-0 flex flex-col items-center gap-2 pointer-events-none"
-          style={{ bottom: state.sub_over ? '22%' : 'calc(min(17.5%, 124px) + 26px)' }}
-        >
-          {myTurn && ph === 'bury' && is3p && (
-            <div className="pointer-events-auto qpl-panel flex flex-wrap items-center justify-center gap-1.5 rounded-xl px-3 py-1.5">
-              <span className="text-sm font-bold text-[#ffe066] mr-1">选主：</span>
-              {TRUMP_SUIT_OPTS.map((opt) => (
+        )}
+        {(actions.length > 0 || (myTurn && ph === 'bury' && is3p)) && (
+          <div
+            className="absolute inset-x-0 flex flex-col items-center gap-2 pointer-events-none"
+            style={{ bottom: state.sub_over ? '22%' : 'calc(min(17.5%, 124px) + 26px)' }}
+          >
+            {myTurn && ph === 'bury' && is3p && (
+              <div className="pointer-events-auto qpl-panel flex flex-wrap items-center justify-center gap-1.5 rounded-xl px-3 py-1.5">
+                <span className="text-sm font-bold text-[#ffe066] mr-1">选主：</span>
+                {TRUMP_SUIT_OPTS.map((opt) => (
+                  <button
+                    key={opt.val}
+                    type="button"
+                    onClick={() => setPickedTrump(opt.val)}
+                    className={`px-3 py-1 rounded-lg text-sm font-bold whitespace-nowrap cursor-pointer border ${declareSuitClass(opt.val)} ${
+                      pickedTrump === opt.val ? 'ring-2 ring-[#ffe066] scale-105' : 'opacity-80 hover:opacity-100'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              {actions.map((a, idx) => (
                 <button
-                  key={opt.val}
+                  key={idx}
                   type="button"
-                  onClick={() => setPickedTrump(opt.val)}
-                  className={`px-3 py-1 rounded-lg text-sm font-bold whitespace-nowrap cursor-pointer border ${declareSuitClass(opt.val)} ${
-                    pickedTrump === opt.val ? 'ring-2 ring-[#ffe066] scale-105' : 'opacity-80 hover:opacity-100'
+                  disabled={a.disabled}
+                  onClick={a.onClick}
+                  className={`pointer-events-auto min-w-[116px] h-12 px-4 rounded-xl font-bold text-lg tabular-nums whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                    a.btnClass
+                      ? `${a.btnClass} shadow-lg border`
+                      : a.highlight
+                        ? 'qpl-btn-gold'
+                        : 'qpl-btn-emerald'
                   }`}
                 >
-                  {opt.label}
+                  {a.label}
                 </button>
               ))}
             </div>
-          )}
-          <div className="flex flex-wrap items-center justify-center gap-3">
-            {actions.map((a, idx) => (
-              <button
-                key={idx}
-                type="button"
-                disabled={a.disabled}
-                onClick={a.onClick}
-                className={`pointer-events-auto min-w-[116px] h-12 px-4 rounded-xl font-bold text-lg tabular-nums whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
-                  a.btnClass
-                    ? `${a.btnClass} shadow-lg border`
-                    : a.highlight
-                      ? 'qpl-btn-gold'
-                      : 'qpl-btn-emerald'
-                }`}
-              >
-                {a.label}
-              </button>
-            ))}
           </div>
-        </div>
-      )}
+        )}
+      </ScaledOverlay>
     </div>
   );
 };

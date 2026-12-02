@@ -21,7 +21,7 @@ import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
 import { drawLacqueredSeatBox } from './casinoChipCanvas';
 import { drawCardBack, drawPokerCard, roundRectPath, type SuitIndex } from './pokerCardCanvas';
 import { drawRealisticTable } from './tableSurfaceCanvas';
-import { drawText, useHiDpiCanvas } from './useCanvas';
+import { drawText, ScaledOverlay, useScaledHiDpiCanvas } from './useCanvas';
 
 function nm(names: string[], i: number): string {
   return i >= 0 && i < names.length ? names[i] : `座位${i + 1}`;
@@ -170,7 +170,7 @@ export const TuolajiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) 
     });
   };
 
-  const canvasRef = useHiDpiCanvas(
+  const { canvasRef, viewport, toPoint } = useScaledHiDpiCanvas(
     (ctx, w, h, now) => {
       hitsRef.current = [];
       drawRealisticTable(ctx, w, h, 'card_felt');
@@ -439,13 +439,12 @@ export const TuolajiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) 
       return now < animRef.current.until;
     },
     [state, mySeat, names, hand, selected, ctxRules],
+    { minW: 1040, minH: 600 },
   );
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (e.button !== 0) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const px = e.clientX - rect.left;
-    const py = e.clientY - rect.top;
+    const { x: px, y: py } = toPoint(e);
     const hits = hitsRef.current;
     for (let i = hits.length - 1; i >= 0; i--) {
       const it = hits[i];
@@ -533,9 +532,7 @@ export const TuolajiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) 
       playCards(cards);
       return;
     }
-    const rect = e.currentTarget.getBoundingClientRect();
-    const px = e.clientX - rect.left;
-    const py = e.clientY - rect.top;
+    const { x: px, y: py } = toPoint(e);
     const hits = hitsRef.current;
     for (let i = hits.length - 1; i >= 0; i--) {
       const it = hits[i];
@@ -614,64 +611,66 @@ export const TuolajiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) 
   const followHint = String(state.follow_hint ?? '');
 
   return (
-    <div className="relative w-full h-full select-none">
+    <div className="relative w-full h-full select-none overflow-hidden">
       <canvas
         ref={canvasRef}
         onPointerDown={onPointerDown}
         onContextMenu={onContextMenu}
         className="w-full h-full block cursor-pointer"
       />
-      {callout && (
-        <div className="absolute top-3 right-3 pointer-events-none z-20 max-w-[340px]">
-          <div
-            className={`px-4 py-2 rounded-xl font-extrabold text-sm md:text-base shadow-xl border ${
-              callout.kind === 'bomb'
-                ? 'bg-red-950/95 border-[#ffe066] text-[#ffe066]'
-                : callout.kind === 'trump'
-                ? 'bg-amber-950/95 border-yellow-300 text-yellow-100'
-                : callout.kind === 'alert'
-                ? 'bg-rose-950/95 border-red-400 text-red-200'
-                : 'qpl-callout text-[#ffe066]'
-            }`}
-          >
-            {fixNames(callout.text, names)}
-          </div>
-        </div>
-      )}
-      {myTurn && ph === 'play' && followHint && (
-        <div
-          className="absolute inset-x-0 flex justify-center pointer-events-none z-10"
-          style={{ bottom: 'calc(min(18%, 128px) + 84px)' }}
-        >
-          <div className="px-4 py-1 rounded-lg bg-[#091830]/92 border border-[#ffe066]/45 text-[#ffe066] text-xs md:text-sm font-bold shadow-lg">
-            {followHint}
-          </div>
-        </div>
-      )}
-      {actions.length > 0 && (
-        <div
-          className="absolute inset-x-0 flex flex-wrap items-center justify-center gap-3 pointer-events-none"
-          style={{ bottom: state.sub_over ? '22%' : 'calc(min(18%, 128px) + 26px)' }}
-        >
-          {actions.map((a, idx) => (
-            <button
-              key={idx}
-              type="button"
-              disabled={a.disabled}
-              onClick={a.onClick}
-              className={`pointer-events-auto min-w-[118px] h-12 px-4 rounded-xl font-bold text-lg tabular-nums whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
-                a.btnClass
-                  ? `${a.btnClass} shadow-lg border`
-                  : a.highlight
-                    ? 'qpl-btn-gold'
-                    : 'qpl-btn-emerald'
+      <ScaledOverlay viewport={viewport}>
+        {callout && (
+          <div className="absolute top-3 right-3 pointer-events-none z-20 max-w-[340px]">
+            <div
+              className={`px-4 py-2 rounded-xl font-extrabold text-sm md:text-base shadow-xl border ${
+                callout.kind === 'bomb'
+                  ? 'bg-red-950/95 border-[#ffe066] text-[#ffe066]'
+                  : callout.kind === 'trump'
+                  ? 'bg-amber-950/95 border-yellow-300 text-yellow-100'
+                  : callout.kind === 'alert'
+                  ? 'bg-rose-950/95 border-red-400 text-red-200'
+                  : 'qpl-callout text-[#ffe066]'
               }`}
             >
-              {a.label}
-            </button>
-          ))}
-        </div>
-      )}
+              {fixNames(callout.text, names)}
+            </div>
+          </div>
+        )}
+        {myTurn && ph === 'play' && followHint && (
+          <div
+            className="absolute inset-x-0 flex justify-center pointer-events-none z-10"
+            style={{ bottom: 'calc(min(18%, 128px) + 84px)' }}
+          >
+            <div className="px-4 py-1 rounded-lg bg-[#091830]/92 border border-[#ffe066]/45 text-[#ffe066] text-xs md:text-sm font-bold shadow-lg">
+              {followHint}
+            </div>
+          </div>
+        )}
+        {actions.length > 0 && (
+          <div
+            className="absolute inset-x-0 flex flex-wrap items-center justify-center gap-3 pointer-events-none"
+            style={{ bottom: state.sub_over ? '22%' : 'calc(min(18%, 128px) + 26px)' }}
+          >
+            {actions.map((a, idx) => (
+              <button
+                key={idx}
+                type="button"
+                disabled={a.disabled}
+                onClick={a.onClick}
+                className={`pointer-events-auto min-w-[118px] h-12 px-4 rounded-xl font-bold text-lg tabular-nums whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                  a.btnClass
+                    ? `${a.btnClass} shadow-lg border`
+                    : a.highlight
+                      ? 'qpl-btn-gold'
+                      : 'qpl-btn-emerald'
+                }`}
+              >
+                {a.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </ScaledOverlay>
     </div>
   );
 };

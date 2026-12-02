@@ -5,7 +5,7 @@ import type { PokerViewProps } from './DoudizhuView';
 import { CartoonAvatar, avatarSeedForSeat } from './avatarCanvas';
 import { drawCardBack, drawPokerCard, roundRectPath, type SuitIndex } from './pokerCardCanvas';
 import { drawRealisticTable } from './tableSurfaceCanvas';
-import { drawText, useHiDpiCanvas } from './useCanvas';
+import { drawText, useScaledHiDpiCanvas } from './useCanvas';
 
 export function solitaireStatusText(s: Record<string, unknown>): string {
   const ev = String(s.event ?? '');
@@ -95,11 +95,12 @@ const WinWaterfallOverlay: React.FC = () => {
       }
       raf = requestAnimationFrame(step);
     };
+    const observer = new ResizeObserver(resize);
+    observer.observe(canvas);
     raf = requestAnimationFrame(step);
-    window.addEventListener('resize', resize);
     return () => {
       cancelAnimationFrame(raf);
-      window.removeEventListener('resize', resize);
+      observer.disconnect();
     };
   }, []);
 
@@ -178,7 +179,7 @@ export const SolitaireView: React.FC<PokerViewProps> = ({ state, mySeat, names }
     ctx.restore();
   };
 
-  const canvasRef = useHiDpiCanvas(
+  const { canvasRef, toPoint } = useScaledHiDpiCanvas(
     (ctx, w, h) => {
       hitsRef.current = [];
       drawRealisticTable(ctx, w, h, 'classic_baize');
@@ -282,6 +283,7 @@ export const SolitaireView: React.FC<PokerViewProps> = ({ state, mySeat, names }
       return false;
     },
     [waste, foundations, cols, downCount, stockCount, drawCount, sel, hintBox],
+    { minW: 760, minH: 520 },
   );
 
   const runHint = () => {
@@ -353,9 +355,7 @@ export const SolitaireView: React.FC<PokerViewProps> = ({ state, mySeat, names }
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (state.over || e.button === 2) return;
     setHintBox(null);
-    const rect = e.currentTarget.getBoundingClientRect();
-    const px = e.clientX - rect.left;
-    const py = e.clientY - rect.top;
+    const { x: px, y: py } = toPoint(e);
 
     const hits = hitsRef.current;
     let hit: HitArea | null = null;
@@ -425,9 +425,7 @@ export const SolitaireView: React.FC<PokerViewProps> = ({ state, mySeat, names }
     e.preventDefault();
     if (state.over) return;
     setHintBox(null);
-    const rect = e.currentTarget.getBoundingClientRect();
-    const px = e.clientX - rect.left;
-    const py = e.clientY - rect.top;
+    const { x: px, y: py } = toPoint(e);
     const hits = hitsRef.current;
     for (let i = hits.length - 1; i >= 0; i--) {
       const h = hits[i];
@@ -487,8 +485,8 @@ export const SolitaireView: React.FC<PokerViewProps> = ({ state, mySeat, names }
   return (
     <div className="relative w-full h-full flex flex-col select-none overflow-hidden">
       {/* Classic Windows XP Solitaire menu / tool ribbon */}
-      <div className="xp-ribbon flex flex-wrap items-center justify-between gap-2 px-3 py-1 text-xs text-black shrink-0">
-        <div className="flex items-center gap-2 font-bold tabular-nums">
+      <div className="xp-ribbon flex items-center justify-between gap-2 px-2 sm:px-3 py-1 text-xs text-black shrink-0 overflow-x-auto whitespace-nowrap">
+        <div className="flex items-center gap-2 font-bold tabular-nums shrink-0">
           <CartoonAvatar
             seed={avatarSeedForSeat(Math.max(0, mySeat), names[Math.max(0, mySeat)])}
             size={20}
@@ -497,7 +495,7 @@ export const SolitaireView: React.FC<PokerViewProps> = ({ state, mySeat, names }
           <span>🂡 纸牌 (Solitaire)</span>
           <span className="text-[#555] font-normal">每次翻{drawCount}张 · 得分 {Number(state.score ?? 0)} · 步数 {Number(state.moves ?? 0)}</span>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             disabled={Boolean(state.over) || !state.can_undo}

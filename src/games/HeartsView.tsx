@@ -6,7 +6,7 @@ import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
 import { drawLacqueredSeatBox } from './casinoChipCanvas';
 import { drawCardBack, drawPokerCard, roundRectPath, type SuitIndex } from './pokerCardCanvas';
 import { drawRealisticTable } from './tableSurfaceCanvas';
-import { drawText, useHiDpiCanvas } from './useCanvas';
+import { drawText, ScaledOverlay, useScaledHiDpiCanvas } from './useCanvas';
 
 export function heartsStatusText(s: Record<string, unknown>, seat: number, names: string[]): string {
   const ev = String(s.event ?? '');
@@ -119,7 +119,7 @@ export const HeartsView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
     });
   };
 
-  const canvasRef = useHiDpiCanvas(
+  const { canvasRef, viewport, toPoint } = useScaledHiDpiCanvas(
     (ctx, w, h) => {
       hitsRef.current = [];
 
@@ -364,12 +364,11 @@ export const HeartsView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
       names,
       state.over,
     ],
+    { minW: 860, minH: 540 },
   );
 
   const cardAtPointer = (e: React.MouseEvent<HTMLCanvasElement>): number | null => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const px = e.clientX - rect.left;
-    const py = e.clientY - rect.top;
+    const { x: px, y: py } = toPoint(e);
     const hits = hitsRef.current;
     for (let i = hits.length - 1; i >= 0; i--) {
       const h = hits[i];
@@ -478,63 +477,65 @@ export const HeartsView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
   return (
     <div className="relative w-full h-full flex flex-col select-none overflow-hidden">
       {/* Classic Windows XP Hearts top info ribbon */}
-      <div className="xp-ribbon flex flex-wrap items-center justify-between gap-2 px-3 py-1 text-xs text-black shrink-0">
-        <div className="flex items-center gap-2 font-bold tabular-nums">
+      <div className="xp-ribbon flex items-center justify-between gap-2 px-2 sm:px-3 py-1 text-xs text-black shrink-0 overflow-x-auto whitespace-nowrap">
+        <div className="flex items-center gap-2 font-bold tabular-nums shrink-0">
           <span className="text-[#c62828]">♥ 红心大战 (Hearts)</span>
           <span className="text-[#444]">· 第 {subRound} 局 · 目标 {targetScore} 分</span>
         </div>
-        <div className="flex flex-wrap items-center gap-3 font-medium tabular-nums">
+        <div className="flex items-center gap-3 font-medium tabular-nums shrink-0">
           <span>{names[seatIdx] ?? '你'}: 本局 {handScores[seatIdx] ?? 0} 分 / 总 {totalScores[seatIdx] ?? 0} 分{myHasSq ? ' ♠Q' : ''}</span>
-          <span className="text-[#666] hidden sm:inline">右键直接出牌 · Space/Enter 确认</span>
+          <span className="text-[#666] hidden md:inline">右键直接出牌 · Space/Enter 确认</span>
         </div>
       </div>
 
       {/* Contextual Windows XP Rule Hint Strip */}
       {!state.over && ruleHint && (
-        <div className="px-3 py-1 text-xs font-bold text-[#1f1400] border-b border-[#aca899] bg-[#fff9db] shrink-0 text-center">
+        <div className="px-2 sm:px-3 py-0.5 sm:py-1 text-xs font-bold text-[#1f1400] border-b border-[#aca899] bg-[#fff9db] shrink-0 text-center truncate" title={ruleHint}>
           💡 规则提示：{ruleHint}
         </div>
       )}
 
-      <div className="relative flex-1 min-h-0">
+      <div className="relative flex-1 min-h-0 overflow-hidden">
         <canvas
           ref={canvasRef}
           onPointerDown={onPointerDown}
           onContextMenu={onContextMenu}
           className="w-full h-full block cursor-pointer"
         />
-        {callout && (
-          <div
-            className="pointer-events-none absolute top-3 right-3 xp-bevel-out px-3.5 py-1.5 text-xs font-bold text-black"
-            style={{ backgroundColor: callout.kind === 'danger' ? '#ffebee' : '#fff9db' }}
-          >
-            {callout.text}
-          </div>
-        )}
-        {!state.over && (
-          <div className="absolute inset-x-0 bottom-2.5 flex items-center justify-center gap-3 pointer-events-none">
-            {phase === 'pass' && !passedDone[seatIdx] && (
-              <button
-                type="button"
-                disabled={selected.length !== 3}
-                onClick={() => submitPass(selected)}
-                className="pointer-events-auto xp-btn px-5 py-1.5 text-sm font-bold text-black tabular-nums disabled:opacity-50 cursor-pointer rounded-xs"
-              >
-                确认传牌 ({selected.length}/3)
-              </button>
-            )}
-            {phase === 'play' && cur === seatIdx && (
-              <button
-                type="button"
-                disabled={!(selected.length === 1 && legalPlays.has(selected[0]))}
-                onClick={() => submitPlay(selected[0])}
-                className="pointer-events-auto xp-btn px-5 py-1.5 text-sm font-bold text-black disabled:opacity-50 cursor-pointer rounded-xs"
-              >
-                出牌 [Space]
-              </button>
-            )}
-          </div>
-        )}
+        <ScaledOverlay viewport={viewport}>
+          {callout && (
+            <div
+              className="pointer-events-none absolute top-3 right-3 xp-bevel-out px-3.5 py-1.5 text-xs font-bold text-black"
+              style={{ backgroundColor: callout.kind === 'danger' ? '#ffebee' : '#fff9db' }}
+            >
+              {callout.text}
+            </div>
+          )}
+          {!state.over && (
+            <div className="absolute inset-x-0 bottom-2.5 flex items-center justify-center gap-3 pointer-events-none">
+              {phase === 'pass' && !passedDone[seatIdx] && (
+                <button
+                  type="button"
+                  disabled={selected.length !== 3}
+                  onClick={() => submitPass(selected)}
+                  className="pointer-events-auto xp-btn px-5 py-1.5 text-sm font-bold text-black tabular-nums disabled:opacity-50 cursor-pointer rounded-xs"
+                >
+                  确认传牌 ({selected.length}/3)
+                </button>
+              )}
+              {phase === 'play' && cur === seatIdx && (
+                <button
+                  type="button"
+                  disabled={!(selected.length === 1 && legalPlays.has(selected[0]))}
+                  onClick={() => submitPlay(selected[0])}
+                  className="pointer-events-auto xp-btn px-5 py-1.5 text-sm font-bold text-black disabled:opacity-50 cursor-pointer rounded-xs"
+                >
+                  出牌 [Space]
+                </button>
+              )}
+            </div>
+          )}
+        </ScaledOverlay>
       </div>
     </div>
   );

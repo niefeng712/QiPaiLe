@@ -15,7 +15,7 @@ import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
 import { drawLacqueredSeatBox } from './casinoChipCanvas';
 import { drawCardBack, drawPokerCard, roundRectPath, type SuitIndex } from './pokerCardCanvas';
 import { drawRealisticTable } from './tableSurfaceCanvas';
-import { drawText, useHiDpiCanvas } from './useCanvas';
+import { drawText, ScaledOverlay, useScaledHiDpiCanvas } from './useCanvas';
 
 function nm(names: string[], i: number): string {
   return i >= 0 && i < names.length ? names[i] : `座位${i + 1}`;
@@ -150,7 +150,7 @@ export const PdkView: React.FC<PokerViewProps> = ({ state, room, mySeat, names }
     });
   };
 
-  const canvasRef = useHiDpiCanvas(
+  const { canvasRef, viewport, toPoint } = useScaledHiDpiCanvas(
     (ctx, w, h, now) => {
       hitsRef.current = [];
       drawRealisticTable(ctx, w, h, 'card_felt');
@@ -307,13 +307,12 @@ export const PdkView: React.FC<PokerViewProps> = ({ state, room, mySeat, names }
       return now < animRef.current.until;
     },
     [state, room, mySeat, names, hand, selected],
+    { minW: 920, minH: 540 },
   );
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (e.button !== 0) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const px = e.clientX - rect.left;
-    const py = e.clientY - rect.top;
+    const { x: px, y: py } = toPoint(e);
     const hits = hitsRef.current;
     for (let i = hits.length - 1; i >= 0; i--) {
       const it = hits[i];
@@ -420,9 +419,7 @@ export const PdkView: React.FC<PokerViewProps> = ({ state, room, mySeat, names }
       playCards(picked);
       return;
     }
-    const rect = e.currentTarget.getBoundingClientRect();
-    const px = e.clientX - rect.left;
-    const py = e.clientY - rect.top;
+    const { x: px, y: py } = toPoint(e);
     const hits = hitsRef.current;
     for (let i = hits.length - 1; i >= 0; i--) {
       const it = hits[i];
@@ -438,99 +435,101 @@ export const PdkView: React.FC<PokerViewProps> = ({ state, room, mySeat, names }
   };
 
   return (
-    <div className="relative w-full h-full select-none">
+    <div className="relative w-full h-full select-none overflow-hidden">
       <canvas
         ref={canvasRef}
         onPointerDown={onPointerDown}
         onContextMenu={onContextMenu}
         className="w-full h-full block cursor-pointer"
       />
-      {Boolean(state.sub_over) && mySeat >= 0 && (
-        <div
-          className="absolute inset-x-0 flex items-center justify-center gap-3 pointer-events-none"
-          style={{ bottom: '42%' }}
-        >
-          <button
-            type="button"
-            onClick={() => Net.sendAction({ type: 'next_hand' })}
-            className="pointer-events-auto qpl-btn-gold min-w-[160px] h-12 px-5 rounded-xl font-bold text-lg tabular-nums whitespace-nowrap cursor-pointer"
-          >
-            继续下一盘（第{Number(state.match_round ?? 1) + 1}/{Number(state.match_len ?? 3)}盘）
-          </button>
-        </div>
-      )}
-      {callout && (
-        <div className="absolute top-4 inset-x-0 flex justify-center pointer-events-none z-20">
+      <ScaledOverlay viewport={viewport}>
+        {Boolean(state.sub_over) && mySeat >= 0 && (
           <div
-            className={`px-5 py-2 rounded-xl font-extrabold text-base md:text-lg shadow-xl border ${
-              callout.kind === 'bomb'
-                ? 'bg-red-950/95 border-[#ffe066] text-[#ffe066]'
-                : callout.kind === 'alert'
-                ? 'bg-amber-950/95 border-red-400 text-red-200'
-                : 'qpl-callout text-[#ffe066]'
-            }`}
+            className="absolute inset-x-0 flex items-center justify-center gap-3 pointer-events-none"
+            style={{ bottom: '42%' }}
           >
-            {fixNames(callout.text, names)}
+            <button
+              type="button"
+              onClick={() => Net.sendAction({ type: 'next_hand' })}
+              className="pointer-events-auto qpl-btn-gold min-w-[160px] h-12 px-5 rounded-xl font-bold text-lg tabular-nums whitespace-nowrap cursor-pointer"
+            >
+              继续下一盘（第{Number(state.match_round ?? 1) + 1}/{Number(state.match_len ?? 3)}盘）
+            </button>
           </div>
-        </div>
-      )}
-      {mine && (nextSingleWarn || (!state.lead && (state.must ?? true))) && (
-        <div
-          className="absolute inset-x-0 flex justify-center pointer-events-none z-10"
-          style={{ bottom: 'calc(min(19%, 134px) + 84px)' }}
-        >
+        )}
+        {callout && (
+          <div className="absolute top-4 inset-x-0 flex justify-center pointer-events-none z-20">
+            <div
+              className={`px-5 py-2 rounded-xl font-extrabold text-base md:text-lg shadow-xl border ${
+                callout.kind === 'bomb'
+                  ? 'bg-red-950/95 border-[#ffe066] text-[#ffe066]'
+                  : callout.kind === 'alert'
+                  ? 'bg-amber-950/95 border-red-400 text-red-200'
+                  : 'qpl-callout text-[#ffe066]'
+              }`}
+            >
+              {fixNames(callout.text, names)}
+            </div>
+          </div>
+        )}
+        {mine && (nextSingleWarn || (!state.lead && (state.must ?? true))) && (
           <div
-            className={`px-4 py-1 rounded-lg text-xs md:text-sm font-bold shadow-lg border ${
-              nextSingleWarn
-                ? 'bg-red-950/95 border-red-400/75 text-red-100'
-                : 'bg-[#091830]/92 border-[#ffe066]/45 text-[#ffe066]'
-            }`}
+            className="absolute inset-x-0 flex justify-center pointer-events-none z-10"
+            style={{ bottom: 'calc(min(19%, 134px) + 84px)' }}
           >
-            {nextSingleWarn
-              ? `⚠️ 下家已报单（剩1张）！出单张必须出最大牌 ${nextSingleMax}`
-              : '⚠️ 有大必压规则生效：有能管上的牌必须出牌'}
+            <div
+              className={`px-4 py-1 rounded-lg text-xs md:text-sm font-bold shadow-lg border ${
+                nextSingleWarn
+                  ? 'bg-red-950/95 border-red-400/75 text-red-100'
+                  : 'bg-[#091830]/92 border-[#ffe066]/45 text-[#ffe066]'
+              }`}
+            >
+              {nextSingleWarn
+                ? `⚠️ 下家已报单（剩1张）！出单张必须出最大牌 ${nextSingleMax}`
+                : '⚠️ 有大必压规则生效：有能管上的牌必须出牌'}
+            </div>
           </div>
-        </div>
-      )}
-      {mine && (
-        <div
-          className="absolute inset-x-0 flex items-center justify-center gap-3 pointer-events-none"
-          style={{ bottom: 'calc(min(19%, 134px) + 26px)' }}
-        >
-          <button
-            type="button"
-            disabled={Boolean(state.lead)}
-            onClick={() => {
-              setSelected(new Set());
-              Net.sendAction({ type: 'pass' });
-            }}
-            className="pointer-events-auto qpl-btn-emerald min-w-[112px] h-12 px-4 rounded-xl font-bold text-lg cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+        )}
+        {mine && (
+          <div
+            className="absolute inset-x-0 flex items-center justify-center gap-3 pointer-events-none"
+            style={{ bottom: 'calc(min(19%, 134px) + 26px)' }}
           >
-            要不起
-          </button>
-          <button
-            type="button"
-            onClick={() => setSelected(new Set())}
-            className="pointer-events-auto qpl-btn-navy min-w-[100px] h-12 px-4 rounded-xl font-bold text-lg cursor-pointer"
-          >
-            重选
-          </button>
-          <button
-            type="button"
-            onClick={runHint}
-            className="pointer-events-auto qpl-btn-emerald min-w-[100px] h-12 px-4 rounded-xl font-bold text-lg cursor-pointer"
-          >
-            提示
-          </button>
-          <button
-            type="button"
-            onClick={() => playCards(hand.filter((c) => selected.has(Number(c))))}
-            className="pointer-events-auto qpl-btn-gold min-w-[112px] h-12 px-4 rounded-xl font-bold text-lg cursor-pointer"
-          >
-            出牌
-          </button>
-        </div>
-      )}
+            <button
+              type="button"
+              disabled={Boolean(state.lead)}
+              onClick={() => {
+                setSelected(new Set());
+                Net.sendAction({ type: 'pass' });
+              }}
+              className="pointer-events-auto qpl-btn-emerald min-w-[112px] h-12 px-4 rounded-xl font-bold text-lg cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+            >
+              要不起
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelected(new Set())}
+              className="pointer-events-auto qpl-btn-navy min-w-[100px] h-12 px-4 rounded-xl font-bold text-lg cursor-pointer"
+            >
+              重选
+            </button>
+            <button
+              type="button"
+              onClick={runHint}
+              className="pointer-events-auto qpl-btn-emerald min-w-[100px] h-12 px-4 rounded-xl font-bold text-lg cursor-pointer"
+            >
+              提示
+            </button>
+            <button
+              type="button"
+              onClick={() => playCards(hand.filter((c) => selected.has(Number(c))))}
+              className="pointer-events-auto qpl-btn-gold min-w-[112px] h-12 px-4 rounded-xl font-bold text-lg cursor-pointer"
+            >
+              出牌
+            </button>
+          </div>
+        )}
+      </ScaledOverlay>
     </div>
   );
 };

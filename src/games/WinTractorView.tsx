@@ -21,7 +21,7 @@ import type { PokerViewProps } from './DoudizhuView';
 import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
 import { drawCardBack, drawPokerCard, roundRectPath, type SuitIndex } from './pokerCardCanvas';
 import { drawRealisticTable } from './tableSurfaceCanvas';
-import { drawText, useHiDpiCanvas } from './useCanvas';
+import { drawText, ScaledOverlay, useScaledHiDpiCanvas } from './useCanvas';
 
 function nm(names: string[], i: number): string {
   return i >= 0 && i < names.length ? names[i] : `座位${i + 1}`;
@@ -115,7 +115,7 @@ export const WinTractorView: React.FC<PokerViewProps> = ({ state, mySeat, names 
   const points = Number(state.points ?? 0);
   const dealer = Number(state.dealer ?? -1);
 
-  const canvasRef = useHiDpiCanvas(
+  const { canvasRef, viewport, toPoint } = useScaledHiDpiCanvas(
     (ctx, w, h) => {
       hitsRef.current = [];
       drawRealisticTable(ctx, w, h, 'classic_baize');
@@ -371,13 +371,12 @@ export const WinTractorView: React.FC<PokerViewProps> = ({ state, mySeat, names 
       return false;
     },
     [state, mySeat, names, hand, selected, ctxRules, me, cur, dealer],
+    { minW: 960, minH: 560 },
   );
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (e.button !== 0) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const px = e.clientX - rect.left;
-    const py = e.clientY - rect.top;
+    const { x: px, y: py } = toPoint(e);
     const hits = hitsRef.current;
     for (let i = hits.length - 1; i >= 0; i--) {
       const it = hits[i];
@@ -435,9 +434,7 @@ export const WinTractorView: React.FC<PokerViewProps> = ({ state, mySeat, names 
       playCards(cards);
       return;
     }
-    const rect = e.currentTarget.getBoundingClientRect();
-    const px = e.clientX - rect.left;
-    const py = e.clientY - rect.top;
+    const { x: px, y: py } = toPoint(e);
     const hits = hitsRef.current;
     for (let i = hits.length - 1; i >= 0; i--) {
       const it = hits[i];
@@ -559,18 +556,18 @@ export const WinTractorView: React.FC<PokerViewProps> = ({ state, mySeat, names 
   return (
     <div className="relative w-full h-full flex flex-col select-none overflow-hidden">
       {/* Classic Windows Tractor Menu & Status Ribbon with Tractor Icon */}
-      <div className="xp-ribbon flex flex-wrap items-center justify-between gap-2 px-3 py-1 text-xs text-black shrink-0">
-        <div className="flex items-center gap-2 font-bold tabular-nums">
-          <TractorIcon size={20} />
-          <span>拖拉机升级 (Windows版)</span>
+      <div className="xp-ribbon flex items-center justify-between gap-2 px-2 sm:px-3 py-1 text-xs text-black shrink-0 overflow-x-auto whitespace-nowrap">
+        <div className="flex items-center gap-2 font-bold tabular-nums shrink-0">
+          <TractorIcon size={18} />
+          <span className="hidden sm:inline">拖拉机升级 (Windows版)</span>
           <span className="text-[#000080]">
             我方打{levelText(mineLv)} / 对方打{levelText(theirsLv)} (打2→过{rankText(Number(state.target_lv ?? 14))})
           </span>
           <span className={trumpRibbonClass(trump)}>主:{trumpText(trump)}</span>
-          <span className="text-[#006400]">闲家抓分:{points}/80</span>
+          <span className="text-[#006400]">抓分:{points}/80</span>
         </div>
-        <div className="flex items-center gap-2">
-          <span className="text-[#555] hidden sm:inline">右键出牌 · H提示 · F2重开整局</span>
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="text-[#555] hidden md:inline">右键出牌 · H提示 · F2重开整局</span>
           <button
             type="button"
             onClick={() => Net.startGame()}
@@ -581,59 +578,61 @@ export const WinTractorView: React.FC<PokerViewProps> = ({ state, mySeat, names 
         </div>
       </div>
 
-      <div className="relative flex-1 min-h-0">
+      <div className="relative flex-1 min-h-0 overflow-hidden">
         <canvas
           ref={canvasRef}
           onPointerDown={onPointerDown}
           onContextMenu={onContextMenu}
           className="w-full h-full block cursor-pointer"
         />
-        {callout && (
-          <div
-            className="absolute inset-x-0 flex justify-center pointer-events-none z-20"
-            style={{ bottom: 'calc(min(19%, 118px) + 92px)' }}
-          >
+        <ScaledOverlay viewport={viewport}>
+          {callout && (
             <div
-              className={`xp-bevel-out px-4 py-1 text-sm font-bold ${
-                callout.kind === 'bomb' || callout.kind === 'alert' ? 'text-[#8b0000]' : 'text-[#000080]'
-              }`}
-              style={{
-                backgroundColor: callout.kind === 'bomb' || callout.kind === 'alert' ? '#ffe4e1' : '#fff7c2',
-              }}
+              className="absolute inset-x-0 flex justify-center pointer-events-none z-20"
+              style={{ bottom: 'calc(min(19%, 118px) + 92px)' }}
             >
-              {fixNames(callout.text, names)}
-            </div>
-          </div>
-        )}
-        {myTurn && ph === 'play' && followHint && (
-          <div
-            className="absolute inset-x-0 flex justify-center pointer-events-none z-10"
-            style={{ bottom: 'calc(min(19%, 118px) + 58px)' }}
-          >
-            <div className="xp-bevel-out px-3 py-0.5 text-xs font-bold text-black">
-              {followHint}
-            </div>
-          </div>
-        )}
-        {actions.length > 0 && (
-          <div
-            className="absolute inset-x-0 flex flex-wrap items-center justify-center gap-2.5 pointer-events-none"
-            style={{ bottom: state.sub_over ? '22%' : 'calc(min(19%, 118px) + 22px)' }}
-          >
-            {actions.map((a, idx) => (
-              <button
-                key={idx}
-                type="button"
-                disabled={a.disabled}
-                onClick={a.onClick}
-                className="pointer-events-auto xp-btn min-w-[96px] px-4 py-1.5 text-sm font-bold tabular-nums disabled:opacity-45 cursor-pointer whitespace-nowrap rounded-xs"
-                style={a.btnStyle}
+              <div
+                className={`xp-bevel-out px-4 py-1 text-sm font-bold ${
+                  callout.kind === 'bomb' || callout.kind === 'alert' ? 'text-[#8b0000]' : 'text-[#000080]'
+                }`}
+                style={{
+                  backgroundColor: callout.kind === 'bomb' || callout.kind === 'alert' ? '#ffe4e1' : '#fff7c2',
+                }}
               >
-                {a.label}
-              </button>
-            ))}
-          </div>
-        )}
+                {fixNames(callout.text, names)}
+              </div>
+            </div>
+          )}
+          {myTurn && ph === 'play' && followHint && (
+            <div
+              className="absolute inset-x-0 flex justify-center pointer-events-none z-10"
+              style={{ bottom: 'calc(min(19%, 118px) + 58px)' }}
+            >
+              <div className="xp-bevel-out px-3 py-0.5 text-xs font-bold text-black">
+                {followHint}
+              </div>
+            </div>
+          )}
+          {actions.length > 0 && (
+            <div
+              className="absolute inset-x-0 flex flex-wrap items-center justify-center gap-2.5 pointer-events-none"
+              style={{ bottom: state.sub_over ? '22%' : 'calc(min(19%, 118px) + 22px)' }}
+            >
+              {actions.map((a, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  disabled={a.disabled}
+                  onClick={a.onClick}
+                  className="pointer-events-auto xp-btn min-w-[96px] px-4 py-1.5 text-sm font-bold tabular-nums disabled:opacity-45 cursor-pointer whitespace-nowrap rounded-xs"
+                  style={a.btnStyle}
+                >
+                  {a.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </ScaledOverlay>
       </div>
     </div>
   );

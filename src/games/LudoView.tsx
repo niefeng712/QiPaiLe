@@ -13,7 +13,7 @@ import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
 import { drawLacqueredSeatBox } from './casinoChipCanvas';
 import { roundRectPath } from './pokerCardCanvas';
 import { drawRealisticTable } from './tableSurfaceCanvas';
-import { drawText, useHiDpiCanvas } from './useCanvas';
+import { ScaledOverlay, drawText, useScaledHiDpiCanvas } from './useCanvas';
 
 const COLORS = ['#e53935', '#f5b400', '#1e88e5', '#2ca84c'];
 const COLORS_LIGHT = ['#ff8a80', '#ffe57f', '#82b1ff', '#80e27e'];
@@ -296,7 +296,7 @@ export const LudoView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => 
     }
   }, [state]);
 
-  const canvasRef = useHiDpiCanvas(
+  const { canvasRef, viewport, toPoint } = useScaledHiDpiCanvas(
     (ctx, w, h, now) => {
       hitsRef.current = [];
       drawRealisticTable(ctx, w, h, 'wood_desk');
@@ -307,7 +307,7 @@ export const LudoView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => 
 
       const availW = w - sidePanelW - 24;
       const availH = h - topReserve - bottomReserve;
-      const side = Math.max(240, Math.min(availW, availH));
+      const side = Math.max(160, Math.min(availW, availH));
       const pad = Math.max(10, side * 0.032);
       const inner = side - pad * 2;
       const cell = inner / 15;
@@ -773,7 +773,7 @@ export const LudoView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => 
       if (!compact) {
         // Player Status Cards
         let cardY = panelY;
-        const cardH = Math.min(68, Math.max(52, (side - 220) / Math.max(players.length, 2)));
+        const cardH = Math.min(68, Math.max(42, (Math.min(side, h - 246) - 160) / Math.max(players.length, 2)));
         for (const sv of players) {
           const s = Number(sv);
           const isTurn = s === cur && !state.over;
@@ -836,12 +836,13 @@ export const LudoView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => 
 
         // Dice Tray Box
         const trayY = cardY + 6;
-        const diceSize = 92;
+        const trayH = Math.min(144, Math.max(112, h - trayY - 82));
+        const diceSize = Math.min(92, Math.max(58, trayH - 46));
         const diceX = panelX + (panelW - diceSize) / 2;
-        const diceY = trayY + 26;
+        const diceY = trayY + 24 + Math.max(0, (trayH - 28 - diceSize) / 2);
 
         ctx.save();
-        drawLacqueredSeatBox(ctx, panelX, trayY, panelW, 144, {
+        drawLacqueredSeatBox(ctx, panelX, trayY, panelW, trayH, {
           active: canRoll,
           radius: 14,
         });
@@ -962,6 +963,7 @@ export const LudoView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => 
       return now < animRef.current.until || myMove;
     },
     [state, mySeat, names, hoverPlane],
+    { minW: 580, minH: 520 },
   );
 
   const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -969,9 +971,7 @@ export const LudoView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => 
       if (hoverPlane !== -1) setHoverPlane(-1);
       return;
     }
-    const rect = e.currentTarget.getBoundingClientRect();
-    const px = e.clientX - rect.left;
-    const py = e.clientY - rect.top;
+    const { x: px, y: py } = toPoint(e);
     const mv = (state.movable as number[]) ?? [];
     let found = -1;
     for (const h of hitsRef.current) {
@@ -988,9 +988,7 @@ export const LudoView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (e.button !== 0) return;
     if (state.over || Number(state.current_seat ?? -1) !== mySeat || String(state.phase ?? '') !== 'move') return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const px = e.clientX - rect.left;
-    const py = e.clientY - rect.top;
+    const { x: px, y: py } = toPoint(e);
     const mv = (state.movable as number[]) ?? [];
     for (const h of hitsRef.current) {
       if (h.seat === mySeat && mv.includes(h.k)) {
@@ -1008,28 +1006,30 @@ export const LudoView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => 
   const mustMove = isMyTurn && String(state.phase ?? '') === 'move';
 
   return (
-    <div className="relative w-full h-full select-none">
+    <div className="relative w-full h-full select-none overflow-hidden">
       <canvas
         ref={canvasRef}
         onPointerMove={onPointerMove}
         onPointerDown={onPointerDown}
         className="w-full h-full block cursor-pointer"
       />
-      <div className="absolute right-4 bottom-4 flex flex-col items-end gap-2">
-        {mustMove && (
-          <div className="qpl-callout px-3.5 py-2 rounded-xl text-[#ffe066] font-bold text-sm">
-            请点击棋盘上发光的飞机
-          </div>
-        )}
-        <button
-          type="button"
-          disabled={!canRoll}
-          onClick={() => Net.sendAction({ type: 'roll' })}
-          className="qpl-btn-gold min-w-[180px] h-14 px-6 rounded-xl disabled:opacity-45 disabled:cursor-not-allowed font-black text-2xl cursor-pointer tabular-nums"
-        >
-          {state.over ? '游戏结束' : canRoll ? '🎲 掷骰子' : mustMove ? '请选择飞机' : '等待对手…'}
-        </button>
-      </div>
+      <ScaledOverlay viewport={viewport}>
+        <div className="pointer-events-auto absolute right-4 bottom-4 flex flex-col items-end gap-2">
+          {mustMove && (
+            <div className="qpl-callout px-3.5 py-2 rounded-xl text-[#ffe066] font-bold text-sm">
+              请点击棋盘上发光的飞机
+            </div>
+          )}
+          <button
+            type="button"
+            disabled={!canRoll}
+            onClick={() => Net.sendAction({ type: 'roll' })}
+            className="qpl-btn-gold min-w-[180px] h-14 px-6 rounded-xl disabled:opacity-45 disabled:cursor-not-allowed font-black text-2xl cursor-pointer tabular-nums"
+          >
+            {state.over ? '游戏结束' : canRoll ? '🎲 掷骰子' : mustMove ? '请选择飞机' : '等待对手…'}
+          </button>
+        </div>
+      </ScaledOverlay>
     </div>
   );
 };

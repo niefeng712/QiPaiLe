@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Net } from '../net/NetClient';
 import type { PokerViewProps } from './DoudizhuView';
 import { CartoonAvatar, avatarSeedForSeat } from './avatarCanvas';
-import { useHiDpiCanvas } from './useCanvas';
+import { useScaledHiDpiCanvas } from './useCanvas';
 
 export function minesweeperStatusText(s: Record<string, unknown>): string {
   const ev = String(s.event ?? '');
@@ -181,7 +181,10 @@ export const MinesweeperView: React.FC<PokerViewProps> = ({ state, mySeat, names
   const visibleAdj = useMemo(() => (state.visible_adj as number[]) ?? [], [state.visible_adj]);
   const mineFlags = useMemo(() => (state.mine_flags as number[]) ?? [], [state.mine_flags]);
 
-  const canvasRef = useHiDpiCanvas(
+  const minCanvasW = Math.max(220, cols * 18 + 12);
+  const minCanvasH = Math.max(180, rows * 18 + 12);
+
+  const { canvasRef, toPoint } = useScaledHiDpiCanvas(
     (ctx, w, h) => {
       ctx.fillStyle = '#c0c0c0';
       ctx.fillRect(0, 0, w, h);
@@ -281,12 +284,11 @@ export const MinesweeperView: React.FC<PokerViewProps> = ({ state, mySeat, names
       return false;
     },
     [rows, cols, over, cellState, visibleAdj, mineFlags],
+    { minW: minCanvasW, minH: minCanvasH },
   );
 
   const cellAtPointer = (e: React.MouseEvent<HTMLCanvasElement>): { r: number; c: number } | null => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const px = e.clientX - rect.left;
-    const py = e.clientY - rect.top;
+    const { x: px, y: py } = toPoint(e);
     const { x0, y0, cs } = gridMetaRef.current;
     const c = Math.floor((px - x0) / cs);
     const r = Math.floor((py - y0) / cs);
@@ -395,7 +397,7 @@ export const MinesweeperView: React.FC<PokerViewProps> = ({ state, mySeat, names
 
   return (
     <div
-      className="w-full h-full flex flex-col items-center justify-center p-2 md:p-4 select-none overflow-hidden"
+      className="w-full h-full flex flex-col items-center justify-center p-1 sm:p-2 md:p-4 select-none overflow-hidden"
       style={{
         background: 'radial-gradient(ellipse at center, #5c3419 0%, #3a1f0e 65%, #1d0e06 100%)',
       }}
@@ -405,73 +407,75 @@ export const MinesweeperView: React.FC<PokerViewProps> = ({ state, mySeat, names
       <div className="xp-bevel-out flex flex-col w-full max-w-[960px] h-full max-h-[680px] text-black">
         {/* Classic Windows Title Bar */}
         <div
-          className="flex items-center justify-between px-2 py-1 text-white text-sm font-bold shrink-0"
+          className="flex items-center justify-between px-2 py-0.5 sm:py-1 text-white text-xs sm:text-sm font-bold shrink-0"
           style={{ background: 'linear-gradient(90deg, #000080, #1084d0)' }}
         >
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 min-w-0">
             <CartoonAvatar
               seed={avatarSeedForSeat(Math.max(0, mySeat), names[Math.max(0, mySeat)])}
               size={20}
               isSelf
             />
-            <span className="inline-block w-3.5 h-3.5 bg-[#c0c0c0] text-black text-[10px] leading-[14px] text-center font-black border border-white">
+            <span className="inline-block w-3.5 h-3.5 bg-[#c0c0c0] text-black text-[10px] leading-[14px] text-center font-black border border-white shrink-0">
               💣
             </span>
-            <span>扫雷 (Minesweeper)</span>
+            <span className="truncate">扫雷 (Minesweeper)</span>
           </div>
-          <span className="text-[11px] font-normal text-white/85 hidden sm:inline">
+          <span className="text-[11px] font-normal text-white/85 hidden sm:inline shrink-0">
             左键翻开 · 右键插旗 · 点击数字快速扫雷 · F2/R 重开
           </span>
         </div>
 
         {/* Classic Menu Bar */}
-        <div className="xp-ribbon relative flex items-center gap-2 px-2 py-0.5 text-xs shrink-0">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              setMenuOpen((v) => !v);
-            }}
-            className="px-2 py-0.5 hover:bg-[#316ac5] hover:text-white cursor-pointer"
-          >
-            游戏(<u>G</u>)
-          </button>
+        <div className="relative shrink-0">
+          <div className="xp-ribbon flex items-center gap-1.5 sm:gap-2 px-2 py-0.5 text-xs overflow-x-auto whitespace-nowrap">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setMenuOpen((v) => !v);
+              }}
+              className="px-2 py-0.5 hover:bg-[#316ac5] hover:text-white cursor-pointer shrink-0"
+            >
+              游戏(<u>G</u>)
+            </button>
 
-          <button
-            type="button"
-            onClick={() => handleRestart('easy')}
-            className={`px-2 py-0.5 cursor-pointer ${diff === 'easy' ? 'bg-[#316ac5] text-white font-bold' : 'hover:bg-[#d8d4c5]'}`}
-          >
-            初级(9×9)
-          </button>
-          <button
-            type="button"
-            onClick={() => handleRestart('medium')}
-            className={`px-2 py-0.5 cursor-pointer ${diff === 'medium' ? 'bg-[#316ac5] text-white font-bold' : 'hover:bg-[#d8d4c5]'}`}
-          >
-            中级(16×16)
-          </button>
-          <button
-            type="button"
-            onClick={() => handleRestart('hard')}
-            className={`px-2 py-0.5 cursor-pointer ${diff === 'hard' ? 'bg-[#316ac5] text-white font-bold' : 'hover:bg-[#d8d4c5]'}`}
-          >
-            高级(30×16)
-          </button>
+            <button
+              type="button"
+              onClick={() => handleRestart('easy')}
+              className={`px-2 py-0.5 cursor-pointer shrink-0 ${diff === 'easy' ? 'bg-[#316ac5] text-white font-bold' : 'hover:bg-[#d8d4c5]'}`}
+            >
+              初级(9×9)
+            </button>
+            <button
+              type="button"
+              onClick={() => handleRestart('medium')}
+              className={`px-2 py-0.5 cursor-pointer shrink-0 ${diff === 'medium' ? 'bg-[#316ac5] text-white font-bold' : 'hover:bg-[#d8d4c5]'}`}
+            >
+              中级(16×16)
+            </button>
+            <button
+              type="button"
+              onClick={() => handleRestart('hard')}
+              className={`px-2 py-0.5 cursor-pointer shrink-0 ${diff === 'hard' ? 'bg-[#316ac5] text-white font-bold' : 'hover:bg-[#d8d4c5]'}`}
+            >
+              高级(30×16)
+            </button>
 
-          <div className="flex-1" />
+            <div className="flex-1 min-w-[8px]" />
 
-          <button
-            type="button"
-            onClick={() => setFlagMode((v) => !v)}
-            className={`px-2 py-0.5 border cursor-pointer ${
-              flagMode
-                ? 'bg-[#c62828] text-white border-[#800000] font-bold'
-                : 'bg-[#d4d0c8] text-black border-[#808080] hover:bg-[#e5e2db]'
-            }`}
-          >
-            🚩 插旗模式[F] {flagMode ? '开' : '关'}
-          </button>
+            <button
+              type="button"
+              onClick={() => setFlagMode((v) => !v)}
+              className={`px-2 py-0.5 border cursor-pointer shrink-0 ${
+                flagMode
+                  ? 'bg-[#c62828] text-white border-[#800000] font-bold'
+                  : 'bg-[#d4d0c8] text-black border-[#808080] hover:bg-[#e5e2db]'
+              }`}
+            >
+              🚩 插旗模式[F] {flagMode ? '开' : '关'}
+            </button>
+          </div>
 
           {menuOpen && (
             <div
@@ -522,21 +526,25 @@ export const MinesweeperView: React.FC<PokerViewProps> = ({ state, mySeat, names
         </div>
 
         {/* Classic Beveled Minefield Container */}
-        <div className="flex-1 min-h-0 flex flex-col p-2.5 gap-2.5">
+        <div className="flex-1 min-h-0 flex flex-col p-1.5 sm:p-2.5 gap-1.5 sm:gap-2.5">
           {/* Top LED Counter + Smiley + Timer Bar */}
-          <div className="xp-bevel-in flex items-center justify-between px-3 py-2 bg-[#c0c0c0] shrink-0">
-            <SevenSegDisplay value={minesLeft} />
+          <div className="xp-bevel-in flex items-center justify-between px-2 sm:px-3 py-1 sm:py-2 bg-[#c0c0c0] shrink-0">
+            <div className="origin-left scale-90 sm:scale-100">
+              <SevenSegDisplay value={minesLeft} />
+            </div>
 
             <button
               type="button"
               title="点击重新开始"
               onClick={() => handleRestart()}
-              className="xp-bevel-out w-9 h-9 flex items-center justify-center cursor-pointer active:translate-y-[1px]"
+              className="xp-bevel-out w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center cursor-pointer active:translate-y-[1px]"
             >
               <SmileyIcon mood={mood} />
             </button>
 
-            <SevenSegDisplay value={elapsed} />
+            <div className="origin-right scale-90 sm:scale-100">
+              <SevenSegDisplay value={elapsed} />
+            </div>
           </div>
 
           {/* Mine Grid Canvas */}

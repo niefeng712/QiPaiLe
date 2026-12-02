@@ -5,7 +5,7 @@ import type { PokerViewProps } from './DoudizhuView';
 import { CartoonAvatar, avatarSeedForSeat } from './avatarCanvas';
 import { drawPokerCard, type SuitIndex } from './pokerCardCanvas';
 import { drawRealisticTable } from './tableSurfaceCanvas';
-import { drawText, useHiDpiCanvas } from './useCanvas';
+import { drawText, useScaledHiDpiCanvas } from './useCanvas';
 
 export function freecellStatusText(s: Record<string, unknown>): string {
   const ev = String(s.event ?? '');
@@ -173,7 +173,7 @@ export const FreecellView: React.FC<PokerViewProps> = ({ state, mySeat, names })
     ctx.restore();
   };
 
-  const canvasRef = useHiDpiCanvas(
+  const { canvasRef, viewport, toPoint } = useScaledHiDpiCanvas(
     (ctx, w, h) => {
       hitsRef.current = [];
       drawRealisticTable(ctx, w, h, 'classic_baize');
@@ -257,6 +257,7 @@ export const FreecellView: React.FC<PokerViewProps> = ({ state, mySeat, names })
       return false;
     },
     [free, foundations, cols, sel, hintBox, gazeSide, won],
+    { minW: 820, minH: 520 },
   );
 
   const runHint = () => {
@@ -304,10 +305,8 @@ export const FreecellView: React.FC<PokerViewProps> = ({ state, mySeat, names })
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (state.over || e.button === 2) return;
     setHintBox(null);
-    const rect = e.currentTarget.getBoundingClientRect();
-    const px = e.clientX - rect.left;
-    const py = e.clientY - rect.top;
-    setGazeSide(px < rect.width / 2 ? 'left' : 'right');
+    const { x: px, y: py } = toPoint(e);
+    setGazeSide(px < viewport.vw / 2 ? 'left' : 'right');
 
     const hits = hitsRef.current;
     let hit: HitArea | null = null;
@@ -376,9 +375,7 @@ export const FreecellView: React.FC<PokerViewProps> = ({ state, mySeat, names })
     e.preventDefault();
     if (state.over) return;
     setHintBox(null);
-    const rect = e.currentTarget.getBoundingClientRect();
-    const px = e.clientX - rect.left;
-    const py = e.clientY - rect.top;
+    const { x: px, y: py } = toPoint(e);
     const hits = hitsRef.current;
     for (let i = hits.length - 1; i >= 0; i--) {
       const h = hits[i];
@@ -427,8 +424,8 @@ export const FreecellView: React.FC<PokerViewProps> = ({ state, mySeat, names })
   return (
     <div className="relative w-full h-full flex flex-col select-none overflow-hidden">
       {/* Classic Windows XP FreeCell menu bar */}
-      <div className="xp-ribbon flex flex-wrap items-center justify-between gap-2 px-3 py-1 text-xs text-black shrink-0">
-        <div className="flex items-center gap-2 font-bold tabular-nums">
+      <div className="xp-ribbon flex items-center justify-between gap-2 px-2 sm:px-3 py-1 text-xs text-black shrink-0 overflow-x-auto whitespace-nowrap">
+        <div className="flex items-center gap-2 font-bold tabular-nums shrink-0">
           <CartoonAvatar
             seed={avatarSeedForSeat(Math.max(0, mySeat), names[Math.max(0, mySeat)])}
             size={20}
@@ -437,7 +434,7 @@ export const FreecellView: React.FC<PokerViewProps> = ({ state, mySeat, names })
           <span>👑 空当接龙 (FreeCell)</span>
           <span className="text-[#555] font-normal">· 剩余牌数: {remaining} · 步数: {Number(state.moves ?? 0)}</span>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             disabled={Boolean(state.over) || !state.can_undo}

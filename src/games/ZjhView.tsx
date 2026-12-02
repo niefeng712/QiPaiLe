@@ -6,7 +6,7 @@ import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
 import { drawLacqueredSeatBox, drawStackedCasinoChips } from './casinoChipCanvas';
 import { drawCardBack, drawPokerCard, roundRectPath, type SuitIndex } from './pokerCardCanvas';
 import { drawRealisticTable } from './tableSurfaceCanvas';
-import { drawText, useHiDpiCanvas } from './useCanvas';
+import { drawText, ScaledOverlay, useScaledHiDpiCanvas } from './useCanvas';
 
 function nm(names: string[], i: number): string {
   return i >= 0 && i < names.length ? names[i] : `座位${i + 1}`;
@@ -87,7 +87,7 @@ export const ZjhView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
     return undefined;
   }, [state.callout, names]);
 
-  const canvasRef = useHiDpiCanvas(
+  const { canvasRef, viewport } = useScaledHiDpiCanvas(
     (ctx, w, h, now) => {
       const ps = (state.players as Array<Record<string, unknown>>) ?? [];
       const n = ps.length;
@@ -313,6 +313,7 @@ export const ZjhView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
       return now < animRef.current.until;
     },
     [state, mySeat, names],
+    { minW: 960, minH: 560 },
   );
 
   const actions = useMemo(() => {
@@ -379,44 +380,46 @@ export const ZjhView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
   const ruleHint = fixNames(String(state.rule_hint ?? ''), names);
 
   return (
-    <div className="relative w-full h-full select-none">
+    <div className="relative w-full h-full select-none overflow-hidden">
       <canvas ref={canvasRef} className="w-full h-full block" />
-      {callout && (
-        <div className="pointer-events-none absolute top-3 inset-x-0 flex justify-center z-20 px-4">
-          <div
-            className={`px-4 py-1.5 rounded-xl font-bold text-sm shadow-lg border ${
-              callout.kind === 'danger'
-                ? 'bg-red-950/95 text-red-100 border-red-400'
-                : 'qpl-callout text-[#ffe066]'
-            }`}
-          >
-            {callout.text}
-          </div>
-        </div>
-      )}
-      {ruleHint && !state.over && !state.sub_over && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-[68px] flex justify-center px-3 z-10">
-          <div className="px-3.5 py-1 rounded-lg bg-[#091830]/92 border border-[#ffe066]/35 text-[#ffe066] text-xs font-medium shadow">
-            💡 {ruleHint}
-          </div>
-        </div>
-      )}
-      {actions.length > 0 && (
-        <div className="absolute inset-x-0 bottom-3 flex flex-wrap items-center justify-center gap-3 pointer-events-none">
-          {actions.map((a, idx) => (
-            <button
-              key={idx}
-              type="button"
-              onClick={a.onClick}
-              className={`pointer-events-auto min-w-[116px] h-12 px-5 rounded-xl font-bold text-lg tabular-nums whitespace-nowrap cursor-pointer ${
-                a.highlight ? 'qpl-btn-gold' : 'qpl-btn-emerald'
+      <ScaledOverlay viewport={viewport}>
+        {callout && (
+          <div className="pointer-events-none absolute top-3 inset-x-0 flex justify-center z-20 px-4">
+            <div
+              className={`px-4 py-1.5 rounded-xl font-bold text-sm shadow-lg border ${
+                callout.kind === 'danger'
+                  ? 'bg-red-950/95 text-red-100 border-red-400'
+                  : 'qpl-callout text-[#ffe066]'
               }`}
             >
-              {a.label}
-            </button>
-          ))}
-        </div>
-      )}
+              {callout.text}
+            </div>
+          </div>
+        )}
+        {ruleHint && !state.over && !state.sub_over && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-[68px] flex justify-center px-3 z-10">
+            <div className="px-3.5 py-1 rounded-lg bg-[#091830]/92 border border-[#ffe066]/35 text-[#ffe066] text-xs font-medium shadow">
+              💡 {ruleHint}
+            </div>
+          </div>
+        )}
+        {actions.length > 0 && (
+          <div className="absolute inset-x-0 bottom-3 flex flex-wrap items-center justify-center gap-3 pointer-events-none">
+            {actions.map((a, idx) => (
+              <button
+                key={idx}
+                type="button"
+                onClick={a.onClick}
+                className={`pointer-events-auto min-w-[116px] h-12 px-5 rounded-xl font-bold text-lg tabular-nums whitespace-nowrap cursor-pointer ${
+                  a.highlight ? 'qpl-btn-gold' : 'qpl-btn-emerald'
+                }`}
+              >
+                {a.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </ScaledOverlay>
     </div>
   );
 };

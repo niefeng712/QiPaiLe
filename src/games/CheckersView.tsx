@@ -6,7 +6,7 @@ import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
 import { drawLacqueredSeatBox } from './casinoChipCanvas';
 import { roundRectPath } from './pokerCardCanvas';
 import { drawRealisticTable } from './tableSurfaceCanvas';
-import { drawText, useHiDpiCanvas } from './useCanvas';
+import { ScaledOverlay, drawText, useScaledHiDpiCanvas } from './useCanvas';
 
 const COLORS = ['#e74c3c', '#f1c40f', '#2ecc71', '#3498db', '#9b59b6', '#e67e22'];
 const COLORS_TINT = [
@@ -139,7 +139,7 @@ export const CheckersView: React.FC<PokerViewProps> = ({ state, mySeat, names })
     }
   }, [state, mySeat, myTurn, sel]);
 
-  const canvasRef = useHiDpiCanvas(
+  const { canvasRef, viewport, toPoint } = useScaledHiDpiCanvas(
     (ctx, w, h, now) => {
       let mine = homeOf(state, mySeat);
       if (mine < 0) {
@@ -176,10 +176,11 @@ export const CheckersView: React.FC<PokerViewProps> = ({ state, mySeat, names })
 
       const compact = w < 720;
       const topBarH = compact ? 58 : 0;
+      const bottomReserve = compact ? 44 : 0;
       const areaX = compact ? 6 : 242;
       const areaY = compact ? topBarH + 4 : 6;
       const areaW = Math.max(120, w - areaX - 8);
-      const areaH = Math.max(120, h - areaY - 8);
+      const areaH = Math.max(120, h - areaY - 8 - bottomReserve);
       const spanX = hiX - loX;
       const spanY = hiY - loY;
       const sc = Math.min((areaW - 24) / spanX, (areaH - 24) / spanY);
@@ -396,7 +397,7 @@ export const CheckersView: React.FC<PokerViewProps> = ({ state, mySeat, names })
           color: '#ffe066',
           bold: true,
         });
-        const slotW = Math.max(70, (w - 64) / Math.max(order.length, 1));
+        const slotW = Math.max(54, (w - 64) / Math.max(order.length, 1));
         order.forEach((sv, idx) => {
           const s = Number(sv);
           const hs = homeOf(state, s);
@@ -488,12 +489,11 @@ export const CheckersView: React.FC<PokerViewProps> = ({ state, mySeat, names })
       return now < animRef.current.until;
     },
     [state, mySeat, names, sel, dests, hoverDest, order, finished, resigned],
+    { minW: 540, minH: 480 },
   );
 
   const hitCell = (e: React.PointerEvent<HTMLCanvasElement>): number => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const px = e.clientX - rect.left;
-    const py = e.clientY - rect.top;
+    const { x: px, y: py } = toPoint(e);
     const { pts, r } = posRef.current;
     let best = -1;
     let bd = r * 1.15;
@@ -556,7 +556,7 @@ export const CheckersView: React.FC<PokerViewProps> = ({ state, mySeat, names })
   };
 
   return (
-    <div className="relative w-full h-full select-none">
+    <div className="relative w-full h-full select-none overflow-hidden">
       <canvas
         ref={canvasRef}
         onPointerDown={onPointerDown}
@@ -564,41 +564,43 @@ export const CheckersView: React.FC<PokerViewProps> = ({ state, mySeat, names })
         onPointerLeave={() => setHoverDest(-1)}
         className="w-full h-full block cursor-pointer"
       />
-      {(myTurn && !hasAnyMove) || canResign ? (
-        <div className="absolute right-4 bottom-4 flex items-center gap-2">
-          {myTurn && !hasAnyMove && (
+      <ScaledOverlay viewport={viewport}>
+        {(myTurn && !hasAnyMove) || canResign ? (
+          <div className="pointer-events-auto absolute right-4 bottom-4 flex items-center gap-2">
+            {myTurn && !hasAnyMove && (
+              <button
+                type="button"
+                onClick={() => Net.sendAction({ type: 'pass' })}
+                className="qpl-btn-gold h-10 px-4 rounded-xl font-bold text-sm whitespace-nowrap cursor-pointer"
+              >
+                无棋跳过
+              </button>
+            )}
+            {canResign && (
+              <button
+                type="button"
+                onClick={() => Net.sendAction({ type: 'resign' })}
+                className="qpl-btn-navy h-10 px-4 rounded-xl font-bold text-sm whitespace-nowrap cursor-pointer"
+              >
+                认输
+              </button>
+            )}
+          </div>
+        ) : null}
+        {Boolean(state.sub_over) && mySeat >= 0 && (
+          <div className="absolute inset-x-0 bottom-5 flex items-center justify-center pointer-events-none">
             <button
               type="button"
-              onClick={() => Net.sendAction({ type: 'pass' })}
-              className="qpl-btn-gold h-10 px-4 rounded-xl font-bold text-sm whitespace-nowrap cursor-pointer"
+              onClick={() => Net.sendAction({ type: 'next_hand' })}
+              className="qpl-btn-gold pointer-events-auto min-w-[160px] h-11 px-6 rounded-xl font-bold text-base whitespace-nowrap cursor-pointer tabular-nums"
             >
-              无棋跳过
+              {String(state.match_mode ?? 'total') === 'bo'
+                ? `继续第 ${Number(state.sub_round ?? 1) + 1} 盘（先赢${Number(state.target_wins ?? 2)}盘胜）`
+                : `继续下一盘（第 ${Number(state.sub_round ?? 1) + 1}/${Number(state.match_len ?? 5)} 盘）`}
             </button>
-          )}
-          {canResign && (
-            <button
-              type="button"
-              onClick={() => Net.sendAction({ type: 'resign' })}
-              className="qpl-btn-navy h-10 px-4 rounded-xl font-bold text-sm whitespace-nowrap cursor-pointer"
-            >
-              认输
-            </button>
-          )}
-        </div>
-      ) : null}
-      {Boolean(state.sub_over) && mySeat >= 0 && (
-        <div className="absolute inset-x-0 bottom-5 flex items-center justify-center pointer-events-none">
-          <button
-            type="button"
-            onClick={() => Net.sendAction({ type: 'next_hand' })}
-            className="qpl-btn-gold pointer-events-auto min-w-[160px] h-11 px-6 rounded-xl font-bold text-base whitespace-nowrap cursor-pointer tabular-nums"
-          >
-            {String(state.match_mode ?? 'total') === 'bo'
-              ? `继续第 ${Number(state.sub_round ?? 1) + 1} 盘（先赢${Number(state.target_wins ?? 2)}盘胜）`
-              : `继续下一盘（第 ${Number(state.sub_round ?? 1) + 1}/${Number(state.match_len ?? 5)} 盘）`}
-          </button>
-        </div>
-      )}
+          </div>
+        )}
+      </ScaledOverlay>
     </div>
   );
 };

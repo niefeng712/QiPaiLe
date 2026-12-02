@@ -19,7 +19,7 @@ import { drawLacqueredSeatBox } from './casinoChipCanvas';
 import { drawMahjongBack, drawMahjongTile } from './mahjongTileCanvas';
 import { roundRectPath } from './pokerCardCanvas';
 import { drawRealisticTable } from './tableSurfaceCanvas';
-import { drawText, useHiDpiCanvas } from './useCanvas';
+import { drawText, ScaledOverlay, useScaledHiDpiCanvas } from './useCanvas';
 
 function nm(names: string[], i: number): string {
   return i >= 0 && i < names.length ? names[i] : `座位${i + 1}`;
@@ -185,7 +185,7 @@ export const MahjongView: React.FC<PokerViewProps> = ({ state, room, mySeat, nam
     [myQue, allHand],
   );
 
-  const canvasRef = useHiDpiCanvas(
+  const { canvasRef, viewport, toPoint } = useScaledHiDpiCanvas(
     (ctx, w, h, now) => {
       hitsRef.current = [];
       drawRealisticTable(ctx, w, h, 'mahjong_cloth');
@@ -609,13 +609,12 @@ export const MahjongView: React.FC<PokerViewProps> = ({ state, room, mySeat, nam
       return now < animRef.current.until;
     },
     [state, room, mySeat, names, hand, drawn, selected, myTurn, myQue],
+    { minW: 1040, minH: 620 },
   );
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (e.button !== 0) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const px = e.clientX - rect.left;
-    const py = e.clientY - rect.top;
+    const { x: px, y: py } = toPoint(e);
     const ph = String(state.phase ?? '');
     for (const it of hitsRef.current) {
       if (px >= it.x && px <= it.x + it.w && py >= it.y && py <= it.y + it.h) {
@@ -643,9 +642,7 @@ export const MahjongView: React.FC<PokerViewProps> = ({ state, room, mySeat, nam
     if (!myTurn) return;
     const ph = String(state.phase ?? '');
     if (ph === 'turn') {
-      const rect = e.currentTarget.getBoundingClientRect();
-      const px = e.clientX - rect.left;
-      const py = e.clientY - rect.top;
+      const { x: px, y: py } = toPoint(e);
       for (const it of hitsRef.current) {
         if (px >= it.x && px <= it.x + it.w && py >= it.y && py <= it.y + it.h) {
           tryDiscard(it.id);
@@ -885,75 +882,82 @@ export const MahjongView: React.FC<PokerViewProps> = ({ state, room, mySeat, nam
   const showTingList = discardTing.length > 0 ? discardTing : activeTing;
   const showTingTitle = discardTing.length > 0 ? '打出可听：' : '当前听牌：';
 
+  const tingBottom = Math.round(Math.max(44, Math.min(viewport.vh * 0.145, 78)) * 1.38 + 46);
+  const actionsBottom = state.sub_over
+    ? '22%'
+    : Math.round(Math.max(96, Math.min(viewport.vh * 0.16, 170)));
+
   return (
-    <div className="relative w-full h-full select-none">
+    <div className="relative w-full h-full select-none overflow-hidden">
       <canvas
         ref={canvasRef}
         onPointerDown={onPointerDown}
         onContextMenu={onContextMenu}
         className="w-full h-full block cursor-pointer"
       />
-      {callout && (
-        <div className="pointer-events-none absolute top-2.5 left-2.5 z-20 max-w-[235px]">
-          <div
-            className={`px-3 py-1.5 rounded-xl font-bold text-xs sm:text-sm ${
-              callout.kind === 'danger'
-                ? 'bg-red-950/95 text-red-100 border border-red-400 shadow-xl'
-                : callout.kind === 'hu'
-                  ? 'bg-amber-950/95 text-[#ffe066] border border-[#ffe066] shadow-xl'
-                  : 'qpl-callout text-[#ffe066]'
-            }`}
-          >
-            {callout.text}
-          </div>
-        </div>
-      )}
-      {!state.over && !state.sub_over && showTingList.length > 0 && (
-        <div
-          className="pointer-events-none absolute left-3 z-10 max-w-[340px]"
-          style={{ bottom: 'calc(clamp(44px, 14.5vh, 78px) * 1.38 + 46px)' }}
-        >
-          <div className="qpl-panel px-3 py-1.5 rounded-xl flex flex-wrap items-center gap-1.5 text-xs">
-            <span className="font-bold text-[#ffe066]">{showTingTitle}</span>
-            {showTingList.map((t) => {
-              const rem = Math.max(0, 4 - (visibleCounts[t] ?? 0));
-              return (
-                <span
-                  key={t}
-                  className={`px-1.5 py-0.5 rounded border font-bold tabular-nums ${
-                    rem === 0
-                      ? 'bg-white/10 text-white/45 border-white/15 line-through'
-                      : 'bg-emerald-950/90 text-emerald-100 border-emerald-400/50'
-                  }`}
-                >
-                  {tname(t)}
-                  <span className="ml-0.5 text-[10px] text-[#ffe066]">({rem}张)</span>
-                </span>
-              );
-            })}
-          </div>
-        </div>
-      )}
-      {actions.length > 0 && (
-        <div
-          className="absolute inset-x-0 flex flex-wrap items-center justify-center gap-3 pointer-events-none"
-          style={{ bottom: state.sub_over ? '22%' : 'clamp(96px, 16vh, 170px)' }}
-        >
-          {actions.map((a, idx) => (
-            <button
-              key={idx}
-              type="button"
-              disabled={a.disabled}
-              onClick={a.onClick}
-              className={`pointer-events-auto min-w-[112px] h-12 px-4 rounded-xl font-bold text-lg whitespace-nowrap cursor-pointer tabular-nums ${
-                a.highlight ? 'qpl-btn-gold' : 'qpl-btn-emerald'
-              } disabled:opacity-45 disabled:cursor-not-allowed`}
+      <ScaledOverlay viewport={viewport}>
+        {callout && (
+          <div className="pointer-events-none absolute top-2.5 left-2.5 z-20 max-w-[235px]">
+            <div
+              className={`px-3 py-1.5 rounded-xl font-bold text-xs sm:text-sm ${
+                callout.kind === 'danger'
+                  ? 'bg-red-950/95 text-red-100 border border-red-400 shadow-xl'
+                  : callout.kind === 'hu'
+                    ? 'bg-amber-950/95 text-[#ffe066] border border-[#ffe066] shadow-xl'
+                    : 'qpl-callout text-[#ffe066]'
+              }`}
             >
-              {a.label}
-            </button>
-          ))}
-        </div>
-      )}
+              {callout.text}
+            </div>
+          </div>
+        )}
+        {!state.over && !state.sub_over && showTingList.length > 0 && (
+          <div
+            className="pointer-events-none absolute left-3 z-10 max-w-[340px]"
+            style={{ bottom: `${tingBottom}px` }}
+          >
+            <div className="qpl-panel px-3 py-1.5 rounded-xl flex flex-wrap items-center gap-1.5 text-xs">
+              <span className="font-bold text-[#ffe066]">{showTingTitle}</span>
+              {showTingList.map((t) => {
+                const rem = Math.max(0, 4 - (visibleCounts[t] ?? 0));
+                return (
+                  <span
+                    key={t}
+                    className={`px-1.5 py-0.5 rounded border font-bold tabular-nums ${
+                      rem === 0
+                        ? 'bg-white/10 text-white/45 border-white/15 line-through'
+                        : 'bg-emerald-950/90 text-emerald-100 border-emerald-400/50'
+                    }`}
+                  >
+                    {tname(t)}
+                    <span className="ml-0.5 text-[10px] text-[#ffe066]">({rem}张)</span>
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+        )}
+        {actions.length > 0 && (
+          <div
+            className="absolute inset-x-0 flex flex-wrap items-center justify-center gap-3 pointer-events-none"
+            style={{ bottom: actionsBottom }}
+          >
+            {actions.map((a, idx) => (
+              <button
+                key={idx}
+                type="button"
+                disabled={a.disabled}
+                onClick={a.onClick}
+                className={`pointer-events-auto min-w-[112px] h-12 px-4 rounded-xl font-bold text-lg whitespace-nowrap cursor-pointer tabular-nums ${
+                  a.highlight ? 'qpl-btn-gold' : 'qpl-btn-emerald'
+                } disabled:opacity-45 disabled:cursor-not-allowed`}
+              >
+                {a.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </ScaledOverlay>
     </div>
   );
 };
