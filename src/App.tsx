@@ -788,12 +788,12 @@ export function App() {
 
       {/* ======================= HALL SCREEN (QQ游戏大厅布局) ======================= */}
       {screen === 'hall' && (
-        <div className="relative z-10 flex-1 min-h-0 flex flex-col gap-2 p-2 md:p-3 overflow-y-auto lg:overflow-hidden [@media(max-height:700px)]:overflow-y-auto">
+        <div className="qpl-hall-shell relative z-10 gap-2 p-1.5 sm:p-2 md:p-3">
           {/* QQ Hall Top Toolbar */}
-          <header className="qpl-topbar flex flex-wrap items-center gap-2 sm:gap-3 rounded-xl px-2.5 sm:px-3.5 py-1.5 sm:py-2 shrink-0">
+          <header className="qpl-topbar flex flex-wrap items-center gap-1.5 sm:gap-3 rounded-xl px-2.5 sm:px-3.5 py-1.5 sm:py-2 shrink-0">
             <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
               <img
-                src="/icon.svg"
+                src="./icon.svg"
                 alt="棋牌乐"
                 className="w-8 h-8 sm:w-10 sm:h-10 md:w-11 md:h-11 rounded-lg border border-[#ffe066]/60 shrink-0"
               />
@@ -806,7 +806,7 @@ export function App() {
                     {readyCount()} 款经典棋牌休闲游戏
                   </span>
                 </div>
-                <p className="hidden sm:block text-xs text-white/75 truncate">
+                <p className="qpl-compact-desc hidden sm:block text-xs text-white/75 truncate">
                   经典对战 · 单机练习 · 联机好友房
                 </p>
               </div>
@@ -880,9 +880,9 @@ export function App() {
           </header>
 
           {/* QQ Hall 3-Column Body: Left Tree + Center Showcase/Launch + Right Room Table List */}
-          <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-2.5 sm:gap-3">
+          <div className="qpl-hall-body gap-2 sm:gap-3">
             {/* Left Sidebar: QQ Category & Quick Game List */}
-            <aside className="qpl-panel hidden lg:flex w-[220px] shrink-0 min-h-0 rounded-xl p-2.5 flex-col gap-2">
+            <aside className="qpl-panel qpl-hall-sidebar shrink-0 rounded-xl p-2.5 flex-col gap-2">
               <div className="text-xs font-bold text-[#ffe066] px-2 py-1 border-b border-[#244b82] flex items-center justify-between">
                 <span>游戏分类目录</span>
                 <span className="text-[#8cb9f5] tabular-nums">{readyCount()}款</span>
@@ -953,9 +953,9 @@ export function App() {
             </aside>
 
             {/* Center Area: Mobile Cat Tabs + Showcase Grid + Quick Rule/Launch Dock */}
-            <section className="flex-1 min-h-0 flex flex-col gap-2.5 min-w-0">
-              {/* Mobile/tablet category tabs */}
-              <div className="flex lg:hidden flex-wrap gap-1.5 shrink-0">
+            <section className="qpl-hall-center gap-2">
+              {/* Mobile/tablet/short-window category tabs */}
+              <div className="qpl-hall-tabs flex-wrap gap-1.5 shrink-0">
                 {CATS.map((cat) => {
                   const active = currentCat === cat;
                   return (
@@ -966,7 +966,7 @@ export function App() {
                         clickSfx();
                         setCurrentCat(cat);
                       }}
-                      className={`px-3.5 py-1.5 rounded-lg text-sm font-medium cursor-pointer transition-colors whitespace-nowrap ${
+                      className={`px-3 py-1 rounded-lg text-xs sm:text-sm font-medium cursor-pointer transition-colors whitespace-nowrap ${
                         active
                           ? 'bg-[#f3b62d] text-[#1c1300] font-bold shadow'
                           : 'bg-[#123364] hover:bg-[#1b488a] border border-[#2c5c9e] text-white'
@@ -979,8 +979,8 @@ export function App() {
               </div>
 
               {/* Game card grid */}
-              <div className="flex-1 min-h-[220px] sm:min-h-[260px] lg:min-h-0 rounded-xl bg-[#081933]/75 border border-[#28538e]/85 p-2 sm:p-2.5 overflow-y-auto shadow-[inset_0_2px_10px_rgba(0,0,0,0.45)]">
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-2 sm:gap-2.5">
+              <div className="qpl-hall-grid rounded-xl bg-[#081933]/75 border border-[#28538e]/85 p-1.5 sm:p-2.5 shadow-[inset_0_2px_10px_rgba(0,0,0,0.45)]">
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-1.5 sm:gap-2.5">
                   {visibleGames.map((g) => (
                     <GameCard
                       key={g.id}
@@ -998,10 +998,10 @@ export function App() {
 
               {/* Selected game detail, quick rules & QQ launch dock */}
               {selectedDef && (
-                <div className="qpl-panel rounded-xl p-2.5 md:p-3.5 flex flex-col md:flex-row items-stretch md:items-center gap-2.5 md:gap-3.5 shrink-0">
+                <div className="qpl-panel qpl-hall-dock rounded-xl p-2 sm:p-3 gap-2 sm:gap-3 shrink-0">
                   <div className="flex-1 min-w-0">
-                    <div className="flex flex-wrap items-baseline gap-2.5">
-                      <h2 className="text-lg md:text-xl font-bold text-[#ffe066] whitespace-nowrap">
+                    <div className="flex flex-wrap items-baseline gap-2">
+                      <h2 className="text-base sm:text-lg md:text-xl font-bold text-[#ffe066] whitespace-nowrap">
                         {selectedDef.name} ·{' '}
                         {(() => {
                           const n = selectedDef.seats ?? 0;
@@ -1011,19 +1011,19 @@ export function App() {
                       </h2>
                       <span className="text-xs md:text-sm text-[#9ec7ff] tabular-nums">{selectedStatLine}</span>
                     </div>
-                    <p className="text-xs md:text-sm text-white/90 mt-1 leading-relaxed line-clamp-2">
+                    <p className="qpl-compact-desc text-xs md:text-sm text-white/90 mt-1 leading-relaxed line-clamp-2">
                       {selectedDef.desc}
                     </p>
 
                     {/* Quick rule selectors + score + match count */}
-                    <div className="mt-2 space-y-1.5 text-sm">
+                    <div className="mt-1.5 space-y-1 text-sm">
                       {(selectedDef.rules ?? []).filter((r) => r.key !== 'timer').length > 0 && (
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                           {(selectedDef.rules ?? [])
                             .filter((r) => r.key !== 'timer')
                             .slice(0, 3)
                             .map((rule) => (
-                              <label key={rule.key} className="flex items-center gap-1.5 text-xs md:text-sm">
+                              <label key={rule.key} className="flex items-center gap-1 text-xs md:text-sm">
                                 <span className="text-[#ffe066] font-semibold whitespace-nowrap">
                                   {rule.label}：
                                 </span>
@@ -1033,7 +1033,7 @@ export function App() {
                                     clickSfx();
                                     updateSelectedRule(rule.key, e.target.value);
                                   }}
-                                  className="max-w-[260px] px-2 py-1 rounded-md bg-[#081730] border border-[#2f60a2] focus:border-[#ffe066] focus:outline-none text-white text-xs md:text-sm cursor-pointer"
+                                  className="max-w-[200px] sm:max-w-[240px] px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md bg-[#081730] border border-[#2f60a2] focus:border-[#ffe066] focus:outline-none text-white text-xs md:text-sm cursor-pointer"
                                 >
                                   {rule.options.map(([val, optLabel]) => (
                                     <option key={val} value={val}>
@@ -1046,71 +1046,78 @@ export function App() {
                         </div>
                       )}
 
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-xs md:text-sm text-[#ffe066] font-semibold whitespace-nowrap">
-                          {isMultiplierScoreGame(selectedGame) ? '每盘底分：' : '每盘计分：'}
-                        </span>
-                        <NumberPresetControl
-                          value={selectedRoundPts}
-                          fallback={defaultRoundPoints(selectedGame)}
-                          min={1}
-                          max={9999}
-                          presets={SCORE_PRESETS}
-                          unit={isMultiplierScoreGame(selectedGame) ? '倍' : '分'}
-                          onSelectClick={clickSfx}
-                          onCommit={updateSelectedRoundPts}
-                        />
-                      </div>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-xs md:text-sm text-[#ffe066] font-semibold whitespace-nowrap">
+                            {isMultiplierScoreGame(selectedGame) ? '每盘底分：' : '每盘计分：'}
+                          </span>
+                          <NumberPresetControl
+                            value={selectedRoundPts}
+                            fallback={defaultRoundPoints(selectedGame)}
+                            min={1}
+                            max={9999}
+                            presets={SCORE_PRESETS}
+                            unit={isMultiplierScoreGame(selectedGame) ? '倍' : '分'}
+                            onSelectClick={clickSfx}
+                            onCommit={updateSelectedRoundPts}
+                          />
+                        </div>
 
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-xs md:text-sm text-[#ffe066] font-semibold whitespace-nowrap">
-                          {selectedCountCfg.label}：
-                        </span>
-                        <NumberPresetControl
-                          value={selectedMatchLen}
-                          fallback={selectedCountCfg.defaultVal}
-                          min={1}
-                          max={99}
-                          presets={selectedCountCfg.presets}
-                          unit={selectedCountCfg.unit}
-                          onSelectClick={clickSfx}
-                          onCommit={updateSelectedMatchLen}
-                        />
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-xs md:text-sm text-[#ffe066] font-semibold whitespace-nowrap">
+                            {selectedCountCfg.label}：
+                          </span>
+                          <NumberPresetControl
+                            value={selectedMatchLen}
+                            fallback={selectedCountCfg.defaultVal}
+                            min={1}
+                            max={99}
+                            presets={selectedCountCfg.presets}
+                            unit={selectedCountCfg.unit}
+                            onSelectClick={clickSfx}
+                            onCommit={updateSelectedMatchLen}
+                          />
+                        </div>
                       </div>
                     </div>
                   </div>
 
-                  <div className="flex flex-row md:flex-col gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        clickSfx();
-                        Net.hostRoom(selectedGame, selectedRuleValues, true);
-                      }}
-                      className="qpl-btn-gold flex-1 md:w-52 py-2.5 px-4 rounded-lg font-bold text-base whitespace-nowrap cursor-pointer"
-                    >
-                      {selectedDef.seats === 1 ? '开始单机游戏' : '单机游戏（电脑桌）'}
-                    </button>
-                    {selectedDef.seats !== 1 && (
+                  <div className="qpl-dock-actions gap-1.5 shrink-0">
+                    <div className="qpl-dock-selected-label text-xs font-bold text-[#ffe066] truncate">
+                      已选：{selectedDef.name}
+                    </div>
+                    <div className="qpl-dock-btn-group">
                       <button
                         type="button"
-                        disabled={snap.creatingRoom || snap.joiningRoom}
                         onClick={() => {
                           clickSfx();
-                          Net.hostRoom(selectedGame, selectedRuleValues, false);
+                          Net.hostRoom(selectedGame, selectedRuleValues, true);
                         }}
-                        className="qpl-btn-navy flex-1 md:w-52 py-2.5 px-4 rounded-lg disabled:opacity-60 font-semibold text-base whitespace-nowrap cursor-pointer disabled:cursor-wait"
+                        className="qpl-btn-gold qpl-dock-btn py-2 sm:py-2.5 px-3 sm:px-4 rounded-lg font-bold text-sm sm:text-base whitespace-nowrap cursor-pointer"
                       >
-                        {snap.creatingRoom ? '正在创建联机房间…' : '创建联机房间'}
+                        {selectedDef.seats === 1 ? '开始单机游戏' : '单机游戏（电脑桌）'}
                       </button>
-                    )}
+                      {selectedDef.seats !== 1 && (
+                        <button
+                          type="button"
+                          disabled={snap.creatingRoom || snap.joiningRoom}
+                          onClick={() => {
+                            clickSfx();
+                            Net.hostRoom(selectedGame, selectedRuleValues, false);
+                          }}
+                          className="qpl-btn-navy qpl-dock-btn py-2 sm:py-2.5 px-3 sm:px-4 rounded-lg disabled:opacity-60 font-semibold text-sm sm:text-base whitespace-nowrap cursor-pointer disabled:cursor-wait"
+                        >
+                          {snap.creatingRoom ? '正在创建联机房间…' : '创建联机房间'}
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               )}
             </section>
 
             {/* Right Column: Online QQ Tables / Rooms */}
-            <aside className="qpl-panel w-full lg:w-[295px] shrink-0 min-h-0 max-h-[340px] lg:max-h-none rounded-xl p-2.5 sm:p-3 flex flex-col gap-2">
+            <aside className="qpl-panel qpl-hall-tables shrink-0 rounded-xl p-2.5 sm:p-3 flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#244b82] shrink-0">
                 <h2 className="text-lg font-bold text-[#ffe066] whitespace-nowrap">在线游戏桌</h2>
                 <div className="flex items-center gap-2">
@@ -1204,10 +1211,10 @@ export function App() {
 
       {/* ======================= ROOM SCREEN ======================= */}
       {screen === 'room' && snap.room && (
-        <div className="relative z-10 flex-1 min-h-0 flex flex-col gap-2.5 p-2.5 md:p-4 overflow-y-auto lg:overflow-hidden [@media(max-height:660px)]:overflow-y-auto">
+        <div className="qpl-room-shell relative z-10 gap-2 sm:gap-2.5 p-2 sm:p-3 md:p-4">
           <div className="qpl-topbar shrink-0 rounded-xl px-3 sm:px-4 py-2 sm:py-3">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-lg sm:text-xl md:text-2xl font-bold text-[#ffe066]">
+              <h1 className="text-base sm:text-xl md:text-2xl font-bold text-[#ffe066]">
                 {snap.room.title}
               </h1>
               {snap.mode !== 'offline' ? (
@@ -1224,7 +1231,7 @@ export function App() {
                       }
                       Net.showToast(`房间号 ${snap.room?.id} 已复制`);
                     }}
-                    className="px-3 py-1 rounded-lg bg-[#f3b62d]/20 border border-[#ffe066] text-[#ffe066] text-sm font-bold cursor-pointer hover:bg-[#f3b62d]/30 whitespace-nowrap tabular-nums"
+                    className="px-3 py-1 rounded-lg bg-[#f3b62d]/20 border border-[#ffe066] text-[#ffe066] text-xs sm:text-sm font-bold cursor-pointer hover:bg-[#f3b62d]/30 whitespace-nowrap tabular-nums"
                   >
                     房间号：{snap.room.id}（复制）
                   </button>
@@ -1240,7 +1247,7 @@ export function App() {
                         Net.showToast(`邀请链接已复制（含房号 ${snap.room.id}）`);
                       }
                     }}
-                    className="px-3 py-1 rounded-lg bg-[#1b4b8f] hover:bg-[#235cad] border border-[#4c89d9] text-white text-sm font-semibold cursor-pointer whitespace-nowrap"
+                    className="px-3 py-1 rounded-lg bg-[#1b4b8f] hover:bg-[#235cad] border border-[#4c89d9] text-white text-xs sm:text-sm font-semibold cursor-pointer whitespace-nowrap"
                   >
                     复制邀请链接
                   </button>
@@ -1251,7 +1258,7 @@ export function App() {
                 </span>
               )}
             </div>
-            <p className="text-sm md:text-base text-[#c4ddff] mt-1.5">
+            <p className="qpl-compact-desc text-xs sm:text-sm md:text-base text-[#c4ddff] mt-1">
               {snap.mode === 'offline'
                 ? snap.room.seats.length === 1
                   ? '单人模式：确认玩法规则后点击「开始游戏」。'
@@ -1262,9 +1269,9 @@ export function App() {
             </p>
           </div>
 
-          <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4">
+          <div className="qpl-room-grid gap-2.5 sm:gap-4">
             {/* Seats */}
-            <div className="qpl-panel rounded-xl p-3 sm:p-4 flex flex-col gap-2.5 min-h-[180px] lg:min-h-0 overflow-y-auto">
+            <div className="qpl-panel qpl-room-pane rounded-xl p-2.5 sm:p-4 flex flex-col gap-2">
               <h2 className="text-xl font-bold text-[#ffe066] border-b border-[#244b82] pb-2">牌桌座位</h2>
               <div className="space-y-2.5">
                 {snap.room.seats.map((s, idx) => {
@@ -1335,11 +1342,11 @@ export function App() {
             </div>
 
             {/* Rules */}
-            <div className="qpl-panel rounded-xl p-3 sm:p-4 flex flex-col gap-2.5 min-h-[200px] lg:min-h-0">
+            <div className="qpl-panel qpl-room-pane rounded-xl p-2.5 sm:p-4 flex flex-col gap-2.5">
               <h2 className="text-lg sm:text-xl font-bold text-[#ffe066] border-b border-[#244b82] pb-1.5 shrink-0">
                 玩法规则与计分设置
               </h2>
-              <div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 pr-1">
+              <div className="qpl-room-rules-scroll space-y-2.5 pr-1">
                 {/* Universal per-round score & match count configuration */}
                 <div className="flex flex-wrap items-center gap-2 pb-2 border-b border-[#234a80]">
                   <label className="w-24 sm:w-32 text-sm sm:text-base text-[#ffe066] font-semibold shrink-0">
@@ -1445,7 +1452,7 @@ export function App() {
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-3 shrink-0">
+          <div className="qpl-room-actions flex flex-wrap gap-2 sm:gap-3">
             {isHost && (
               <button
                 type="button"
@@ -1453,7 +1460,7 @@ export function App() {
                   clickSfx();
                   Net.startGame();
                 }}
-                className="qpl-btn-gold min-w-[180px] py-3 px-6 rounded-lg text-lg font-bold cursor-pointer whitespace-nowrap"
+                className="qpl-btn-gold flex-1 sm:flex-none sm:min-w-[160px] py-2 sm:py-3 px-4 sm:px-6 rounded-lg text-base sm:text-lg font-bold cursor-pointer whitespace-nowrap"
               >
                 开始游戏
               </button>
@@ -1464,7 +1471,7 @@ export function App() {
                 clickSfx();
                 Net.leaveRoom();
               }}
-              className="qpl-btn-navy min-w-[140px] py-3 px-5 rounded-lg text-lg font-semibold cursor-pointer whitespace-nowrap"
+              className="qpl-btn-navy flex-1 sm:flex-none sm:min-w-[120px] py-2 sm:py-3 px-4 sm:px-5 rounded-lg text-base sm:text-lg font-semibold cursor-pointer whitespace-nowrap"
             >
               离开房间
             </button>
@@ -1474,7 +1481,7 @@ export function App() {
                 clickSfx();
                 setChatOpen(true);
               }}
-              className="qpl-btn-navy min-w-[140px] py-3 px-5 rounded-lg text-lg font-semibold cursor-pointer whitespace-nowrap"
+              className="qpl-btn-navy flex-1 sm:flex-none sm:min-w-[120px] py-2 sm:py-3 px-4 sm:px-5 rounded-lg text-base sm:text-lg font-semibold cursor-pointer whitespace-nowrap"
             >
               快捷聊天
             </button>

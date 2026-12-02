@@ -41,7 +41,7 @@ export function GameCard({ game, statText, selected, onSelect }: GameCardProps) 
       disabled={!isReady}
       onClick={onSelect}
       className={[
-        'group relative flex flex-col items-center justify-between rounded-xl px-2.5 py-3 min-h-[128px] transition-all duration-150 select-none overflow-hidden',
+        'qpl-game-card group relative flex flex-col items-center justify-between rounded-xl px-2.5 py-3 min-h-[128px] transition-all duration-150 select-none overflow-hidden',
         isReady
           ? 'cursor-pointer hover:-translate-y-0.5 active:translate-y-0'
           : 'cursor-not-allowed opacity-65',
@@ -58,13 +58,13 @@ export function GameCard({ game, statText, selected, onSelect }: GameCardProps) 
         className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent"
       />
 
-      <div className="relative flex items-center justify-center w-14 h-14 mt-0.5">
+      <div className="qpl-game-card-badge relative flex items-center justify-center w-14 h-14 mt-0.5 shrink-0">
         <div
           className="absolute inset-0 rounded-full translate-x-[1px] translate-y-[4px]"
           style={{ backgroundColor: 'rgba(0,0,0,0.48)' }}
         />
         <div
-          className="relative w-14 h-14 rounded-full flex items-center justify-center transition-transform duration-150 group-hover:scale-[1.04]"
+          className="relative w-full h-full rounded-full flex items-center justify-center transition-transform duration-150 group-hover:scale-[1.04]"
           style={{
             background: selected
               ? 'linear-gradient(145deg, #fff1a8 0%, #f3b62d 50%, #996300 100%)'
@@ -84,11 +84,11 @@ export function GameCard({ game, statText, selected, onSelect }: GameCardProps) 
               style={{ background: 'linear-gradient(180deg, #ffffff 0%, transparent 100%)' }}
             />
             {glyph === '🚜' ? (
-              <TractorIcon size={32} className="drop-shadow" />
+              <TractorIcon size={28} className="drop-shadow" />
             ) : (
               <span
                 className={`font-bold text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.55)] ${
-                  glyph.length === 1 ? 'text-2xl' : 'text-xl'
+                  glyph.length === 1 ? 'text-xl sm:text-2xl' : 'text-lg sm:text-xl'
                 }`}
               >
                 {glyph}
@@ -98,16 +98,16 @@ export function GameCard({ game, statText, selected, onSelect }: GameCardProps) 
         </div>
       </div>
 
-      <div className="w-full text-center mt-2">
+      <div className="w-full text-center mt-1.5">
         <div
-          className={`text-[15.5px] md:text-[16.5px] font-bold leading-tight truncate ${
+          className={`qpl-game-card-title text-[15px] md:text-[16px] font-bold leading-tight truncate ${
             isReady ? (selected ? 'text-[#ffe066]' : 'text-white') : 'text-white/45'
           }`}
         >
           {game.name}
         </div>
         <div
-          className={`text-[12px] leading-tight mt-1 truncate tabular-nums ${
+          className={`qpl-game-card-sub text-[12px] leading-tight mt-1 truncate tabular-nums ${
             isReady ? 'text-[#9ec7ff]' : 'text-white/40'
           }`}
         >
