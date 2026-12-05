@@ -10,6 +10,7 @@ import { LlkLogic } from './lianliankan/LlkLogic.ts';
 import { LudoLogic } from './ludo/LudoLogic.ts';
 import { MahjongLogic } from './mahjong/MahjongLogic.ts';
 import { MinesweeperLogic } from './minesweeper/MinesweeperLogic.ts';
+import { NiuniuLogic } from './niuniu/NiuniuLogic.ts';
 import { PdkLogic } from './paodekuai/PdkLogic.ts';
 import { SolitaireLogic } from './solitaire/SolitaireLogic.ts';
 import { SpiderLogic } from './spider/SpiderLogic.ts';
@@ -37,6 +38,8 @@ export function createGameLogic(gameId: string): GameLogic | null {
       return new BjLogic();
     case 'texas':
       return new TexasLogic();
+    case 'niuniu':
+      return new NiuniuLogic();
     case 'xuezhan':
     case 'tuidao':
     case 'dazhong':

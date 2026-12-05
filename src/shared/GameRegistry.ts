@@ -1137,6 +1137,86 @@ export const GAMES: GameDefinition[] = [
     ],
   },
   {
+    id: 'niuniu',
+    name: '牛牛',
+    ready: true,
+    seats: 6,
+    min_players: 2,
+    offline_seats: 4,
+    desc: '经典2~6人牛牛扑克，支持「五张牌」和「三张牌」两种玩法！三张牌和五张牌均先发全手牌看清牌型，再抢庄/下注，最后摊牌比大小。五张为任意3张凑10的倍数、余2张定牛几；三张为任意2张凑10的倍数、余1张定牛几（J/Q/K算10点）。含特殊大牌与多种赔率，人不够自动补电脑。',
+    match_desc: '默认12手一完整局或对手筹码不足（可自定义1~99手）',
+    rules: [
+      {
+        key: 'card_count',
+        label: '牌数玩法',
+        default: '5',
+        options: [
+          ['5', '五张牌（全看5张再下注 · 经典5张牛牛）'],
+          ['3', '三张牌（全看3张再下注 · 快速3张牛牛）'],
+        ],
+      },
+      {
+        key: 'mode',
+        label: '坐庄模式',
+        default: 'rob',
+        options: [
+          ['rob', '看牌抢庄（看全手牌抢庄再下注 · 默认）'],
+          ['turn', '轮庄牛牛（轮流坐庄，看全手牌再下注）'],
+          ['tongbi', '通比牛牛（无庄家，看全手牌下注比大小）'],
+        ],
+      },
+      {
+        key: 'mult_rule',
+        label: '赔率规则',
+        default: 'classic',
+        options: [
+          ['classic', '经典倍数（牛七~牛九×2，牛牛×3，特殊×4~8）'],
+          ['normal', '温柔平倍（有牛×1，牛牛×2，特殊×3）'],
+          ['crazy', '疯狂加倍（牛七~牛九×2~4，牛牛×5，特殊×5~10）'],
+        ],
+      },
+      {
+        key: 'special',
+        label: '特殊牌型',
+        default: 'on',
+        options: [
+          ['on', '开启（五小/炸弹/五花/四花 · 三张为三小/豹子/三花）'],
+          ['off', '关闭（仅比牛牛~没牛）'],
+        ],
+      },
+      {
+        key: 'base',
+        label: '底注',
+        default: '10',
+        options: [
+          ['10', '10'],
+          ['20', '20'],
+          ['50', '50'],
+        ],
+      },
+      {
+        key: 'stack',
+        label: '起始筹码',
+        default: '1000',
+        options: [
+          ['1000', '1000'],
+          ['2000', '2000'],
+          ['5000', '5000'],
+        ],
+      },
+      {
+        key: 'timer',
+        label: '操作倒计时',
+        default: '20',
+        options: [
+          ['20', '20秒'],
+          ['30', '30秒'],
+          ['off', '不限时'],
+        ],
+      },
+    ],
+  },
+  {
     id: 'lianliankan',
     name: '连连看',
     ready: true,
@@ -1397,6 +1477,7 @@ export const ICONS: Record<string, [string, string, string]> = {
   zhajinhua: ['金', '扑克', '#b7950b'],
   blackjack: ['21', '扑克', '#1f618d'],
   texas: ['德', '扑克', '#196f3d'],
+  niuniu: ['牛', '扑克', '#b8860b'],
   guandan: ['掼', '扑克', '#7b241c'],
   xuezhan: ['血', '麻将', '#a93226'],
   tuidao: ['粤', '麻将', '#1e8449'],
@@ -1428,6 +1509,7 @@ const MULTIPLIER_SCORE_GAMES = new Set([
   'zhajinhua',
   'blackjack',
   'texas',
+  'niuniu',
   'xuezhan',
   'tuidao',
   'dazhong',
@@ -1464,7 +1546,7 @@ const INTERNAL_MATCH_LEN_GAMES = new Set([
   'checkers',
 ]);
 
-const MATCH_HANDS_GAMES = new Set(['zhajinhua', 'blackjack', 'texas']);
+const MATCH_HANDS_GAMES = new Set(['zhajinhua', 'blackjack', 'texas', 'niuniu']);
 const BOARD_MATCH_GAMES = new Set(['gomoku', 'xiangqi', 'checkers']);
 const LONG_SERIES_GAMES = new Set(['hearts', 'tuolaji', 'jx27king', 'wintractor']);
 const CHESS_SERIES_GAMES = new Set(['junqi', 'junqi2']);

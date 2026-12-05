@@ -15,6 +15,7 @@ function webglThemeForGame(gameId: string): WebGLSceneTheme {
     case 'texas':
       return 'casino_green';
     case 'zhajinhua':
+    case 'niuniu':
       return 'casino_crimson';
     case 'doudizhu':
     case 'doudizhu4':

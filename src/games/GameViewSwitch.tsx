@@ -12,6 +12,7 @@ import { LlkView, llkStatusText } from './LlkView';
 import { LudoView, ludoStatusText } from './LudoView';
 import { MahjongView, mahjongStatusText } from './MahjongView';
 import { MinesweeperView, minesweeperStatusText } from './MinesweeperView';
+import { NiuniuView, niuniuStatusText } from './NiuniuView';
 import { PdkView, pdkStatusText } from './PdkView';
 import { SolitaireView, solitaireStatusText } from './SolitaireView';
 import { SpiderView, spiderStatusText } from './SpiderView';
@@ -48,6 +49,8 @@ export function getStatusText(
       return bjStatusText(state, seat, names);
     case 'texas':
       return texasStatusText(state, seat, names);
+    case 'niuniu':
+      return niuniuStatusText(state, seat, names);
     case 'xuezhan':
     case 'tuidao':
     case 'dazhong':
@@ -108,6 +111,8 @@ export const GameViewSwitch: React.FC<{
       return <BjView state={state} room={room} mySeat={mySeat} names={names} />;
     case 'texas':
       return <TexasView state={state} room={room} mySeat={mySeat} names={names} />;
+    case 'niuniu':
+      return <NiuniuView state={state} room={room} mySeat={mySeat} names={names} />;
     case 'xuezhan':
     case 'tuidao':
     case 'dazhong':
