@@ -426,8 +426,8 @@ export class BjLogic implements GameLogic {
       if (net > 0) this.winnersList.push(s);
       parts.push(`${this.lbl(s)} ${net >= 0 ? `+${net}` : net}`);
     }
-    const solvent = this.order.some((s) => this.chips[s] >= BJ_BETS[0]);
-    if (this.matchHand >= this.matchHands || !solvent) {
+    const anyBusted = this.order.some((s) => this.chips[s] < BJ_BETS[0]);
+    if (this.matchHand >= this.matchHands || anyBusted) {
       this.over = true;
       this.phase = 'done';
     } else {
@@ -436,8 +436,11 @@ export class BjLogic implements GameLogic {
     }
     const dtxt = this.dealerBj ? '黑杰克' : dbust ? '爆牌' : `${dt}点`;
     this.event = `庄家${dtxt}。结算：${parts.join('，')}`;
-    if (this.over && this.matchHands > 1) {
-      this.event += !solvent ? '｜ 筹码不足，整局结束！' : `｜ 打满${this.matchHands}手，整局结束！`;
+    if (this.over && (this.matchHands > 1 || anyBusted)) {
+      this.event += anyBusted ? '｜ 有玩家筹码输光，整局即刻结束！' : `｜ 打满${this.matchHands}手，整局结束！`;
+    }
+    if (anyBusted) {
+      this._emitCallout('alert', -1, '💥 有玩家筹码输光，整局即刻结束！');
     }
   }
 

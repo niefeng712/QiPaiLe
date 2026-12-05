@@ -437,12 +437,15 @@ export class TexasLogic implements GameLogic {
   }
 
   private _finishHand(): void {
-    const solvent = this.order.filter((s) => this.chips[s] > 0).length;
-    if (this.matchHand >= this.matchHands || solvent < 2) {
+    const anyBusted = this.order.some((s) => this.chips[s] <= 0);
+    if (this.matchHand >= this.matchHands || anyBusted) {
       this.over = true;
       this.phase = 'done';
-      if (this.matchHands > 1) {
-        this.event += solvent < 2 ? '｜ 对手筹码清零，整局结束！' : `｜ 打满${this.matchHands}手，整局结束！`;
+      if (this.matchHands > 1 || anyBusted) {
+        this.event += anyBusted ? '｜ 有玩家筹码清零，整局即刻结束！' : `｜ 打满${this.matchHands}手，整局结束！`;
+      }
+      if (anyBusted && this.winnersList.length > 0) {
+        this._emitCallout('hu', this.winnersList[0], '🏆 有玩家筹码清零，整局即刻结束！');
       }
     } else {
       this.over = false;

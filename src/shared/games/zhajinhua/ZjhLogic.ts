@@ -392,8 +392,8 @@ export class ZjhLogic implements GameLogic {
       this.chips[s] += share + (k === 0 ? rem : 0);
     });
     this.winnersList = [...ws];
-    const solvent = this.order.filter((s) => this.chips[s] >= this.base).length;
-    if (this.matchHand >= this.matchHands || solvent < 2) {
+    const anyBusted = this.order.some((s) => this.chips[s] < this.base);
+    if (this.matchHand >= this.matchHands || anyBusted) {
       this.over = true;
       this.phase = 'done';
     } else {
@@ -403,10 +403,12 @@ export class ZjhLogic implements GameLogic {
     const names = ws.map((s) => this.lbl(s));
     const hName = zjhHandName(this.hands[ws[0]]);
     this.event = `${prefix}${names.join('、')} 赢得底池 ${p}（${hName}）`;
-    if (this.over && this.matchHands > 1) {
-      this.event += solvent < 2 ? '｜ 对手筹码不足，整局结束！' : `｜ 打满${this.matchHands}手，整局结束！`;
+    if (this.over && (this.matchHands > 1 || anyBusted)) {
+      this.event += anyBusted ? '｜ 有玩家筹码输光，整局即刻结束！' : `｜ 打满${this.matchHands}手，整局结束！`;
     }
-    if (prefix !== '' || zjhCategory(zjhKey(this.hands[ws[0]])) >= 3) {
+    if (anyBusted) {
+      this._emitCallout('hu', ws[0], `🏆 ${names.join('、')} 赢底池 ${p} · 有玩家筹码输光，整局结束！`);
+    } else if (prefix !== '' || zjhCategory(zjhKey(this.hands[ws[0]])) >= 3) {
       this._emitCallout('hu', ws[0], `🏆 ${names.join('、')} ${hName} 赢底池 ${p}`);
     }
   }
