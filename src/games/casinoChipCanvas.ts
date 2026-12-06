@@ -164,14 +164,14 @@ export function drawFlyingChips(
       ctx.lineWidth = 1.3;
       ctx.stroke();
 
-      // Dashed inner ring + center medallion
+      // Crisp casino rim ring + center medallion (avoids slow per-chip setLineDash)
       ctx.strokeStyle = rimCol;
-      ctx.lineWidth = 1.2;
-      ctx.setLineDash([2.8, 2.8]);
+      ctx.globalAlpha = 0.72;
+      ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.ellipse(0, 0, r * 0.76, r * 0.54, 0, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
 
       ctx.beginPath();
       ctx.ellipse(0, 0, r * 0.46, r * 0.33, 0, 0, Math.PI * 2);
@@ -233,9 +233,13 @@ export function drawDealerCrownBadge(
   const ry = y;
 
   ctx.save();
-  // Soft warm glow behind badge
-  ctx.shadowColor = opts.provisional ? 'rgba(249, 115, 22, 0.72)' : 'rgba(255, 212, 59, 0.85)';
-  ctx.shadowBlur = 10;
+  // Soft warm aura + crisp drop shadow without expensive Gaussian shadowBlur
+  roundRectPath(ctx, rx - 3, ry - 3, pw + 6, ph + 6, (ph + 6) / 2);
+  ctx.fillStyle = opts.provisional ? 'rgba(249, 115, 22, 0.28)' : 'rgba(255, 212, 59, 0.32)';
+  ctx.fill();
+  roundRectPath(ctx, rx, ry + 1.5, pw, ph, ph / 2);
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+  ctx.fill();
 
   roundRectPath(ctx, rx, ry, pw, ph, ph / 2);
   const bg = ctx.createLinearGradient(rx, ry, rx + pw, ry + ph);
@@ -250,7 +254,6 @@ export function drawDealerCrownBadge(
   ctx.fillStyle = bg;
   ctx.fill();
 
-  ctx.shadowBlur = 0;
   ctx.strokeStyle = opts.provisional ? '#fed7aa' : '#fff9db';
   ctx.lineWidth = 1.6;
   ctx.stroke();

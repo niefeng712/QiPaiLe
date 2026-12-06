@@ -3,12 +3,63 @@ const RATE = 22050;
 type WaveKind = 'sin' | 'sq' | 'tri' | 'noise';
 type Part = [number, number, number, WaveKind];
 
+const SOUND_RECIPES: Record<string, Part[]> = {
+  click: [[900, 0.035, 0.3, 'sq']],
+  card: [
+    [0, 0.045, 0.45, 'noise'],
+    [300, 0.07, 0.45, 'sin'],
+  ],
+  turn: [
+    [660, 0.1, 0.5, 'sin'],
+    [990, 0.18, 0.5, 'sin'],
+  ],
+  win: [
+    [523, 0.11, 0.45, 'tri'],
+    [659, 0.11, 0.45, 'tri'],
+    [784, 0.11, 0.45, 'tri'],
+    [1047, 0.35, 0.5, 'tri'],
+  ],
+  lose: [
+    [440, 0.16, 0.42, 'tri'],
+    [370, 0.16, 0.42, 'tri'],
+    [294, 0.36, 0.42, 'tri'],
+  ],
+  chat: [
+    [1180, 0.05, 0.32, 'sin'],
+    [1560, 0.09, 0.32, 'sin'],
+  ],
+  tick: [[1500, 0.03, 0.25, 'sq']],
+  start: [
+    [392, 0.09, 0.42, 'tri'],
+    [523, 0.09, 0.42, 'tri'],
+    [784, 0.2, 0.42, 'tri'],
+  ],
+  end: [
+    [600, 0.12, 0.38, 'tri'],
+    [600, 0.22, 0.38, 'tri'],
+  ],
+  alert: [
+    [880, 0.08, 0.52, 'tri'],
+    [0, 0.03, 0, 'sin'],
+    [1175, 0.15, 0.55, 'tri'],
+  ],
+  bomb: [
+    [180, 0.08, 0.55, 'sq'],
+    [0, 0.1, 0.55, 'noise'],
+    [110, 0.16, 0.48, 'tri'],
+  ],
+  hu: [
+    [659, 0.08, 0.48, 'tri'],
+    [784, 0.08, 0.48, 'tri'],
+    [1047, 0.24, 0.55, 'tri'],
+  ],
+};
+
 class SfxEngine {
   enabled = true;
   private ctx: AudioContext | null = null;
   private buffers: Record<string, AudioBuffer> = {};
   private lastMs: Record<string, number> = {};
-  private initialized = false;
 
   private ensureCtx(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -20,58 +71,6 @@ class SfxEngine {
     if (this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
-    if (!this.initialized && this.ctx) {
-      this.initialized = true;
-      this.buffers.click = this.make([[900, 0.035, 0.3, 'sq']]);
-      this.buffers.card = this.make([
-        [0, 0.045, 0.45, 'noise'],
-        [300, 0.07, 0.45, 'sin'],
-      ]);
-      this.buffers.turn = this.make([
-        [660, 0.1, 0.5, 'sin'],
-        [990, 0.18, 0.5, 'sin'],
-      ]);
-      this.buffers.win = this.make([
-        [523, 0.11, 0.45, 'tri'],
-        [659, 0.11, 0.45, 'tri'],
-        [784, 0.11, 0.45, 'tri'],
-        [1047, 0.35, 0.5, 'tri'],
-      ]);
-      this.buffers.lose = this.make([
-        [440, 0.16, 0.42, 'tri'],
-        [370, 0.16, 0.42, 'tri'],
-        [294, 0.36, 0.42, 'tri'],
-      ]);
-      this.buffers.chat = this.make([
-        [1180, 0.05, 0.32, 'sin'],
-        [1560, 0.09, 0.32, 'sin'],
-      ]);
-      this.buffers.tick = this.make([[1500, 0.03, 0.25, 'sq']]);
-      this.buffers.start = this.make([
-        [392, 0.09, 0.42, 'tri'],
-        [523, 0.09, 0.42, 'tri'],
-        [784, 0.2, 0.42, 'tri'],
-      ]);
-      this.buffers.end = this.make([
-        [600, 0.12, 0.38, 'tri'],
-        [600, 0.22, 0.38, 'tri'],
-      ]);
-      this.buffers.alert = this.make([
-        [880, 0.08, 0.52, 'tri'],
-        [0, 0.03, 0, 'sin'],
-        [1175, 0.15, 0.55, 'tri'],
-      ]);
-      this.buffers.bomb = this.make([
-        [180, 0.08, 0.55, 'sq'],
-        [0, 0.1, 0.55, 'noise'],
-        [110, 0.16, 0.48, 'tri'],
-      ]);
-      this.buffers.hu = this.make([
-        [659, 0.08, 0.48, 'tri'],
-        [784, 0.08, 0.48, 'tri'],
-        [1047, 0.24, 0.55, 'tri'],
-      ]);
-    }
     return this.ctx;
   }
 
@@ -80,20 +79,7 @@ class SfxEngine {
   }
 
   hasSound(name: string): boolean {
-    return [
-      'click',
-      'card',
-      'turn',
-      'win',
-      'lose',
-      'chat',
-      'tick',
-      'start',
-      'end',
-      'alert',
-      'bomb',
-      'hu',
-    ].includes(name);
+    return Object.prototype.hasOwnProperty.call(SOUND_RECIPES, name);
   }
 
   play(name: string): void {
@@ -103,8 +89,13 @@ class SfxEngine {
     this.lastMs[name] = now;
     const ctx = this.ensureCtx();
     if (!ctx) return;
-    const buf = this.buffers[name];
-    if (!buf) return;
+    let buf = this.buffers[name];
+    if (!buf) {
+      const recipe = SOUND_RECIPES[name];
+      if (!recipe) return;
+      buf = this.make(recipe);
+      this.buffers[name] = buf;
+    }
     const src = ctx.createBufferSource();
     src.buffer = buf;
     const gain = ctx.createGain();

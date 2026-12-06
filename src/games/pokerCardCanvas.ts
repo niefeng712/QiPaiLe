@@ -450,7 +450,7 @@ function drawCenterArtwork(
   drawSuitSymbol(ctx, suit, cx, cy + h * 0.08, Math.min(w * 0.44, h * 0.32), color);
 }
 
-export function drawPokerCard(ctx: CanvasRenderingContext2D, opts: PokerCardDrawOptions): void {
+function drawPokerCardUncached(ctx: CanvasRenderingContext2D, opts: PokerCardDrawOptions): void {
   const { x, y, w, h, rankLabel, suit, isJoker, jokerKind, isLaizi, isTrump, points, selected, highlight, subtle, classic } =
     opts;
 
@@ -463,16 +463,18 @@ export function drawPokerCard(ctx: CanvasRenderingContext2D, opts: PokerCardDraw
   const tint = getSuitTintRgba(suit, opts.isRed);
 
   ctx.save();
-  if (classic) {
-    ctx.shadowColor = selected ? 'rgba(255, 215, 0, 0.72)' : 'rgba(0, 0, 0, 0.36)';
-    ctx.shadowBlur = selected ? 9 : 2.5;
-    ctx.shadowOffsetX = 1;
-    ctx.shadowOffsetY = 1.5;
+  // Crisp layered contact shadow (no expensive Gaussian shadowBlur per frame)
+  if (selected) {
+    roundRectPath(ctx, x - 1.5, y - 1.5, w + 3, h + 3, rx + 1.5);
+    ctx.fillStyle = classic ? 'rgba(255, 215, 0, 0.28)' : 'rgba(255, 204, 0, 0.28)';
+    ctx.fill();
+    roundRectPath(ctx, x + 0.5, y + 3.2, w, h, rx);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+    ctx.fill();
   } else {
-    ctx.shadowColor = selected ? 'rgba(255, 204, 0, 0.6)' : 'rgba(0, 0, 0, 0.38)';
-    ctx.shadowBlur = selected ? 14 : Math.max(5, w * 0.1);
-    ctx.shadowOffsetX = 0.5;
-    ctx.shadowOffsetY = selected ? 5 : 2.5;
+    roundRectPath(ctx, x + 0.8, y + (classic ? 1.8 : 2.6), w, h, rx);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.26)';
+    ctx.fill();
   }
 
   // Subtle 3D cardstock bottom thickness edge on modern parlor cards
@@ -605,7 +607,79 @@ export function drawPokerCard(ctx: CanvasRenderingContext2D, opts: PokerCardDraw
   ctx.restore();
 }
 
-export function drawCardBack(
+interface CardSpriteEntry {
+  canvas: HTMLCanvasElement;
+  cw: number;
+  ch: number;
+  pad: number;
+}
+
+const MAX_CARD_SPRITES = 180;
+const MAX_BACK_SPRITES = 24;
+const cardSpriteCache = new Map<string, CardSpriteEntry>();
+const cardBackCache = new Map<string, CardSpriteEntry>();
+
+export function drawPokerCard(ctx: CanvasRenderingContext2D, opts: PokerCardDrawOptions): void {
+  const { x, y, w, h } = opts;
+  if (typeof document === 'undefined' || w <= 2 || h <= 2) {
+    drawPokerCardUncached(ctx, opts);
+    return;
+  }
+  const m = ctx.getTransform();
+  // Use vertical transform scale so horizontal flip animations (scale(sx, 1)) reuse the same cached sprite
+  const scale = Math.max(0.75, Math.min(2.5, Math.hypot(m.c, m.d) || 1));
+  const qScale = Math.round(scale * 10) / 10;
+  const cw = Math.max(4, Math.round(w * 2) / 2);
+  const ch = Math.max(4, Math.round(h * 2) / 2);
+  const pad = opts.selected ? 6 : 4;
+  const key = [
+    cw,
+    ch,
+    qScale,
+    opts.rankLabel,
+    opts.rankNum,
+    opts.suit,
+    opts.isRed ? 1 : 0,
+    opts.isJoker ? 1 : 0,
+    opts.jokerKind ?? '',
+    opts.isLaizi ? 1 : 0,
+    opts.isTrump ? 1 : 0,
+    opts.points ?? 0,
+    opts.selected ? 1 : 0,
+    opts.highlight ? 1 : 0,
+    opts.subtle ? 1 : 0,
+    opts.classic ? 1 : 0,
+  ].join('|');
+
+  let entry = cardSpriteCache.get(key);
+  if (!entry) {
+    const off = document.createElement('canvas');
+    off.width = Math.max(1, Math.round((cw + pad * 2) * qScale));
+    off.height = Math.max(1, Math.round((ch + pad * 2) * qScale));
+    const octx = off.getContext('2d');
+    if (!octx) {
+      drawPokerCardUncached(ctx, opts);
+      return;
+    }
+    octx.setTransform(qScale, 0, 0, qScale, 0, 0);
+    drawPokerCardUncached(octx, { ...opts, x: pad, y: pad, w: cw, h: ch });
+    if (cardSpriteCache.size >= MAX_CARD_SPRITES) {
+      const oldest = cardSpriteCache.keys().next().value;
+      if (oldest !== undefined) cardSpriteCache.delete(oldest);
+    }
+    entry = { canvas: off, cw, ch, pad };
+    cardSpriteCache.set(key, entry);
+  } else {
+    cardSpriteCache.delete(key);
+    cardSpriteCache.set(key, entry);
+  }
+
+  const padX = (entry.pad * w) / entry.cw;
+  const padY = (entry.pad * h) / entry.ch;
+  ctx.drawImage(entry.canvas, x - padX, y - padY, w + padX * 2, h + padY * 2);
+}
+
+function drawCardBackUncached(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
@@ -616,10 +690,9 @@ export function drawCardBack(
   const isWin = theme === 'win_blue' || theme === 'win_spider';
   const rx = isWin ? Math.max(2.5, Math.min(w * 0.05, 4)) : Math.max(4, Math.min(w * 0.1, 10));
   ctx.save();
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.34)';
-  ctx.shadowBlur = isWin ? 2.5 : Math.max(3.5, w * 0.085);
-  ctx.shadowOffsetX = isWin ? 1 : 0.5;
-  ctx.shadowOffsetY = isWin ? 1.5 : 2;
+  roundRectPath(ctx, x + 0.8, y + (isWin ? 1.8 : 2.4), w, h, rx);
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.26)';
+  ctx.fill();
   if (!isWin && w >= 36) {
     roundRectPath(ctx, x, y + 1.5, w, h, rx);
     ctx.fillStyle = '#c9c1ae';
@@ -628,9 +701,6 @@ export function drawCardBack(
   roundRectPath(ctx, x, y, w, h, rx);
   ctx.fillStyle = isWin ? '#ffffff' : '#f9f6ee';
   ctx.fill();
-  ctx.shadowColor = 'transparent';
-  ctx.shadowOffsetX = 0;
-  ctx.shadowOffsetY = 0;
 
   ctx.strokeStyle = isWin ? '#000000' : 'rgba(0,0,0,0.32)';
   ctx.lineWidth = 1;
@@ -763,4 +833,52 @@ export function drawCardBack(
     ctx.restore();
   }
   ctx.restore();
+}
+
+export function drawCardBack(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  theme: 'blue' | 'crimson' | 'win_blue' | 'win_spider' = 'blue',
+): void {
+  if (typeof document === 'undefined' || w <= 2 || h <= 2) {
+    drawCardBackUncached(ctx, x, y, w, h, theme);
+    return;
+  }
+  const m = ctx.getTransform();
+  const scale = Math.max(0.75, Math.min(2.5, Math.hypot(m.c, m.d) || 1));
+  const qScale = Math.round(scale * 10) / 10;
+  const cw = Math.max(4, Math.round(w * 2) / 2);
+  const ch = Math.max(4, Math.round(h * 2) / 2);
+  const pad = 4;
+  const key = `${cw}|${ch}|${qScale}|${theme}`;
+
+  let entry = cardBackCache.get(key);
+  if (!entry) {
+    const off = document.createElement('canvas');
+    off.width = Math.max(1, Math.round((cw + pad * 2) * qScale));
+    off.height = Math.max(1, Math.round((ch + pad * 2) * qScale));
+    const octx = off.getContext('2d');
+    if (!octx) {
+      drawCardBackUncached(ctx, x, y, w, h, theme);
+      return;
+    }
+    octx.setTransform(qScale, 0, 0, qScale, 0, 0);
+    drawCardBackUncached(octx, pad, pad, cw, ch, theme);
+    if (cardBackCache.size >= MAX_BACK_SPRITES) {
+      const oldest = cardBackCache.keys().next().value;
+      if (oldest !== undefined) cardBackCache.delete(oldest);
+    }
+    entry = { canvas: off, cw, ch, pad };
+    cardBackCache.set(key, entry);
+  } else {
+    cardBackCache.delete(key);
+    cardBackCache.set(key, entry);
+  }
+
+  const padX = (entry.pad * w) / entry.cw;
+  const padY = (entry.pad * h) / entry.ch;
+  ctx.drawImage(entry.canvas, x - padX, y - padY, w + padX * 2, h + padY * 2);
 }

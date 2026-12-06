@@ -47,15 +47,30 @@ export function useScaledHiDpiCanvas(
     scale: 1,
   });
 
+  const scheduleRef = useRef<(() => void) | null>(null);
+  const rectRef = useRef<{ width: number; height: number }>({
+    width: minW || 1200,
+    height: minH || 720,
+  });
+
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     let rafId = 0;
     let cancelled = false;
 
-    const render = () => {
-      if (cancelled) return;
+    const measure = () => {
       const rect = canvas.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        rectRef.current = { width: rect.width, height: rect.height };
+      }
+    };
+    measure();
+
+    const render = () => {
+      rafId = 0;
+      if (cancelled) return;
+      const rect = rectRef.current;
       const vp = computeVirtualViewport(rect.width, rect.height, minW, minH);
       scaleRef.current = vp.scale;
       setViewport((prev) =>
@@ -65,7 +80,7 @@ export function useScaledHiDpiCanvas(
           ? prev
           : vp,
       );
-      const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const targetW = Math.max(1, Math.round(vp.w * dpr));
       const targetH = Math.max(1, Math.round(vp.h * dpr));
       if (canvas.width !== targetW || canvas.height !== targetH) {
@@ -79,26 +94,44 @@ export function useScaledHiDpiCanvas(
       ctx.clearRect(0, 0, vp.vw, vp.vh);
       const keepAnimating = drawRef.current(ctx, vp.vw, vp.vh, performance.now());
       ctx.restore();
-      if (keepAnimating) {
+      if (keepAnimating && !cancelled && rafId === 0) {
         rafId = requestAnimationFrame(render);
       }
     };
 
-    const triggerRedraw = () => {
-      cancelAnimationFrame(rafId);
+    const scheduleRender = () => {
+      if (cancelled || rafId !== 0) return;
       rafId = requestAnimationFrame(render);
     };
-    const observer = new ResizeObserver(triggerRedraw);
+
+    scheduleRef.current = scheduleRender;
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (entry && entry.contentRect.width > 0 && entry.contentRect.height > 0) {
+        rectRef.current = {
+          width: entry.contentRect.width,
+          height: entry.contentRect.height,
+        };
+      } else {
+        measure();
+      }
+      scheduleRender();
+    });
     observer.observe(canvas);
-    rafId = requestAnimationFrame(render);
+    scheduleRender();
 
     return () => {
       cancelled = true;
+      scheduleRef.current = null;
       observer.disconnect();
-      cancelAnimationFrame(rafId);
+      if (rafId !== 0) cancelAnimationFrame(rafId);
     };
+  }, [minW, minH]);
+
+  useEffect(() => {
+    scheduleRef.current?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [...deps, minW, minH]);
+  }, deps);
 
   const toPoint = useCallback(
     (e: { clientX: number; clientY: number; currentTarget: EventTarget & Element }) => {

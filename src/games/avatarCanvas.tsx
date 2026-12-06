@@ -107,7 +107,7 @@ function drawBustShoulders(ctx: CanvasRenderingContext2D, cx: number, cy: number
   ctx.restore();
 }
 
-export function drawCartoonAvatar(
+function drawCartoonAvatarUncached(
   ctx: CanvasRenderingContext2D,
   cx: number,
   cy: number,
@@ -513,8 +513,10 @@ export function drawCartoonAvatar(
     const by = cy - r * 0.72;
     ctx.save();
     if (isBankerBadge) {
-      ctx.shadowColor = opts.badge === '暂' ? 'rgba(249, 115, 22, 0.85)' : 'rgba(255, 212, 59, 0.9)';
-      ctx.shadowBlur = 7;
+      ctx.beginPath();
+      ctx.arc(bx, by, br + 3.5, 0, Math.PI * 2);
+      ctx.fillStyle = opts.badge === '暂' ? 'rgba(249, 115, 22, 0.34)' : 'rgba(255, 212, 59, 0.38)';
+      ctx.fill();
     }
     ctx.beginPath();
     ctx.arc(bx, by, br, 0, Math.PI * 2);
@@ -526,7 +528,6 @@ export function drawCartoonAvatar(
       ctx.fillStyle = '#ef4444';
     }
     ctx.fill();
-    ctx.shadowBlur = 0;
     ctx.strokeStyle = isBankerBadge ? '#fff9db' : '#ffffff';
     ctx.lineWidth = isBankerBadge ? 1.8 : 1.4;
     ctx.stroke();
@@ -541,6 +542,74 @@ export function drawCartoonAvatar(
   }
 
   ctx.restore();
+}
+
+interface AvatarSpriteEntry {
+  canvas: HTMLCanvasElement;
+  half: number;
+  r: number;
+}
+
+const avatarSpriteCache = new Map<string, AvatarSpriteEntry>();
+
+export function drawCartoonAvatar(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  r: number,
+  seed: number,
+  opts: CartoonAvatarOptions = {},
+): void {
+  if (typeof document === 'undefined' || r <= 2) {
+    drawCartoonAvatarUncached(ctx, cx, cy, r, seed, opts);
+    return;
+  }
+  const m = ctx.getTransform();
+  const scale = Math.max(0.75, Math.min(2.5, Math.hypot(m.a, m.b) || 1));
+  const qScale = Math.round(scale * 10) / 10;
+  const qr = Math.max(4, Math.round(r * 2) / 2);
+  const idx = ((Math.trunc(seed) % 8) + 8) % 8;
+  const key = [
+    idx,
+    qr,
+    qScale,
+    opts.active ? 1 : 0,
+    opts.isSelf ? 1 : 0,
+    opts.dimmed ? 1 : 0,
+    opts.winner ? 1 : 0,
+    opts.ringColor ?? '',
+    opts.badge ?? '',
+    opts.mood ?? 'normal',
+  ].join('|');
+
+  let entry = avatarSpriteCache.get(key);
+  if (!entry) {
+    const pad = Math.ceil(Math.max(12, qr * 0.52));
+    const half = qr + pad;
+    const size = half * 2;
+    const off = document.createElement('canvas');
+    off.width = Math.max(1, Math.round(size * qScale));
+    off.height = Math.max(1, Math.round(size * qScale));
+    const octx = off.getContext('2d');
+    if (!octx) {
+      drawCartoonAvatarUncached(ctx, cx, cy, r, seed, opts);
+      return;
+    }
+    octx.setTransform(qScale, 0, 0, qScale, 0, 0);
+    drawCartoonAvatarUncached(octx, half, half, qr, seed, opts);
+    if (avatarSpriteCache.size >= 64) {
+      const oldest = avatarSpriteCache.keys().next().value;
+      if (oldest !== undefined) avatarSpriteCache.delete(oldest);
+    }
+    entry = { canvas: off, half, r: qr };
+    avatarSpriteCache.set(key, entry);
+  } else {
+    avatarSpriteCache.delete(key);
+    avatarSpriteCache.set(key, entry);
+  }
+
+  const drawHalf = (entry.half * r) / entry.r;
+  ctx.drawImage(entry.canvas, cx - drawHalf, cy - drawHalf, drawHalf * 2, drawHalf * 2);
 }
 
 /** Cartoon Blackjack / Casino Dealer Croupier Portrait */

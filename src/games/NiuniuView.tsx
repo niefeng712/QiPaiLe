@@ -92,6 +92,8 @@ export const NiuniuView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
     const mh = Number(state.match_hand ?? 1);
     const rd = Number(state.round ?? 0) * 100 + mh;
     const ps = (state.players as Array<Record<string, unknown>>) ?? [];
+    const targetCnt = Number(state.card_count ?? 5) === 3 ? 3 : 5;
+    const dealSpanMs = Math.max(950, targetCnt * Math.max(ps.length, 2) * 35 + 340);
 
     let dropped = false;
     for (const p of ps) {
@@ -106,7 +108,7 @@ export const NiuniuView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
       animRef.current.handSeen = rd;
       animRef.current.dealMs = now;
       animRef.current.reveal = {};
-      animRef.current.until = Math.max(animRef.current.until, now + 950);
+      animRef.current.until = Math.max(animRef.current.until, now + dealSpanMs);
     }
     if (rd !== chipTrackRef.current.handSeen || dropped) {
       chipTrackRef.current.handSeen = rd;
@@ -122,7 +124,7 @@ export const NiuniuView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
       if (cards.length > 0 && !(revKey in animRef.current.reveal)) {
         animRef.current.reveal[revKey] = now;
         if (shownOrEnd) {
-          animRef.current.until = Math.max(animRef.current.until, now + 480);
+          animRef.current.until = Math.max(animRef.current.until, now + 260 + targetCnt * 65);
         }
       }
 

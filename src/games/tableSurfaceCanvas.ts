@@ -485,7 +485,9 @@ function drawWoodDeskTable(ctx: CanvasRenderingContext2D, w: number, h: number) 
   ctx.restore();
 }
 
-export function drawRealisticTable(
+const tableCache = new Map<string, HTMLCanvasElement>();
+
+function drawRealisticTableUncached(
   ctx: CanvasRenderingContext2D,
   w: number,
   h: number,
@@ -515,4 +517,54 @@ export function drawRealisticTable(
       drawWoodDeskTable(ctx, w, h);
       break;
   }
+}
+
+export function drawRealisticTable(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  theme: TableTheme,
+  opts: TableSurfaceOptions = {},
+): void {
+  if (typeof document === 'undefined' || w <= 0 || h <= 0) {
+    drawRealisticTableUncached(ctx, w, h, theme, opts);
+    return;
+  }
+
+  const m = ctx.getTransform();
+  const scale = Math.max(0.5, Math.min(3, Math.hypot(m.a, m.b) || 1));
+  const qw = Math.round(w * 2) / 2;
+  const qh = Math.round(h * 2) / 2;
+  const qScale = Math.round(scale * 20) / 20;
+  const cxKey = opts.cx !== undefined ? Math.round(opts.cx) : 'd';
+  const cyKey = opts.cy !== undefined ? Math.round(opts.cy) : 'd';
+  const rxKey = opts.rx !== undefined ? Math.round(opts.rx) : 'd';
+  const ryKey = opts.ry !== undefined ? Math.round(opts.ry) : 'd';
+  const key = `${theme}:${qw}:${qh}:${qScale}:${cxKey}:${cyKey}:${rxKey}:${ryKey}`;
+
+  let cached = tableCache.get(key);
+  if (!cached) {
+    const off = document.createElement('canvas');
+    off.width = Math.max(1, Math.round(qw * qScale));
+    off.height = Math.max(1, Math.round(qh * qScale));
+    const octx = off.getContext('2d');
+    if (!octx) {
+      drawRealisticTableUncached(ctx, w, h, theme, opts);
+      return;
+    }
+    octx.setTransform(qScale, 0, 0, qScale, 0, 0);
+    drawRealisticTableUncached(octx, qw, qh, theme, opts);
+    if (tableCache.size >= 4) {
+      const oldest = tableCache.keys().next().value;
+      if (oldest !== undefined) tableCache.delete(oldest);
+    }
+    tableCache.set(key, off);
+    cached = off;
+  } else {
+    // Refresh LRU order
+    tableCache.delete(key);
+    tableCache.set(key, cached);
+  }
+
+  ctx.drawImage(cached, 0, 0, w, h);
 }
