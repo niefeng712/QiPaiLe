@@ -298,13 +298,38 @@ export const DoudizhuView: React.FC<PokerViewProps> = ({ state, room, mySeat, na
       // Bottom cards (地主底牌)
       const bottom = (state.bottom as number[]) ?? [];
       const bc = Number(state.bottom_count ?? 3);
-      const bstep = bc <= 3 ? sw + 8 : sw * 0.62;
+      const lz = Number(state.laizi ?? 0);
+      const bstep =
+        n === 4
+          ? bc <= 3
+            ? sw * 0.85
+            : bc <= 5
+              ? sw * 0.52
+              : sw * 0.4
+          : bc <= 3
+            ? sw + 8
+            : sw * 0.62;
       const bw = bstep * (bc - 1) + sw;
+      const lzW = n === 4 ? sw * 1.32 : sw * 1.5;
+      const lzGap = n === 4 ? 10 : 18;
+      const lzSpan = lz > 0 ? lzGap + lzW : 0;
+      const topGap = 16;
+      const centerMinX = 248;
+      const centerMaxX = w - 248;
+      const topBoxW =
+        n === 4
+          ? Math.max(198, Math.min(310, centerMaxX - centerMinX - (bw + lzSpan + topGap)))
+          : 0;
       let bx = w / 2 - bw / 2;
-      if (n === 4) bx = w / 2 - bw - 12;
+      if (n === 4) {
+        const idealTopW = Math.min(310, Math.max(198, (centerMaxX - centerMinX) * 0.5));
+        const usedTopW = Math.min(topBoxW, idealTopW);
+        const totalSpan = bw + lzSpan + topGap + usedTopW;
+        bx = Math.max(centerMinX, Math.round((w - totalSpan) / 2));
+      }
       const bx0Tray = bx - 8;
       ctx.save();
-      roundRectPath(ctx, bx0Tray, 4, bw + 16, sh + 8, 8);
+      roundRectPath(ctx, bx0Tray, 6, bw + 16, sh + 8, 8);
       ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
       ctx.fill();
       ctx.strokeStyle = 'rgba(255, 224, 102, 0.35)';
@@ -314,17 +339,16 @@ export const DoudizhuView: React.FC<PokerViewProps> = ({ state, room, mySeat, na
       for (let i = 0; i < bc; i++) {
         const rx = bx + i * bstep;
         if (i < bottom.length) {
-          drawCard(ctx, rx, 8, sw, sh, Number(bottom[i]));
+          drawCard(ctx, rx, 10, sw, sh, Number(bottom[i]));
         } else {
-          drawCardBack(ctx, rx, 8, sw, sh, 'blue');
+          drawCardBack(ctx, rx, 10, sw, sh, 'blue');
         }
       }
-      const lz = Number(state.laizi ?? 0);
       if (lz > 0) {
-        const lx = bx + bw + 18;
+        const lx = bx + bw + lzGap;
         ctx.save();
-        roundRectPath(ctx, lx, 8, sw * 1.5, sh, 7);
-        const lg = ctx.createLinearGradient(lx, 8, lx, 8 + sh);
+        roundRectPath(ctx, lx, 10, lzW, sh, 7);
+        const lg = ctx.createLinearGradient(lx, 10, lx, 10 + sh);
         lg.addColorStop(0, '#ffe885');
         lg.addColorStop(1, '#e6a817');
         ctx.fillStyle = lg;
@@ -332,14 +356,14 @@ export const DoudizhuView: React.FC<PokerViewProps> = ({ state, room, mySeat, na
         ctx.strokeStyle = '#9c640c';
         ctx.lineWidth = 1.8;
         ctx.stroke();
-        drawText(ctx, '癞子', lx + sw * 0.75, 8 + sh * 0.34, {
-          size: Math.max(12, sw * 0.3),
+        drawText(ctx, '癞子', lx + lzW * 0.5, 10 + sh * 0.34, {
+          size: Math.max(12, sw * 0.28),
           color: '#5c3300',
           align: 'center',
           bold: true,
         });
-        drawText(ctx, rankText(lz), lx + sw * 0.75, 8 + sh * 0.78, {
-          size: Math.max(18, sw * 0.46),
+        drawText(ctx, rankText(lz), lx + lzW * 0.5, 10 + sh * 0.78, {
+          size: Math.max(18, sw * 0.44),
           color: '#990000',
           align: 'center',
           bold: true,
@@ -427,12 +451,14 @@ export const DoudizhuView: React.FC<PokerViewProps> = ({ state, room, mySeat, na
 
       if (n === 4) {
         const top = (me + 2) % 4;
-        const tx = w / 2 + 10;
+        const tx = Math.round(bx + bw + lzSpan + topGap);
+        const topW = Math.max(198, Math.min(310, centerMaxX - tx));
+        const topY = 12;
         const topActive = top === cur && !state.over && !state.sub_over;
         const topLandlord = top === landlordSeat && landlordSeat >= 0;
         const topProv = top === provLandlord && provLandlord >= 0 && landlordSeat < 0;
         ctx.save();
-        drawLacqueredSeatBox(ctx, tx, 10, 326, 62, {
+        drawLacqueredSeatBox(ctx, tx, topY, topW, 62, {
           active: topActive,
           isSelf: top === mySeat,
           isDealer: topLandlord,
@@ -440,33 +466,35 @@ export const DoudizhuView: React.FC<PokerViewProps> = ({ state, room, mySeat, na
           dealerLabel: topProv ? '⚔ 暂地主' : '👑 地主',
           radius: 12,
         });
-        drawCartoonAvatar(ctx, tx + 28, 41, 18, avatarSeedForSeat(top, nm(names, top)), {
+        drawCartoonAvatar(ctx, tx + 28, topY + 31, 18, avatarSeedForSeat(top, nm(names, top)), {
           active: topActive,
           badge: topLandlord ? '地主' : topProv ? '暂' : undefined,
         });
-        drawText(ctx, nm(names, top) + roleOf(top), tx + 54, 33, {
-          size: 17,
+        drawText(ctx, nm(names, top) + roleOf(top), tx + 54, topY + 23, {
+          size: 16.5,
           color: '#fff',
           bold: true,
-          maxWidth: 262,
+          maxWidth: topW - 64,
         });
         const tcnt = Number(counts[top] ?? 0);
         const topAlert = !state.over && !state.sub_over && tcnt > 0 && tcnt <= 2 ? (tcnt === 1 ? ' 🚨报单' : ' ⚠️剩2张') : '';
-        drawText(ctx, `${tcnt}张${topAlert}  总分${scoreOf(top)}  ${badgesOf(top)}`, tx + 54, 57, {
-          size: 15.5,
+        drawText(ctx, `${tcnt}张${topAlert}  总分${scoreOf(top)}  ${badgesOf(top)}`, tx + 54, topY + 47, {
+          size: 15,
           color: tcnt <= 2 ? '#ff6b6b' : '#ffffff',
-          maxWidth: 262,
+          maxWidth: topW - 64,
         });
         ctx.restore();
 
         const th = visibleHand(top);
-        if (th.length) drawRow(th, bx, sh + 16, sw * 0.6, sh * 0.6, tx + 326 - bx, false);
+        const topRowY = Math.max(sh + 22, topY + 68);
+        if (th.length) drawRow(th, bx, topRowY, sw * 0.58, sh * 0.58, Math.max(180, tx + topW - bx), false);
         if (top < table.length) {
           const entry = table[top];
           const cards = (entry?.cards as number[]) ?? [];
           const tw = sw * 0.62 * Math.max(cards.length - 1, 0) + sw;
           const [fx, fy] = flyOffset(top, 0, -1);
-          drawTableEntry(entry, (w - tw) / 2 + fx, sh + 16 + sh * 0.6 + 30 + fy, false, sw, sh);
+          const topPlayY = topRowY + (th.length ? sh * 0.58 + 18 : 10);
+          drawTableEntry(entry, (w - tw) / 2 + fx, topPlayY + fy, false, sw, sh);
         }
       }
 
@@ -489,29 +517,35 @@ export const DoudizhuView: React.FC<PokerViewProps> = ({ state, room, mySeat, na
 
       const myCount = me < counts.length ? Number(counts[me]) : hand.length;
       const myAlert = !state.over && !state.sub_over && myCount > 0 && myCount <= 2 ? (myCount === 1 ? ' 🚨报单' : ' ⚠️剩2张') : '';
-      const myInfo = `${nm(names, me)}${roleOf(me)}  ${myCount}张${myAlert}  总分${scoreOf(me)}  ${badgesOf(me)}`;
       const meIsLandlord = me === landlordSeat && landlordSeat >= 0;
       const meIsProv = me === provLandlord && provLandlord >= 0 && landlordSeat < 0;
-      drawCartoonAvatar(ctx, 32, h - ch - 40, 16, avatarSeedForSeat(me, nm(names, me)), {
+      const selfMaxW = Math.max(150, Math.round(w / 2 - 285));
+      drawCartoonAvatar(ctx, 32, h - ch - 42, 16, avatarSeedForSeat(me, nm(names, me)), {
         active: cur === me && !state.over && !state.sub_over,
         isSelf: true,
         badge: meIsLandlord ? '地主' : meIsProv ? '暂' : undefined,
       });
       if (meIsLandlord || meIsProv) {
-        drawDealerCrownBadge(ctx, 56, h - ch - 76, {
+        drawDealerCrownBadge(ctx, 56, h - ch - 78, {
           label: meIsProv ? '⚔ 暂地主' : '👑 地主',
           provisional: meIsProv,
           align: 'left',
         });
       }
-      drawText(ctx, myInfo, 56, h - ch - 35, {
-        size: 17.5,
-        color: myCount <= 2 && !state.over && !state.sub_over ? '#ff8080' : cur === me ? '#ffe066' : '#ffffff',
+      drawText(ctx, `${nm(names, me)}${roleOf(me)}`, 56, h - ch - 44, {
+        size: 16,
+        color: cur === me ? '#ffe066' : '#ffffff',
         bold: true,
-        maxWidth: w * 0.5,
+        maxWidth: selfMaxW,
+      });
+      drawText(ctx, `${myCount}张${myAlert}  总分${scoreOf(me)}  ${badgesOf(me)}`, 56, h - ch - 23, {
+        size: 14.5,
+        color: myCount <= 2 && !state.over && !state.sub_over ? '#ff8080' : '#d8e9de',
+        bold: true,
+        maxWidth: selfMaxW,
       });
 
-      // Card counter (记牌器)
+      // Card counter (记牌器) placed neatly above the action bar level on right
       const played = (state.played as number[]) ?? [];
       if (state.counter_on && played.length >= 18 && Number(state.landlord ?? -1) >= 0) {
         const decks = Number(state.decks ?? 1);
@@ -521,14 +555,14 @@ export const DoudizhuView: React.FC<PokerViewProps> = ({ state, room, mySeat, na
           mine[r] = (mine[r] ?? 0) + 1;
         }
         const ranks = [17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3];
-        const cw2 = Math.max(18, Math.min((w * 0.28) / 15, 26));
-        const h2 = 50;
+        const cw2 = Math.max(16, Math.min((w * 0.25) / 15, 24));
+        const h2 = 48;
         const x0 = w - 12 - cw2 * 15;
-        const y0 = h - ch - 102;
+        const y0 = h - ch - 138;
         ctx.save();
-        drawLacqueredSeatBox(ctx, x0 - 6, y0 - 24, cw2 * 15 + 12, h2 + 28, { radius: 8 });
-        drawText(ctx, '记牌器（未出且不在你手里）', x0, y0 - 6, {
-          size: 12,
+        drawLacqueredSeatBox(ctx, x0 - 6, y0 - 22, cw2 * 15 + 12, h2 + 26, { radius: 8 });
+        drawText(ctx, '记牌器（未出且不在你手里）', x0, y0 - 5, {
+          size: 11.5,
           color: '#ffe066',
         });
         for (let i = 0; i < 15; i++) {
@@ -537,9 +571,9 @@ export const DoudizhuView: React.FC<PokerViewProps> = ({ state, room, mySeat, na
           const rest = Math.max(0, tot - Number(played[r] ?? 0) - (mine[r] ?? 0));
           const lab = r === 17 ? '大' : r === 16 ? '小' : rankText(r);
           const cx = x0 + i * cw2 + cw2 / 2;
-          drawText(ctx, lab, cx, y0 + 16, { size: 13, color: 'rgba(255,255,255,0.85)', align: 'center' });
-          drawText(ctx, String(rest), cx, y0 + 40, {
-            size: 18,
+          drawText(ctx, lab, cx, y0 + 15, { size: 12.5, color: 'rgba(255,255,255,0.85)', align: 'center' });
+          drawText(ctx, String(rest), cx, y0 + 38, {
+            size: 17,
             color: rest > 0 ? '#ffe066' : 'rgba(255,255,255,0.3)',
             align: 'center',
             bold: true,
@@ -817,16 +851,16 @@ export const DoudizhuView: React.FC<PokerViewProps> = ({ state, room, mySeat, na
         {showDanger && (
           <div
             className="absolute inset-x-0 flex justify-center pointer-events-none z-10"
-            style={{ bottom: 'calc(min(19%, 134px) + 84px)' }}
+            style={{ bottom: 'calc(min(19%, 134px) + 76px)' }}
           >
-            <div className="px-4 py-1 rounded-lg bg-red-950/95 border border-red-400/75 text-red-100 text-xs md:text-sm font-bold shadow-lg">
+            <div className="max-w-[440px] px-4 py-1 rounded-lg bg-red-950/95 border border-red-400/75 text-red-100 text-xs md:text-sm font-bold shadow-lg truncate">
               {dangerWarn}
             </div>
           </div>
         )}
         {actions.length > 0 && (
           <div
-            className="absolute inset-x-0 flex items-center justify-center gap-3 pointer-events-none"
+            className="absolute inset-x-0 flex flex-wrap items-center justify-center gap-2.5 px-3 pointer-events-none"
             style={{ bottom: state.sub_over ? '42%' : 'calc(min(19%, 134px) + 26px)' }}
           >
             {actions.map((a, idx) => (
@@ -835,7 +869,9 @@ export const DoudizhuView: React.FC<PokerViewProps> = ({ state, room, mySeat, na
                 type="button"
                 disabled={a.disabled}
                 onClick={a.onClick}
-                className={`pointer-events-auto min-w-[116px] h-12 px-5 rounded-xl font-bold text-lg tabular-nums whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                className={`pointer-events-auto ${
+                  actions.length >= 4 ? 'min-w-[92px] h-11 px-4 text-base' : 'min-w-[112px] h-11 px-5 text-lg'
+                } rounded-xl font-bold tabular-nums whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                   a.highlight ? 'qpl-btn-gold' : 'qpl-btn-emerald'
                 }`}
               >

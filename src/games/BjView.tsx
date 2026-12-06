@@ -501,14 +501,14 @@ export const BjView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
           </div>
         )}
         {ruleHint && !state.over && !state.sub_over && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-[68px] flex justify-center px-3 z-10">
-            <div className="px-3.5 py-1 rounded-lg bg-[#091830]/92 border border-[#ffe066]/35 text-[#ffe066] text-xs font-medium shadow-md">
+          <div className="pointer-events-none absolute inset-x-0 bottom-[62px] flex justify-center px-3 z-10">
+            <div className="px-3.5 py-0.5 rounded-lg bg-[#091830]/92 border border-[#ffe066]/35 text-[#ffe066] text-xs font-medium shadow-md">
               💡 {ruleHint}
             </div>
           </div>
         )}
         {actions.length > 0 && (
-          <div className="absolute inset-x-0 bottom-3 flex flex-wrap items-center justify-center gap-3 pointer-events-none">
+          <div className="absolute inset-x-0 bottom-2.5 flex flex-wrap items-center justify-center gap-2.5 px-3 pointer-events-none">
             {actions.map((a, idx) => (
               <button
                 key={idx}
@@ -516,7 +516,9 @@ export const BjView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
                 disabled={a.disabled}
                 title={a.title}
                 onClick={a.onClick}
-                className={`pointer-events-auto min-w-[104px] h-12 px-5 rounded-xl font-bold text-lg tabular-nums whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                className={`pointer-events-auto ${
+                  actions.length >= 4 ? 'min-w-[88px] h-11 px-4 text-base' : 'min-w-[104px] h-11 px-5 text-lg'
+                } rounded-xl font-bold tabular-nums whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                   a.highlight ? 'qpl-btn-gold' : 'qpl-btn-emerald'
                 }`}
               >

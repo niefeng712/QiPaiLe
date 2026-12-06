@@ -355,7 +355,7 @@ export const Jx27KingView: React.FC<PokerViewProps> = ({ state, mySeat, names })
         const right = (me + 1) % 4;
         const top = (me + 2) % 4;
         const left = (me + 3) % 4;
-        drawBox(top, w / 2 - 123, 10);
+        drawBox(top, w / 2 - 123, 14);
         drawBox(left, 14, 152);
         drawBox(right, w - 260, 152);
       }

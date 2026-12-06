@@ -370,10 +370,10 @@ export const MahjongView: React.FC<PokerViewProps> = ({ state, room, mySeat, nam
       const cx = w / 2;
       const cy = (h - th - 96) / 2 + 16;
 
-      drawBox(top, cx - 130, 4, 260);
-      drawMelds(melds[top] ?? [], cx + 138, 8, sw);
+      drawBox(top, cx - 130, 12, 260);
+      drawMelds(melds[top] ?? [], cx + 138, 12, sw);
       if ((reveal[top] ?? []).length) {
-        drawTilesRow(reveal[top], cx + 138, 8 + sw * 1.36 + 6, sw * 0.85, w - cx - 148);
+        drawTilesRow(reveal[top], cx + 138, 12 + sw * 1.36 + 6, sw * 0.85, w - cx - 148);
       }
 
       drawBox(left, 10, 104, 248);

@@ -205,11 +205,11 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
       const meGap = 8;
       const meCardsW = 2 * meSw + meGap;
       const meDockH = Math.max(meBoxH, meSh);
-      const dockY = h - 74 - meDockH;
+      const dockY = h - 98 - meDockH;
 
       const hasTopCenter = n === 2 || n === 4 || n === 6;
-      const bandTop = hasTopCenter ? topY + oppBoxH + 14 : topY + 10;
-      const bandBottom = Math.max(bandTop + oppBoxH * 2 + 12, dockY - 14);
+      const bandTop = hasTopCenter ? topY + oppBoxH + 22 : topY + 14;
+      const bandBottom = Math.max(bandTop + oppBoxH * 2 + 12, dockY - 18);
       const availH = bandBottom - bandTop;
       const sideMargin = Math.round(Math.max(6, (availH - oppBoxH * 2) * 0.16));
       const midY = Math.round((bandTop + bandBottom - oppBoxH) / 2);
@@ -218,14 +218,15 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
 
       const cx = w / 2;
       const cy = Math.round((bandTop + bandBottom) / 2);
-      const rx = Math.max(120, Math.min(w * 0.42, w / 2 - padX - oppBoxW * 0.55));
-      const ry = Math.max(84, (bandBottom - bandTop) * 0.46);
+      const sidePad = n >= 3 ? padX + oppBoxW + 22 : padX + 20;
+      const rx = Math.max(120, Math.min(w * 0.37, w / 2 - sidePad));
+      const ry = Math.max(74, Math.min((bandBottom - bandTop) * 0.44 - 16, h * 0.34));
 
       // Realistic layered casino emerald poker table
       drawRealisticTable(ctx, w, h, 'casino_green', { cx, cy, rx, ry });
 
-      const sideSeatSpan = n >= 3 ? oppTotalW + padX + 26 : 40;
-      const maxBoardW = Math.max(210, w - sideSeatSpan * 2);
+      const sideSeatSpan = n >= 3 ? oppTotalW + padX + 46 : 40;
+      const maxBoardW = Math.max(200, Math.min(w - sideSeatSpan * 2, rx * 1.72));
       const cw = Math.max(38, Math.min(w / 14, h * 0.135, 80, (maxBoardW - 36) / 5));
       const ch = cw * 1.4;
       const board = (state.board as number[]) ?? [];
@@ -415,11 +416,11 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
           let bpx = cx;
           let bpy = cy;
           if (seatSide === 'bottom') {
-            bpx = cx - 18;
-            bpy = Math.min(dockY, boxY) - 16;
+            bpx = Math.max(cx - rx + 42, Math.round(boxX + 36));
+            bpy = Math.round(cy + ry - 18);
           } else if (seatSide === 'top') {
             bpx = cx - 18;
-            bpy = boxY + boxH + 18;
+            bpy = Math.round(cy - ry + 16);
           } else if (seatSide === 'left') {
             bpx = cardX0 + cardsW + 20;
             bpy = boxY + boxH / 2;
@@ -610,6 +611,9 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
     }
   };
 
+  const playerCount = ((state.players as Array<unknown>) ?? []).length;
+  const hasTopCenterSeat = playerCount === 2 || playerCount === 4 || playerCount === 6;
+
   return (
     <div className="relative w-full h-full select-none overflow-hidden">
       <canvas
@@ -619,7 +623,13 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
       />
       <ScaledOverlay viewport={viewport}>
         {callout && (
-          <div className="pointer-events-none absolute top-3 inset-x-0 flex justify-center z-20 px-4">
+          <div
+            className={
+              hasTopCenterSeat
+                ? 'pointer-events-none absolute top-3 right-3 z-20 max-w-[330px]'
+                : 'pointer-events-none absolute top-3 inset-x-0 flex justify-center z-20 px-4'
+            }
+          >
             <div
               className={`px-4 py-1.5 rounded-xl font-bold text-sm shadow-lg border ${
                 callout.kind === 'danger'
@@ -632,25 +642,29 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
           </div>
         )}
         {(myHandName || blindHint) && !state.over && !state.sub_over && (
-          <div className="pointer-events-none absolute bottom-4 left-4 z-10 px-3 py-1 rounded-lg bg-[#091830]/92 border border-[#ffe066]/45 text-[#ffe066] text-xs sm:text-sm font-bold shadow">
+          <div className="pointer-events-none absolute bottom-3.5 left-3.5 z-10 max-w-[168px] truncate px-2.5 py-1 rounded-lg bg-[#091830]/92 border border-[#ffe066]/45 text-[#ffe066] text-xs sm:text-sm font-bold shadow">
             {myHandName ? `当前牌型：${myHandName}` : '闷牌中（点击「看牌」翻开底牌）'}
           </div>
         )}
         {ruleHint && !state.over && !state.sub_over && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-[68px] flex justify-center px-3 z-10">
+          <div className="pointer-events-none absolute inset-x-0 bottom-[62px] flex justify-center px-3 z-10">
             <div className="px-3.5 py-1 rounded-lg bg-[#091830]/92 border border-[#ffe066]/35 text-[#ffe066] text-xs font-medium shadow">
               💡 {ruleHint}
             </div>
           </div>
         )}
         {actions.length > 0 && (
-          <div className="absolute inset-x-0 bottom-3 flex flex-wrap items-center justify-center gap-3 pointer-events-none">
+          <div className="absolute inset-x-0 bottom-3 flex flex-wrap items-center justify-center gap-2.5 pointer-events-none">
             {actions.map((a, idx) => (
               <button
                 key={idx}
                 type="button"
                 onClick={a.onClick}
-                className={`pointer-events-auto min-w-[116px] h-12 px-5 rounded-xl font-bold text-lg tabular-nums whitespace-nowrap cursor-pointer ${
+                className={`pointer-events-auto whitespace-nowrap cursor-pointer tabular-nums rounded-xl font-bold ${
+                  actions.length >= 4
+                    ? 'min-w-[96px] h-11 px-4 text-base'
+                    : 'min-w-[116px] h-12 px-5 text-lg'
+                } ${
                   a.highlight ? 'qpl-btn-gold' : 'qpl-btn-emerald'
                 }`}
               >

@@ -40,10 +40,10 @@ export function getBlackjackTableGeom(w: number, h: number): BlackjackTableGeom 
   const dealerCardH = dealerCardW * 1.4;
   const dealerY = 48;
 
-  // Compact rail-mounted player nameplates sit neatly above bottom action dock (dock uses ~62px)
+  // Compact rail-mounted player nameplates sit neatly above rule_hint + bottom action dock
   const railHeight = h < 560 ? 52 : 58;
-  const railBottom = h - 74;
-  const railTop = Math.max(220, railBottom - railHeight);
+  const railBottom = h - 94;
+  const railTop = Math.max(210, railBottom - railHeight);
 
   const dealerBottom = dealerY + dealerCardH + 26;
   const ruleTextY = Math.round(dealerBottom + Math.max(22, (railTop - dealerBottom) * 0.11));

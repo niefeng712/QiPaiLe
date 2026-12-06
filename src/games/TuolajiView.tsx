@@ -290,7 +290,7 @@ export const TuolajiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) 
       const right = (me + 1) % 4;
       const top = (me + 2) % 4;
       const left = (me + 3) % 4;
-      drawBox(top, w / 2 - 125, 10);
+      drawBox(top, w / 2 - 125, 14);
       drawBox(left, 14, 152);
       drawBox(right, w - 264, 152);
 

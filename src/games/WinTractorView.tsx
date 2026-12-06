@@ -203,7 +203,7 @@ export const WinTractorView: React.FC<PokerViewProps> = ({ state, mySeat, names 
       const right = (me + 1) % 4;
       const top = (me + 2) % 4;
       const left = (me + 3) % 4;
-      drawWinBox(top, w / 2 - boxW / 2, 10);
+      drawWinBox(top, w / 2 - boxW / 2, 16);
       drawWinBox(left, 12, 16);
       drawWinBox(right, w - boxW - 12, 16);
 
@@ -256,7 +256,7 @@ export const WinTractorView: React.FC<PokerViewProps> = ({ state, mySeat, names 
           py = midY - sh / 2;
         } else if (rel === 2) {
           px = (w - tw) / 2;
-          py = 104;
+          py = 118;
         } else {
           px = 236;
           py = midY - sh / 2;
@@ -272,8 +272,8 @@ export const WinTractorView: React.FC<PokerViewProps> = ({ state, mySeat, names 
 
       const bottom = (state.bottom as number[]) ?? [];
       if (bottom.length > 0 && !state.over && !state.sub_over) {
-        drawText(ctx, '扣底牌：', 12, 112, { size: 13, color: '#ffffff' });
-        drawRow(bottom, 12, 122, sw * 0.56, sh * 0.56);
+        drawText(ctx, '扣底牌：', 12, 126, { size: 13, color: '#ffffff' });
+        drawRow(bottom, 12, 134, sw * 0.56, sh * 0.56);
       }
 
       if (state.over || state.sub_over) {

@@ -1693,15 +1693,18 @@ export function App() {
                 mode="overlay"
                 className="absolute inset-0 w-full h-full z-20 pointer-events-none"
               />
-              {gameOver && seriesSubOver && (
+              {gameOver && seriesSubOver && (() => {
+                const gidNow = String(snap.state.game_id ?? snap.room.game_id);
+                const posCls = ['solitaire', 'spider', 'freecell', 'minesweeper', 'wintractor'].includes(gidNow)
+                  ? 'top-11'
+                  : ['texas', 'niuniu', 'zjh', 'blackjack'].includes(gidNow)
+                    ? 'bottom-3'
+                    : ['doudizhu', 'paodekuai', 'mahjong', 'tuolaji', 'jx27king', 'hearts'].includes(gidNow)
+                      ? 'bottom-[40%]'
+                      : 'top-3';
+                return (
                 <div
-                  className={`qpl-callout absolute left-1/2 -translate-x-1/2 z-30 flex items-center gap-3 rounded-xl px-4 py-2 ${
-                    ['solitaire', 'spider', 'freecell', 'minesweeper', 'wintractor'].includes(
-                      String(snap.state.game_id ?? snap.room.game_id),
-                    )
-                      ? 'top-11'
-                      : 'top-3'
-                  }`}
+                  className={`qpl-callout absolute left-1/2 -translate-x-1/2 z-30 flex items-center gap-3 rounded-xl px-4 py-2 ${posCls}`}
                 >
                   <span className="text-sm md:text-base font-bold text-[#ffe066] whitespace-nowrap tabular-nums">
                     第 {seriesRound}/{seriesTotal} 局结束
@@ -1723,7 +1726,8 @@ export function App() {
                     </span>
                   )}
                 </div>
-              )}
+                );
+              })()}
             </div>
           )}
         </div>

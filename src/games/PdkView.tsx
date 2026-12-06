@@ -278,14 +278,22 @@ export const PdkView: React.FC<PokerViewProps> = ({ state, room, mySeat, names }
       }
 
       const selfAlert = !state.over && !state.sub_over && hand.length > 0 && hand.length <= 2 ? (hand.length === 1 ? ' 🚨报单' : ' ⚠️剩2张') : '';
-      drawCartoonAvatar(ctx, 32, h - ch - 40, 16, avatarSeedForSeat(me, nm(names, me)), {
+      const selfMaxW = Math.max(140, Math.round(w / 2 - 268));
+      drawCartoonAvatar(ctx, 32, h - ch - 42, 16, avatarSeedForSeat(me, nm(names, me)), {
         active: cur === me && !state.over && !state.sub_over,
         isSelf: true,
       });
-      drawText(ctx, `${nm(names, me)}  ${hand.length}张${selfAlert}  总分${scoreOf(me)}`, 56, h - ch - 35, {
-        size: 18,
-        color: hand.length <= 2 && !state.over && !state.sub_over ? '#ff8080' : cur === me ? '#ffe066' : '#ffffff',
+      drawText(ctx, nm(names, me), 56, h - ch - 44, {
+        size: 16,
+        color: cur === me ? '#ffe066' : '#ffffff',
         bold: true,
+        maxWidth: selfMaxW,
+      });
+      drawText(ctx, `${hand.length}张${selfAlert}  总分${scoreOf(me)}`, 56, h - ch - 23, {
+        size: 14.5,
+        color: hand.length <= 2 && !state.over && !state.sub_over ? '#ff8080' : '#d8e9de',
+        bold: true,
+        maxWidth: selfMaxW,
       });
 
       const n = hand.length;
@@ -475,7 +483,7 @@ export const PdkView: React.FC<PokerViewProps> = ({ state, room, mySeat, names }
         {mine && (nextSingleWarn || (!state.lead && (state.must ?? true))) && (
           <div
             className="absolute inset-x-0 flex justify-center pointer-events-none z-10"
-            style={{ bottom: 'calc(min(19%, 134px) + 84px)' }}
+            style={{ bottom: 'calc(min(19%, 134px) + 76px)' }}
           >
             <div
               className={`px-4 py-1 rounded-lg text-xs md:text-sm font-bold shadow-lg border ${
@@ -492,7 +500,7 @@ export const PdkView: React.FC<PokerViewProps> = ({ state, room, mySeat, names }
         )}
         {mine && (
           <div
-            className="absolute inset-x-0 flex items-center justify-center gap-3 pointer-events-none"
+            className="absolute inset-x-0 flex items-center justify-center gap-2.5 px-3 pointer-events-none"
             style={{ bottom: 'calc(min(19%, 134px) + 26px)' }}
           >
             <button
@@ -502,21 +510,21 @@ export const PdkView: React.FC<PokerViewProps> = ({ state, room, mySeat, names }
                 setSelected(new Set());
                 Net.sendAction({ type: 'pass' });
               }}
-              className="pointer-events-auto qpl-btn-emerald min-w-[112px] h-12 px-4 rounded-xl font-bold text-lg cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+              className="pointer-events-auto qpl-btn-emerald min-w-[96px] h-11 px-4 rounded-xl font-bold text-base cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
             >
               要不起
             </button>
             <button
               type="button"
               onClick={() => setSelected(new Set())}
-              className="pointer-events-auto qpl-btn-navy min-w-[100px] h-12 px-4 rounded-xl font-bold text-lg cursor-pointer"
+              className="pointer-events-auto qpl-btn-navy min-w-[88px] h-11 px-4 rounded-xl font-bold text-base cursor-pointer"
             >
               重选
             </button>
             <button
               type="button"
               onClick={runHint}
-              className="pointer-events-auto qpl-btn-emerald min-w-[100px] h-12 px-4 rounded-xl font-bold text-lg cursor-pointer"
+              className="pointer-events-auto qpl-btn-emerald min-w-[88px] h-11 px-4 rounded-xl font-bold text-base cursor-pointer"
             >
               提示
             </button>
