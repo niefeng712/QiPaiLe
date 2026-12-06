@@ -3,7 +3,7 @@ import { Net } from '../net/NetClient';
 import { BJ_RANK_TXT, bjRank, bjSuit } from '../shared/games/blackjack/BjLogic';
 import type { PokerViewProps } from './DoudizhuView';
 import { avatarSeedForSeat, drawCartoonAvatar, drawDealerAvatar } from './avatarCanvas';
-import { drawLacqueredSeatBox, drawStackedCasinoChips } from './casinoChipCanvas';
+import { type ChipFlight, drawDealerCrownBadge, drawFlyingChips, drawLacqueredSeatBox, drawStackedCasinoChips } from './casinoChipCanvas';
 import { drawCardBack, drawPokerCard, roundRectPath, type SuitIndex } from './pokerCardCanvas';
 import { drawRealisticTable, getBlackjackTableGeom } from './tableSurfaceCanvas';
 import { drawText, ScaledOverlay, useScaledHiDpiCanvas } from './useCanvas';
@@ -53,6 +53,12 @@ export const BjView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
     cardMs: {},
     until: 0,
   });
+  const chipTrackRef = useRef<{
+    handSeen: number;
+    bets: Record<number, number>;
+    seedSeq: number;
+    flights: Array<{ seat: number; amount: number; startMs: number; duration: number; seed: number }>;
+  }>({ handSeen: -1, bets: {}, seedSeq: 1, flights: [] });
 
   useEffect(() => {
     const co = state.callout as { seq?: number; kind?: string; text?: string } | null | undefined;
@@ -79,12 +85,32 @@ export const BjView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
       }
     }
     const ps = (state.players as Array<Record<string, unknown>>) ?? [];
+    const mh = Number(state.match_hand ?? 1);
+    const betSumOf = (pObj: Record<string, unknown>) => {
+      const hs = (pObj.hands as Array<Record<string, unknown>>) ?? [];
+      if (hs.length > 0) return hs.reduce((acc, hObj) => acc + Number(hObj.bet ?? 0), 0);
+      return pObj.has_bet ? Number(pObj.bet ?? 0) : 0;
+    };
+    let dropped = false;
     for (const p of ps) {
+      const s = Number(p.seat);
+      if (betSumOf(p) < (chipTrackRef.current.bets[s] ?? 0)) {
+        dropped = true;
+        break;
+      }
+    }
+    if (mh !== chipTrackRef.current.handSeen || dropped) {
+      chipTrackRef.current.handSeen = mh;
+      chipTrackRef.current.bets = {};
+    }
+
+    for (const p of ps) {
+      const seatKey = Number(p.seat);
       const hs = (p.hands as Array<Record<string, unknown>>) ?? [];
       for (let hk = 0; hk < hs.length; hk++) {
         const cards = (hs[hk].cards as number[]) ?? [];
         for (let i = 0; i < cards.length; i++) {
-          const key2 = `${Number(p.seat)}:${hk}:${i}`;
+          const key2 = `${seatKey}:${hk}:${i}`;
           if (animRef.current.seen[key2] !== Number(cards[i])) {
             animRef.current.seen[key2] = Number(cards[i]);
             animRef.current.cardMs[key2] = now + order * 110;
@@ -92,7 +118,21 @@ export const BjView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
           }
         }
       }
+      const bNow = betSumOf(p);
+      const prevB = chipTrackRef.current.bets[seatKey] ?? 0;
+      if (bNow > prevB) {
+        chipTrackRef.current.flights.push({
+          seat: seatKey,
+          amount: bNow - prevB,
+          startMs: now,
+          duration: 440,
+          seed: chipTrackRef.current.seedSeq++,
+        });
+        animRef.current.until = Math.max(animRef.current.until, now + 760);
+      }
+      chipTrackRef.current.bets[seatKey] = bNow;
     }
+    chipTrackRef.current.flights = chipTrackRef.current.flights.filter((f) => now - f.startMs < 920);
     if (order > 0) {
       animRef.current.until = Math.max(animRef.current.until, now + 260 + order * 110);
     }
@@ -128,18 +168,12 @@ export const BjView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
       const dStep = cw * 0.78;
       const dx = g.cx - (Math.max(d.length - 1, 0) * dStep + cw) / 2;
 
-      // Dealer header with cartoon croupier avatar
+      // Dealer header with cartoon croupier avatar and prominent crown plaque
       const dt = Number(state.dealer_total ?? 0);
       const dealerEnded = Boolean(state.over || state.sub_over);
       const dealerMood: 'normal' | 'happy' | 'sad' = dt > 21 ? 'sad' : dealerEnded && dt >= 20 ? 'happy' : 'normal';
-      drawDealerAvatar(ctx, g.cx - 34, 24, 17, { active: !dealerEnded && Number(state.current_seat ?? -1) < 0, mood: dealerMood });
-      drawText(ctx, '庄家', g.cx - 8, 25, {
-        size: 19,
-        color: '#ffe8a3',
-        align: 'left',
-        baseline: 'middle',
-        bold: true,
-      });
+      drawDealerAvatar(ctx, g.cx - 46, 24, 17, { active: !dealerEnded && Number(state.current_seat ?? -1) < 0, mood: dealerMood });
+      drawDealerCrownBadge(ctx, g.cx - 20, 13, { label: '👑 庄家', align: 'left' });
 
       // Decorative card shoe beside dealer on wider tables
       if (w >= 560) {
@@ -212,6 +246,7 @@ export const BjView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
       const x0 = (w - (bw + seatGap) * n + seatGap) / 2;
       const cur = Number(state.current_seat ?? -1);
       const availCardH = Math.max(88, g.cardZoneBottom - g.cardZoneTop);
+      const seatTargets: Record<number, { fromX: number; fromY: number; toX: number; toY: number }> = {};
 
       for (let k = 0; k < ps.length; k++) {
         const p = ps[k];
@@ -373,9 +408,29 @@ export const BjView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
           bold: true,
           maxWidth: maxTw,
         });
+        seatTargets[s] = {
+          fromX: seatCx,
+          fromY: railY + railH / 2,
+          toX: seatCx,
+          toY: Math.round((zoneTop + g.cardZoneBottom) / 2) - 7,
+        };
         ctx.restore();
       }
-      return now < animRef.current.until;
+      const flights: ChipFlight[] = chipTrackRef.current.flights.map((f) => {
+        const tgt = seatTargets[f.seat] ?? { fromX: g.cx, fromY: g.railTop + 20, toX: g.cx, toY: g.cardZoneBottom - 36 };
+        return {
+          fromX: tgt.fromX,
+          fromY: tgt.fromY,
+          toX: tgt.toX,
+          toY: tgt.toY,
+          amount: f.amount,
+          startMs: f.startMs,
+          duration: f.duration,
+          seed: f.seed,
+        };
+      });
+      const chipsFlying = drawFlyingChips(ctx, flights, now);
+      return chipsFlying || now < animRef.current.until;
     },
     [state, mySeat, names],
     { minW: 920, minH: 540 },

@@ -12,7 +12,7 @@ import {
 } from '../shared/games/doudizhu/DdzRules';
 import type { RoomData } from '../shared/types';
 import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
-import { drawLacqueredSeatBox } from './casinoChipCanvas';
+import { drawDealerCrownBadge, drawLacqueredSeatBox } from './casinoChipCanvas';
 import { drawCardBack, drawPokerCard, roundRectPath, type SuitIndex } from './pokerCardCanvas';
 import { drawRealisticTable } from './tableSurfaceCanvas';
 import { drawText, ScaledOverlay, useScaledHiDpiCanvas } from './useCanvas';
@@ -78,6 +78,14 @@ export function doudizhuStatusText(
     }
     const w3 = mine ? '轮到你叫地主' : `等待 ${nm(names, cur)} 叫地主…`;
     return `${w3} ｜ 当前最高：${Number(s.bid_best ?? 0)}分 ｜ ${ev}`;
+  }
+  if (ph === 'counter_rob') {
+    const prov = Number(s.provisional_landlord ?? -1);
+    const fee = Number(s.counter_fee ?? 3);
+    const wCr = mine
+      ? `轮到你表态反抢地主：赔${fee}分给 ${nm(names, prov)} 且倍数×4！`
+      : `等待 ${nm(names, cur)} 选择是否反抢地主…`;
+    return `${wCr} ｜ 当前倍数 ×${Number(s.mult ?? 1)} ｜ ${ev}`;
   }
   if (ph === 'lming') {
     const w4 = mine ? '你当地主了，要不要明牌？倍数×2' : '等待地主选择是否明牌…';
@@ -217,8 +225,10 @@ export const DoudizhuView: React.FC<PokerViewProps> = ({ state, room, mySeat, na
       const scoreOf = (i: number) => Number(room.scores[String(i)] ?? 0);
       const roleOf = (s: number) => {
         const ll = Number(state.landlord ?? -1);
-        if (ll < 0) return '';
-        return s === ll ? '【地主】' : '【农民】';
+        if (ll >= 0) return s === ll ? '【地主】' : '【农民】';
+        const prov = Number(state.provisional_landlord ?? -1);
+        if (prov >= 0 && s === prov) return '【暂地主】';
+        return '';
       };
       const badgesOf = (s: number) => {
         const parts: string[] = [];
@@ -337,19 +347,26 @@ export const DoudizhuView: React.FC<PokerViewProps> = ({ state, room, mySeat, na
         ctx.restore();
       }
 
+      const landlordSeat = Number(state.landlord ?? -1);
+      const provLandlord = Number(state.provisional_landlord ?? -1);
+
       const drawPlayerBox = (s: number, px: number, py: number) => {
         const isActive = s === cur && !state.over && !state.sub_over;
-        const isLandlord = s === Number(state.landlord ?? -1);
+        const isLandlord = s === landlordSeat && landlordSeat >= 0;
+        const isProv = s === provLandlord && provLandlord >= 0 && landlordSeat < 0;
         ctx.save();
         drawLacqueredSeatBox(ctx, px, py, 224, 136, {
           active: isActive,
           isSelf: s === mySeat,
+          isDealer: isLandlord,
+          isProvisionalDealer: isProv,
+          dealerLabel: isProv ? '⚔ 暂地主' : '👑 地主',
           radius: 12,
         });
 
         drawCartoonAvatar(ctx, px + 29, py + 28, 19, avatarSeedForSeat(s, nm(names, s)), {
           active: isActive,
-          badge: isLandlord ? '地主' : undefined,
+          badge: isLandlord ? '地主' : isProv ? '暂' : undefined,
         });
 
         drawText(ctx, nm(names, s) + roleOf(s), px + 56, py + 31, {
@@ -412,15 +429,20 @@ export const DoudizhuView: React.FC<PokerViewProps> = ({ state, room, mySeat, na
         const top = (me + 2) % 4;
         const tx = w / 2 + 10;
         const topActive = top === cur && !state.over && !state.sub_over;
+        const topLandlord = top === landlordSeat && landlordSeat >= 0;
+        const topProv = top === provLandlord && provLandlord >= 0 && landlordSeat < 0;
         ctx.save();
         drawLacqueredSeatBox(ctx, tx, 10, 326, 62, {
           active: topActive,
           isSelf: top === mySeat,
+          isDealer: topLandlord,
+          isProvisionalDealer: topProv,
+          dealerLabel: topProv ? '⚔ 暂地主' : '👑 地主',
           radius: 12,
         });
         drawCartoonAvatar(ctx, tx + 28, 41, 18, avatarSeedForSeat(top, nm(names, top)), {
           active: topActive,
-          badge: top === Number(state.landlord ?? -1) ? '地主' : undefined,
+          badge: topLandlord ? '地主' : topProv ? '暂' : undefined,
         });
         drawText(ctx, nm(names, top) + roleOf(top), tx + 54, 33, {
           size: 17,
@@ -468,11 +490,20 @@ export const DoudizhuView: React.FC<PokerViewProps> = ({ state, room, mySeat, na
       const myCount = me < counts.length ? Number(counts[me]) : hand.length;
       const myAlert = !state.over && !state.sub_over && myCount > 0 && myCount <= 2 ? (myCount === 1 ? ' 🚨报单' : ' ⚠️剩2张') : '';
       const myInfo = `${nm(names, me)}${roleOf(me)}  ${myCount}张${myAlert}  总分${scoreOf(me)}  ${badgesOf(me)}`;
+      const meIsLandlord = me === landlordSeat && landlordSeat >= 0;
+      const meIsProv = me === provLandlord && provLandlord >= 0 && landlordSeat < 0;
       drawCartoonAvatar(ctx, 32, h - ch - 40, 16, avatarSeedForSeat(me, nm(names, me)), {
         active: cur === me && !state.over && !state.sub_over,
         isSelf: true,
-        badge: me === Number(state.landlord ?? -1) ? '地主' : undefined,
+        badge: meIsLandlord ? '地主' : meIsProv ? '暂' : undefined,
       });
+      if (meIsLandlord || meIsProv) {
+        drawDealerCrownBadge(ctx, 56, h - ch - 76, {
+          label: meIsProv ? '⚔ 暂地主' : '👑 地主',
+          provisional: meIsProv,
+          align: 'left',
+        });
+      }
       drawText(ctx, myInfo, 56, h - ch - 35, {
         size: 17.5,
         color: myCount <= 2 && !state.over && !state.sub_over ? '#ff8080' : cur === me ? '#ffe066' : '#ffffff',
@@ -708,6 +739,14 @@ export const DoudizhuView: React.FC<PokerViewProps> = ({ state, room, mySeat, na
           });
         }
       }
+    } else if (ph === 'counter_rob') {
+      const fee = Number(state.counter_fee ?? 3);
+      out.push({ label: '不反抢', onClick: () => Net.sendAction({ type: 'counter_rob', yes: false }) });
+      out.push({
+        label: `⚡ 反抢地主 ×4（赔${fee}分）`,
+        highlight: true,
+        onClick: () => Net.sendAction({ type: 'counter_rob', yes: true }),
+      });
     } else if (ph === 'double') {
       out.push({ label: '不加倍', onClick: () => Net.sendAction({ type: 'double', x: 1 }) });
       out.push({ label: '加倍 ×2', onClick: () => Net.sendAction({ type: 'double', x: 2 }) });

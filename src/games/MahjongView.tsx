@@ -15,7 +15,7 @@ import {
 } from '../shared/games/mahjong/MjRules';
 import type { PokerViewProps } from './DoudizhuView';
 import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
-import { drawLacqueredSeatBox } from './casinoChipCanvas';
+import { drawDealerCrownBadge, drawLacqueredSeatBox } from './casinoChipCanvas';
 import { drawMahjongBack, drawMahjongTile } from './mahjongTileCanvas';
 import { roundRectPath } from './pokerCardCanvas';
 import { drawRealisticTable } from './tableSurfaceCanvas';
@@ -313,6 +313,8 @@ export const MahjongView: React.FC<PokerViewProps> = ({ state, room, mySeat, nam
         drawLacqueredSeatBox(ctx, px, py, wbox, 92, {
           active: isActive,
           isSelf: s === mySeat,
+          isDealer: s === dealerSeat && dealerSeat >= 0,
+          dealerLabel: lianZhuang > 0 ? `👑 庄·连${lianZhuang}` : '👑 庄家',
           radius: 12,
         });
         if (wObj) {
@@ -529,6 +531,12 @@ export const MahjongView: React.FC<PokerViewProps> = ({ state, room, mySeat, nam
         winner: Boolean(mw),
         badge: me === dealerSeat ? '庄' : undefined,
       });
+      if (me === dealerSeat && dealerSeat >= 0) {
+        drawDealerCrownBadge(ctx, 54, h - th - 71, {
+          label: lianZhuang > 0 ? `👑 庄·连${lianZhuang}` : '👑 庄家',
+          align: 'left',
+        });
+      }
       drawText(ctx, info, 54, h - th - 30, {
         size: 17.5,
         color: cur === me ? '#ffe066' : '#ffffff',

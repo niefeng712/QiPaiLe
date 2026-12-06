@@ -84,10 +84,19 @@ export class ZjhLogic implements GameLogic {
   maxRounds = 10;
   matchHands = 5;
   matchHand = 1;
-  phase = 'play';
+  phase: 'rob' | 'counter_rob' | 'play' | 'round_end' | 'done' = 'play';
   special235 = true;
   firstNoCompare = true;
+  robDealerOn = true;
+  counterRobOn = true;
   dealerI = 0;
+  provisionalDealer = -1;
+  robMult = 1;
+  robOrder: number[] = [];
+  robChoices: Record<number, number> = {};
+  counterQueue: number[] = [];
+  counterRobs = 0;
+  counterDeltas: Record<number, number> = {};
   hands: Record<number, number[]> = {};
   seen: Record<number, boolean> = {};
   folded: Record<number, boolean> = {};
@@ -129,6 +138,8 @@ export class ZjhLogic implements GameLogic {
     this.maxRounds = Number.isFinite(mr) && mr > 0 ? mr : 10;
     this.special235 = String(this.rules.s235 ?? 'on') === 'on';
     this.firstNoCompare = String(this.rules.first ?? 'on') === 'on';
+    this.robDealerOn = String(this.rules.rob_dealer ?? 'on') !== 'off';
+    this.counterRobOn = String(this.rules.counter_rob ?? 'on') !== 'off';
     this.order = seatList.map((s) => Number(s)).sort((a, b) => a - b);
     const carry = (this.rules._carry as Record<string, unknown>) || {};
     const cc = (carry.chips as Record<string, number>) || {};
@@ -188,13 +199,113 @@ export class ZjhLogic implements GameLogic {
     }
     this.stake = this.base;
     this.compares = [];
-    this.phase = 'play';
     this.over = false;
     this.winnersList = [];
     this.callout = null;
-    this.turnI = (this.dealerI + 1) % this.order.length;
+    this.robChoices = {};
+    this.provisionalDealer = -1;
+    this.counterQueue = [];
+    this.counterRobs = 0;
+    this.counterDeltas = {};
+    this.robMult = 1;
+
+    const robStartIdx = (this.matchHand - 1) % this.order.length;
+    this.robOrder = [...this.order.slice(robStartIdx), ...this.order.slice(0, robStartIdx)];
+
     const prefix = this.matchHands > 1 ? `第${this.matchHand}/${this.matchHands}手 · ` : '';
-    this.event = `${prefix}每人下底注 ${this.base}，${this.lbl(this.order[this.turnI])} 先说话`;
+    if (this.robDealerOn) {
+      this.phase = 'rob';
+      for (const s of this.order) {
+        this.lastAct[s] = `底注${this.base}·待抢`;
+      }
+      this.event = `${prefix}每人下底注 ${this.base}，${this.lbl(this.robOrder[0])}起依次抢庄（可看牌或闷牌抢）`;
+    } else {
+      this.phase = 'play';
+      this.turnI = (this.dealerI + 1) % this.order.length;
+      this.event = `${prefix}每人下底注 ${this.base}，${this.lbl(this.order[this.turnI])} 先说话`;
+    }
+  }
+
+  private _nextCounterRobCost(): { nextMult: number; fee: number } {
+    const nextMult = this.counterRobs === 0 ? Math.max(4, this.robMult + 3) : this.robMult + 2;
+    const fee = this.base * this.robMult * 2;
+    return { nextMult, fee };
+  }
+
+  private _canAffordCounterRob(seat: number, fee: number): boolean {
+    return (this.chips[seat] ?? 0) >= fee + this.base;
+  }
+
+  private _buildCounterQueue(holder: number): number[] {
+    const { fee } = this._nextCounterRobCost();
+    const idx = Math.max(0, this.order.indexOf(holder));
+    const q: number[] = [];
+    for (let k = 1; k < this.order.length; k++) {
+      const s = this.order[(idx + k) % this.order.length];
+      if (this._canAffordCounterRob(s, fee)) {
+        q.push(s);
+      } else {
+        this.lastAct[s] = '筹码不足';
+      }
+    }
+    return q;
+  }
+
+  private _lockBankerAndPlay(chosenSeat: number, note = ''): void {
+    this.provisionalDealer = -1;
+    this.counterQueue = [];
+    this.dealerI = Math.max(0, this.order.indexOf(chosenSeat));
+    this.stake = this.base * Math.min(4, Math.max(1, this.robMult));
+    this.turnI = (this.dealerI + 1) % this.order.length;
+    this.phase = 'play';
+    for (const s of this.order) {
+      if (s === chosenSeat) {
+        this.lastAct[s] = this.counterRobs > 0 ? `反抢坐庄 ×${this.robMult}` : `庄家 ×${this.robMult}`;
+      } else {
+        this.lastAct[s] = `底注 ${this.base}`;
+      }
+    }
+    const prefix = this.matchHands > 1 ? `第${this.matchHand}/${this.matchHands}手 · ` : '';
+    this.event = `${prefix}${note}${this.lbl(chosenSeat)} 坐庄（底注基准 ${this.stake}），${this.lbl(this.order[this.turnI])} 先说话`;
+    if (this.robMult > 1 || this.counterRobs > 0) {
+      this._emitCallout('trump', chosenSeat, `👑 ${this.lbl(chosenSeat)} 坐庄开局（底注 ${this.stake}）`);
+    }
+  }
+
+  private _finishRob(): void {
+    let bestMult = 0;
+    for (const s of this.order) {
+      const r = this.robChoices[s] ?? 0;
+      if (r > bestMult) bestMult = r;
+    }
+    if (bestMult === 0) {
+      this.robMult = 1;
+      const chosen = this.order[(this.matchHand - 1) % this.order.length];
+      this._lockBankerAndPlay(chosen, '无人抢庄，');
+      return;
+    }
+    const candidates = this.order.filter((s) => (this.robChoices[s] ?? 0) === bestMult);
+    const chosen = candidates[randInt(candidates.length)];
+    this.provisionalDealer = chosen;
+    this.robMult = bestMult;
+    if (!this.counterRobOn || this.order.length < 2) {
+      this._lockBankerAndPlay(chosen);
+      return;
+    }
+    const q = this._buildCounterQueue(chosen);
+    if (q.length === 0) {
+      this._lockBankerAndPlay(chosen);
+      return;
+    }
+    this.counterQueue = q;
+    this.phase = 'counter_rob';
+    for (const s of this.order) {
+      if (s === chosen) this.lastAct[s] = `暂庄 ×${this.robMult}`;
+      else if (q.includes(s)) this.lastAct[s] = '可反抢庄';
+    }
+    const { nextMult, fee } = this._nextCounterRobCost();
+    this.event = `${this.lbl(chosen)} 暂抢庄位（×${this.robMult}）；其余玩家可高代价反抢（×${nextMult}·赔${fee}）`;
+    this._emitCallout('alert', chosen, `⚔️ ${this.lbl(chosen)} 暂居扎金花庄位（×${this.robMult}），反抢庄开启！`);
   }
 
   isOver(): boolean {
@@ -202,17 +313,28 @@ export class ZjhLogic implements GameLogic {
   }
 
   noTimer(): boolean {
-    return this.phase === 'round_end';
+    return this.phase === 'round_end' || this.phase === 'done';
   }
 
   currentSeat(): number {
-    if (this.over) return -1;
+    if (this.over || this.phase === 'done') return -1;
     if (this.phase === 'round_end') return 0;
+    if (this.phase === 'rob') {
+      for (const s of this.robOrder) {
+        if (!(s in this.robChoices)) return s;
+      }
+      return -1;
+    }
+    if (this.phase === 'counter_rob') {
+      return this.counterQueue[0] ?? -1;
+    }
     return this.order[this.turnI];
   }
 
   botDelay(): number {
-    return this.phase === 'round_end' ? 1.1 : 1.0;
+    if (this.phase === 'round_end') return 1.1;
+    if (this.phase === 'rob' || this.phase === 'counter_rob') return 0.7;
+    return 1.0;
   }
 
   pot(): number {
@@ -238,7 +360,7 @@ export class ZjhLogic implements GameLogic {
   }
 
   maxStake(): number {
-    return this.base * 10;
+    return this.base * 10 * Math.max(1, Math.min(4, this.robMult));
   }
 
   apply(seat: number, a: Record<string, unknown>): string {
@@ -256,8 +378,66 @@ export class ZjhLogic implements GameLogic {
       if (this.seen[seat]) return '已经看过牌了';
       if (this.folded[seat]) return '你已经出局了';
       this.seen[seat] = true;
-      this.lastAct[seat] = '看牌';
+      if (this.phase === 'play') this.lastAct[seat] = '看牌';
       this.event = `${this.lbl(seat)} 看了牌`;
+      return '';
+    }
+    if (this.phase === 'rob') {
+      if (t !== 'rob') return '当前是抢庄阶段';
+      if (seat !== this.currentSeat()) return '还没轮到你抢庄';
+      if (seat in this.robChoices) return '你已经抢过庄了';
+      const mult = Math.trunc(Number(a.mult ?? 0));
+      if (![0, 1, 2, 3].includes(mult)) return '抢庄倍数不对';
+      this.robChoices[seat] = mult;
+      this.lastAct[seat] = mult === 0 ? '不抢' : `抢庄 ×${mult}`;
+      this.event = `${this.lbl(seat)} ${mult === 0 ? '选择不抢' : `抢庄 ×${mult}`}`;
+      if (Object.keys(this.robChoices).length >= this.order.length) {
+        this._finishRob();
+      }
+      return '';
+    }
+    if (this.phase === 'counter_rob') {
+      if (t !== 'counter_rob') return '当前是反抢庄阶段';
+      if (seat !== this.counterQueue[0]) return '还没轮到你表态反抢庄';
+      const yes = Boolean(a.yes);
+      this.counterQueue.shift();
+      if (!yes) {
+        this.lastAct[seat] = '不反抢';
+        this.event = `${this.lbl(seat)} 放弃反抢庄`;
+        if (this.counterQueue.length === 0) {
+          this._lockBankerAndPlay(this.provisionalDealer);
+        }
+        return '';
+      }
+      const { nextMult, fee } = this._nextCounterRobCost();
+      if (!this._canAffordCounterRob(seat, fee)) {
+        return `筹码不足以支付反抢庄代价（需留足 ${fee + this.base}）`;
+      }
+      const prevDealer = this.provisionalDealer;
+      this.chips[seat] -= fee;
+      this.chips[prevDealer] += fee;
+      this.counterDeltas[seat] = (this.counterDeltas[seat] ?? 0) - fee;
+      this.counterDeltas[prevDealer] = (this.counterDeltas[prevDealer] ?? 0) + fee;
+      this.provisionalDealer = seat;
+      this.robMult = nextMult;
+      this.counterRobs += 1;
+      this.lastAct[seat] = `⚡反抢 ×${nextMult}(-${fee})`;
+      this.lastAct[prevDealer] = `让庄获赔 +${fee}`;
+      this.event = `${this.lbl(seat)} 赔付 ${fee} 筹码反抢庄成功！庄倍飙升至 ×${nextMult}`;
+      this._emitCallout(
+        'bomb',
+        seat,
+        `⚡ ${this.lbl(seat)} 高价反抢庄！庄倍×${nextMult}（赔${this.lbl(prevDealer)} ${fee}）`,
+      );
+      if (this.counterRobs >= 3) {
+        this._lockBankerAndPlay(seat);
+      } else {
+        this.counterQueue = this._buildCounterQueue(seat);
+        for (const s of this.counterQueue) this.lastAct[s] = '可再反抢';
+        if (this.counterQueue.length === 0) {
+          this._lockBankerAndPlay(seat);
+        }
+      }
       return '';
     }
     if (t === 'fold') {
@@ -449,13 +629,28 @@ export class ZjhLogic implements GameLogic {
         act: this.lastAct[s],
         cards: show ? [...this.hands[s]] : [],
         hand: show ? zjhHandName(this.hands[s]) : '',
+        counter_delta: this.counterDeltas[s] ?? 0,
+        delta: handDone ? this.chips[s] - this.startChips[s] : (this.counterDeltas[s] ?? 0),
         rebuys: this.rebuys[s],
       };
     });
+    const cur = this.currentSeat();
+    const nextCounter = this.phase === 'counter_rob' ? this._nextCounterRobCost() : { nextMult: 0, fee: 0 };
     let me: Record<string, unknown> = {};
     if (v in this.hands && !handDone) {
       me = { seen: this.seen[v], folded: this.folded[v], chips: this.chips[v] };
-      if (v === this.currentSeat()) {
+      if (this.phase === 'rob' && v === cur) {
+        me.can_rob = true;
+        me.rob_opts = [0, 1, 2, 3];
+      } else if (
+        this.phase === 'counter_rob' &&
+        v === cur &&
+        this._canAffordCounterRob(v, nextCounter.fee)
+      ) {
+        me.can_counter_rob = true;
+        me.counter_next_mult = nextCounter.nextMult;
+        me.counter_fee = nextCounter.fee;
+      } else if (this.phase === 'play' && v === cur) {
         const c = this.cost(v);
         const ns = Math.min(this.stake * 2, this.maxStake());
         const rc = ns * (this.seen[v] ? 2 : 1);
@@ -477,25 +672,40 @@ export class ZjhLogic implements GameLogic {
     }
     const netMap: Record<string, number> = {};
     for (const s of this.order) netMap[String(s)] = this.chips[s] - this.matchStartChips[s];
-    const cur = this.currentSeat();
     let ruleHint = '';
-    if (!handDone && v === cur && this.phase === 'play' && v in this.hands) {
-      const seenTxt = this.seen[v] ? '已看牌（跟注/加注×2）' : '闷牌中（可随时看牌）';
-      const cmpTxt = !this.canCompare(v)
-        ? '第 1 轮禁比牌'
-        : this.chips[v] < this.cost(v)
-        ? '筹码不足，只能孤注一掷或弃牌'
-        : `第 ${(this.turns[v] ?? 0) + 1}/${this.maxRounds} 轮 · 可比牌`;
-      ruleHint = `${seenTxt} · ${cmpTxt}`;
+    if (!handDone && v in this.hands) {
+      if (this.phase === 'rob') {
+        ruleHint =
+          v === cur
+            ? '可先点「看牌」或闷牌抢庄（抢×2/×3将抬高本手起始底注）'
+            : `等待 ${this.lbl(cur)} 抢庄…`;
+      } else if (this.phase === 'counter_rob') {
+        ruleHint =
+          v === cur
+            ? `当前 ${this.lbl(this.provisionalDealer)} 暂庄（×${this.robMult}）；反抢庄需立即赔付暂庄 ${nextCounter.fee} 筹码，且庄倍升至 ×${nextCounter.nextMult}！`
+            : `反抢庄进行中：暂庄 ${this.lbl(this.provisionalDealer)}（×${this.robMult}），等待 ${this.lbl(cur)} 表态…`;
+      } else if (v === cur && this.phase === 'play') {
+        const seenTxt = this.seen[v] ? '已看牌（跟注/加注×2）' : '闷牌中（可随时看牌）';
+        const cmpTxt = !this.canCompare(v)
+          ? '第 1 轮禁比牌'
+          : this.chips[v] < this.cost(v)
+            ? '筹码不足，只能孤注一掷或弃牌'
+            : `第 ${(this.turns[v] ?? 0) + 1}/${this.maxRounds} 轮 · 可比牌`;
+        ruleHint = `${seenTxt} · ${cmpTxt}`;
+      }
     }
+    const dealerLocked = this.phase !== 'rob' && this.phase !== 'counter_rob';
     return {
       phase: this.phase,
+      rob_dealer: this.robDealerOn,
+      rob_mult: this.robMult,
       sub_over: this.phase === 'round_end',
       match_hand: this.matchHand,
       match_hands: this.matchHands,
       net_scores: netMap,
       players: ps,
-      dealer: this.order[this.dealerI],
+      dealer: dealerLocked ? this.order[this.dealerI] : -1,
+      provisional_dealer: this.provisionalDealer,
       pot: this.pot(),
       stake: this.stake,
       base: this.base,
@@ -532,14 +742,32 @@ export class ZjhLogic implements GameLogic {
   }
 
   timeoutAction(): Record<string, unknown> {
+    if (this.phase === 'rob') return { type: 'rob', mult: 0 };
+    if (this.phase === 'counter_rob') return { type: 'counter_rob', yes: false };
     return { type: 'fold' };
   }
 
   botAction(s: number): Record<string, unknown> {
     if (this.over) return {};
     if (this.phase === 'round_end') return { type: 'next_hand' };
-    if (!this.seen[s] && ((this.turns[s] ?? 0) >= 2 || this.stake >= this.base * 4 || Math.random() < 0.35)) {
+    if (!this.seen[s] && ((this.turns[s] ?? 0) >= 2 || this.stake >= this.base * 4 || (this.phase === 'rob' && Math.random() < 0.45) || Math.random() < 0.35)) {
       return { type: 'look' };
+    }
+    if (this.phase === 'rob') {
+      const st = this.seen[s] ? this.strength(s) : 0.48;
+      let mult = 0;
+      if (st >= 0.8) mult = Math.random() < 0.8 ? 3 : 2;
+      else if (st >= 0.55) mult = Math.random() < 0.55 ? 2 : 1;
+      else if (st >= 0.32) mult = Math.random() < 0.3 ? 1 : 0;
+      return { type: 'rob', mult };
+    }
+    if (this.phase === 'counter_rob') {
+      const { nextMult, fee } = this._nextCounterRobCost();
+      if (!this._canAffordCounterRob(s, fee)) return { type: 'counter_rob', yes: false };
+      const st = this.seen[s] ? this.strength(s) : 0.45;
+      const safe = this.chips[s] >= fee + this.base * nextMult * 3;
+      const yes = safe && st >= (this.counterRobs === 0 ? 0.8 : 0.9) && Math.random() < 0.55;
+      return { type: 'counter_rob', yes };
     }
     const c = this.cost(s);
     const st = this.seen[s] ? this.strength(s) : 0.5;

@@ -505,25 +505,39 @@ export function drawCartoonAvatar(
   }
   ctx.stroke();
 
-  // Optional corner badge (e.g., 庄 / 地 / 你)
+  // Optional corner badge (e.g., 庄 / 地主 / 暂 / 你)
   if (opts.badge) {
-    const br = Math.max(7.5, r * 0.38);
-    const bx = cx + r * 0.72;
+    const isBankerBadge = opts.badge === '庄' || opts.badge === '地主' || opts.badge === '暂';
+    const br = isBankerBadge ? Math.max(9.5, r * 0.48) : Math.max(7.5, r * 0.38);
+    const bx = cx + r * 0.74;
     const by = cy - r * 0.72;
+    ctx.save();
+    if (isBankerBadge) {
+      ctx.shadowColor = opts.badge === '暂' ? 'rgba(249, 115, 22, 0.85)' : 'rgba(255, 212, 59, 0.9)';
+      ctx.shadowBlur = 7;
+    }
     ctx.beginPath();
     ctx.arc(bx, by, br, 0, Math.PI * 2);
-    ctx.fillStyle = opts.badge === '庄' || opts.badge === '地主' ? '#ffe066' : '#ef4444';
+    if (opts.badge === '暂') {
+      ctx.fillStyle = '#ea580c';
+    } else if (isBankerBadge) {
+      ctx.fillStyle = '#ffd43b';
+    } else {
+      ctx.fillStyle = '#ef4444';
+    }
     ctx.fill();
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1.4;
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = isBankerBadge ? '#fff9db' : '#ffffff';
+    ctx.lineWidth = isBankerBadge ? 1.8 : 1.4;
     ctx.stroke();
     drawText(ctx, opts.badge, bx, by + 0.5, {
-      size: Math.max(9, Math.round(br * 1.15)),
-      color: opts.badge === '庄' || opts.badge === '地主' ? '#3a2200' : '#ffffff',
+      size: Math.max(10, Math.round(br * (opts.badge.length > 1 ? 0.88 : 1.18))),
+      color: opts.badge === '暂' ? '#ffffff' : isBankerBadge ? '#451a03' : '#ffffff',
       align: 'center',
       baseline: 'middle',
       bold: true,
     });
+    ctx.restore();
   }
 
   ctx.restore();

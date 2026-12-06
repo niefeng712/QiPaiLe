@@ -33,6 +33,12 @@ export class DoudizhuLogic implements GameLogic {
   doubles: number[] = [];
   doubleQueue: number[] = [];
   counterOn = true;
+  counterRobOn = true;
+  provisionalLandlord = -1;
+  counterQueue: number[] = [];
+  counterRobs = 0;
+  counterBonus: number[] = [];
+  counterPendingMsg = '';
   landlord = -1;
   laizi = 0;
   lastPlay: { seat: number; cards: number[]; pattern: R.DdzPattern } | null = null;
@@ -79,6 +85,7 @@ export class DoudizhuLogic implements GameLogic {
     this.useMing = String(this.rules.mingpai ?? 'off') === 'on';
     this.useDouble = String(this.rules.double ?? 'off') === 'on';
     this.counterOn = String(this.rules.counter ?? 'on') === 'on';
+    this.counterRobOn = String(this.rules.counter_rob ?? 'on') !== 'off';
     this.roundNo = Math.max(rn, 1);
     this.startSeat = (this.roundNo - 1) % this.n;
     this.redeals = 0;
@@ -174,6 +181,11 @@ export class DoudizhuLogic implements GameLogic {
     this.mingMult = 1;
     this.doubles = this._filled(1);
     this.doubleQueue = [];
+    this.provisionalLandlord = -1;
+    this.counterQueue = [];
+    this.counterRobs = 0;
+    this.counterBonus = this._filled(0);
+    this.counterPendingMsg = '';
     this.landlord = -1;
     this.laizi = 0;
     this.lastPlay = null;
@@ -254,7 +266,43 @@ export class DoudizhuLogic implements GameLogic {
     return this._farmerMult(v);
   }
 
+  private _nextCounterRobFee(): number {
+    return 3 * Math.max(1, this.bidBest) * (1 << this.counterRobs);
+  }
+
+  private _buildCounterQueue(holder: number): number[] {
+    const q: number[] = [];
+    for (let k = 1; k < this.n; k++) {
+      q.push((holder + k) % this.n);
+    }
+    return q;
+  }
+
+  private _enterCounterOrFinish(msg: string): void {
+    if (!this.counterRobOn || this.n < 2) {
+      this._finishBidding(msg);
+      return;
+    }
+    this.provisionalLandlord = this.bidBestSeat;
+    this.counterPendingMsg = msg;
+    this.counterQueue = this._buildCounterQueue(this.provisionalLandlord);
+    this.phase = 'counter_rob';
+    this.turn = this.counterQueue[0];
+    for (let s = 0; s < this.n; s++) {
+      this.says[s] = s === this.provisionalLandlord ? '暂定地主' : '';
+    }
+    const fee = this._nextCounterRobFee();
+    this.event = `${this._lbl(this.provisionalLandlord)} 暂夺地主！进入高代价反抢地主环节（×4倍·赔${fee}分）`;
+    this._emitCallout(
+      'alert',
+      this.provisionalLandlord,
+      `⚔️ ${this._lbl(this.provisionalLandlord)} 暂定地主！其余玩家可高代价反抢地主`,
+    );
+  }
+
   private _finishBidding(msg: string): void {
+    this.provisionalLandlord = -1;
+    this.counterQueue = [];
     this.event = msg;
     this.landlord = this.bidBestSeat;
     this.hands[this.landlord] = R.sortHand([...this.hands[this.landlord], ...this.bottom]);
@@ -344,6 +392,10 @@ export class DoudizhuLogic implements GameLogic {
       if (t !== 'bid') return '现在是叫地主阶段';
       return this._applyBid(seat, Number(a.score ?? 0));
     }
+    if (this.phase === 'counter_rob') {
+      if (t !== 'counter_rob') return '现在是反抢地主阶段';
+      return this._applyCounterRob(seat, Boolean(a.yes));
+    }
     if (this.phase === 'double') {
       if (t !== 'double') return '请先选择是否加倍';
       return this._applyDouble(seat, Number(a.x ?? 1));
@@ -409,7 +461,7 @@ export class DoudizhuLogic implements GameLogic {
         this._noLandlord();
         return '';
       }
-      this._finishBidding(`${this._lbl(this.bidBestSeat)} 当地主（${this.bidBest}分）`);
+      this._enterCounterOrFinish(`${this._lbl(this.bidBestSeat)} 当地主（${this.bidBest}分）`);
       return '';
     }
     this.turn = (this.turn + 1) % this.n;
@@ -462,7 +514,46 @@ export class DoudizhuLogic implements GameLogic {
     this.bidBest = 1;
     this.bidBestSeat = this.robHolder;
     const extra = this.robs > 0 ? `（抢了${this.robs}次，×${1 << this.robs}）` : '';
-    this._finishBidding(`${this._lbl(this.robHolder)} 当地主${extra}`);
+    this._enterCounterOrFinish(`${this._lbl(this.robHolder)} 当地主${extra}`);
+    return '';
+  }
+
+  private _applyCounterRob(seat: number, yes: boolean): string {
+    this.counterQueue.shift();
+    if (!yes) {
+      this.says[seat] = '不反抢';
+      this.event = `${this._lbl(seat)} 放弃反抢地主`;
+      if (this.counterQueue.length === 0) {
+        this._finishBidding(this.counterPendingMsg);
+      } else {
+        this.turn = this.counterQueue[0];
+      }
+      return '';
+    }
+    const fee = this._nextCounterRobFee();
+    const prev = this.provisionalLandlord;
+    this.counterBonus[seat] -= fee;
+    this.counterBonus[prev] += fee;
+    this.robs += 2;
+    this.counterRobs += 1;
+    this.provisionalLandlord = seat;
+    this.bidBestSeat = seat;
+    this.robHolder = seat;
+    this.says[seat] = `⚡反抢(-${fee}分)`;
+    this.says[prev] = `让位(+${fee}分)`;
+    this.counterPendingMsg = `${this._lbl(seat)} 反抢坐定地主（公共倍数×${this._globalMult()}）`;
+    this.event = `${this._lbl(seat)} 赔付 ${fee} 分反抢地主成功，公共倍数×4！`;
+    this._emitCallout(
+      'bomb',
+      seat,
+      `⚡ ${this._lbl(seat)} 高价反抢地主！倍数×4（赔${this._lbl(prev)} ${fee}分）`,
+    );
+    if (this.counterRobs >= 2) {
+      this._finishBidding(this.counterPendingMsg);
+    } else {
+      this.counterQueue = this._buildCounterQueue(seat);
+      this.turn = this.counterQueue[0];
+    }
     return '';
   }
 
@@ -582,6 +673,7 @@ export class DoudizhuLogic implements GameLogic {
     }
     this.scores[this.landlord] = -total;
     for (let s = 0; s < this.n; s++) {
+      this.scores[s] += this.counterBonus[s] ?? 0;
       this.matchScores[s] = (this.matchScores[s] ?? 0) + this.scores[s];
     }
     if (landlordWin) {
@@ -693,10 +785,15 @@ export class DoudizhuLogic implements GameLogic {
       match_scores: [...this.matchScores],
       current_seat: this.currentSeat(),
       landlord: this.landlord,
+      provisional_landlord: this.provisionalLandlord,
       bid_mode: this.bidMode,
       bid_best: this.bidBest,
       rob_caller: this.robCaller,
       robs: this.robs,
+      counter_rob: this.counterRobOn,
+      counter_robs: this.counterRobs,
+      counter_fee: this.phase === 'counter_rob' ? this._nextCounterRobFee() : 0,
+      counter_bonus: [...this.counterBonus],
       says: [...this.says],
       doubles: [...this.doubles],
       shown: [...this.shown],
@@ -751,6 +848,7 @@ export class DoudizhuLogic implements GameLogic {
       if (this.bidMode === 'rob') return { type: 'rob', yes: false };
       return { type: 'bid', score: 0 };
     }
+    if (this.phase === 'counter_rob') return { type: 'counter_rob', yes: false };
     if (this.phase === 'double') return { type: 'double', x: 1 };
     if (this.phase === 'play') {
       if (this._leadNeeded(seat)) {
@@ -780,6 +878,10 @@ export class DoudizhuLogic implements GameLogic {
       else if (st >= 5.0) want = 1;
       if (want <= this.bidBest) want = 0;
       return { type: 'bid', score: want };
+    }
+    if (this.phase === 'counter_rob') {
+      const need = this.counterRobs === 0 ? 12.5 : 15.5;
+      return { type: 'counter_rob', yes: st >= need && Math.random() < 0.72 };
     }
     if (this.phase === 'double') {
       let x = 1;

@@ -3,7 +3,7 @@ import { Net } from '../net/NetClient';
 import { ZJH_RANK_TXT, zjhRank, zjhSuit } from '../shared/games/zhajinhua/ZjhLogic';
 import type { PokerViewProps } from './DoudizhuView';
 import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
-import { drawLacqueredSeatBox, drawStackedCasinoChips } from './casinoChipCanvas';
+import { type ChipFlight, drawFlyingChips, drawLacqueredSeatBox, drawStackedCasinoChips } from './casinoChipCanvas';
 import { drawCardBack, drawPokerCard, roundRectPath, type SuitIndex } from './pokerCardCanvas';
 import { drawRealisticTable } from './tableSurfaceCanvas';
 import { drawText, ScaledOverlay, useScaledHiDpiCanvas } from './useCanvas';
@@ -20,11 +20,23 @@ export function zjhStatusText(s: Record<string, unknown>, seat: number, names: s
   const mh = Number(s.match_hand ?? 1);
   const mhs = Number(s.match_hands ?? 1);
   const prog = mhs > 1 ? `第${mh}/${mhs}手 ｜ ` : '';
-  const head = `${prog}底注 ${Number(s.base ?? 10)} ｜ 当前注 ${Number(s.stake ?? 10)} ｜ 底池 ${Number(s.pot ?? 0)}`;
+  const dealer = Number(s.dealer ?? -1);
+  const provDealer = Number(s.provisional_dealer ?? -1);
+  const robMult = Number(s.rob_mult ?? 1);
+  const bankerTxt =
+    dealer >= 0
+      ? ` ｜ 庄家 ${nm(names, dealer)}${robMult > 1 ? `(×${robMult})` : ''}`
+      : provDealer >= 0
+        ? ` ｜ 暂庄 ${nm(names, provDealer)}(×${robMult})`
+        : '';
+  const head = `${prog}底注 ${Number(s.base ?? 10)} ｜ 当前注 ${Number(s.stake ?? 10)} ｜ 底池 ${Number(s.pot ?? 0)}${bankerTxt}`;
   if (s.over) return `${head} ｜ 整场结束 ｜ ${ev}`;
   if (s.sub_over) return `${head} ｜ 请点「继续下一手」 ｜ ${ev}`;
+  const ph = String(s.phase ?? 'play');
   const cur = Number(s.current_seat ?? -1);
   const tip = cur === seat ? '轮到你' : `等待 ${nm(names, cur)}…`;
+  if (ph === 'rob') return `${head} ｜ 抢庄阶段 ｜ ${tip} ｜ ${ev}`;
+  if (ph === 'counter_rob') return `${head} ｜ 反抢庄中 ｜ ${tip} ｜ ${ev}`;
   return `${head} ｜ 第${Number(s.zjh_round ?? s.round ?? 1)}/${Number(s.max_rounds ?? 10)}轮 ｜ ${tip} ｜ ${ev}`;
 }
 
@@ -46,22 +58,44 @@ export const ZjhView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
   const [callout, setCallout] = useState<{ kind: string; text: string } | null>(null);
   const lastCalloutSeqRef = useRef(0);
   const animRef = useRef<{
-    roundSeen: number;
+    handSeen: number;
     dealMs: number;
     reveal: Record<number, number>;
     until: number;
-  }>({ roundSeen: -1, dealMs: -100000, reveal: {}, until: 0 });
+  }>({ handSeen: -1, dealMs: -100000, reveal: {}, until: 0 });
+  const chipTrackRef = useRef<{
+    handSeen: number;
+    paid: Record<number, number>;
+    counterOut: Record<number, number>;
+    seedSeq: number;
+    flights: Array<{ seat: number; amount: number; startMs: number; duration: number; seed: number }>;
+  }>({ handSeen: -1, paid: {}, counterOut: {}, seedSeq: 1, flights: [] });
 
   useEffect(() => {
     const now = performance.now();
-    const rd = Number(state.match_hand ?? 1) * 100 + Number(state.round ?? 0);
-    if (rd !== animRef.current.roundSeen) {
-      animRef.current.roundSeen = rd;
+    const mh = Number(state.match_hand ?? 1);
+    const ps = (state.players as Array<Record<string, unknown>>) ?? [];
+
+    let dropped = false;
+    for (const p of ps) {
+      const s = Number(p.seat);
+      if (Number(p.paid ?? 0) < (chipTrackRef.current.paid[s] ?? 0)) {
+        dropped = true;
+        break;
+      }
+    }
+    if (mh !== animRef.current.handSeen || dropped) {
+      animRef.current.handSeen = mh;
       animRef.current.dealMs = now;
       animRef.current.reveal = {};
       animRef.current.until = Math.max(animRef.current.until, now + 1200);
     }
-    const ps = (state.players as Array<Record<string, unknown>>) ?? [];
+    if (mh !== chipTrackRef.current.handSeen || dropped) {
+      chipTrackRef.current.handSeen = mh;
+      chipTrackRef.current.paid = {};
+      chipTrackRef.current.counterOut = {};
+    }
+
     for (const p of ps) {
       const key = Number(p.seat);
       const cards = (p.cards as number[]) ?? [];
@@ -69,7 +103,38 @@ export const ZjhView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
         animRef.current.reveal[key] = now;
         animRef.current.until = Math.max(animRef.current.until, now + 520);
       }
+
+      const paidNow = Number(p.paid ?? 0);
+      const prevPaid = chipTrackRef.current.paid[key] ?? 0;
+      if (paidNow > prevPaid) {
+        chipTrackRef.current.flights.push({
+          seat: key,
+          amount: paidNow - prevPaid,
+          startMs: now + (chipTrackRef.current.flights.length % 4) * 35,
+          duration: 460,
+          seed: chipTrackRef.current.seedSeq++,
+        });
+        animRef.current.until = Math.max(animRef.current.until, now + 780);
+      }
+      chipTrackRef.current.paid[key] = paidNow;
+
+      const cDelta = Number(p.counter_delta ?? 0);
+      const cout = cDelta < 0 ? -cDelta : 0;
+      const prevCout = chipTrackRef.current.counterOut[key] ?? 0;
+      if (cout > prevCout) {
+        chipTrackRef.current.flights.push({
+          seat: key,
+          amount: cout - prevCout,
+          startMs: now,
+          duration: 480,
+          seed: chipTrackRef.current.seedSeq++,
+        });
+        animRef.current.until = Math.max(animRef.current.until, now + 780);
+      }
+      chipTrackRef.current.counterOut[key] = cout;
     }
+
+    chipTrackRef.current.flights = chipTrackRef.current.flights.filter((f) => now - f.startMs < 950);
     if (Number(state.current_seat ?? -1) !== mySeat) {
       setPicking(false);
     }
@@ -168,8 +233,10 @@ export const ZjhView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
 
       const cur = Number(state.current_seat ?? -1);
       const dealerSeat = Number(state.dealer ?? -1);
+      const provDealer = Number(state.provisional_dealer ?? -1);
       const winners = ((state.over ? state.winners : state.hand_winners ?? state.winners) as number[]) ?? [];
       const over = Boolean(state.over || state.sub_over);
+      const seatOrigins: Record<number, { x: number; y: number }> = {};
 
       for (let k = 0; k < n; k++) {
         const p = ps[(mi + k) % n];
@@ -215,12 +282,17 @@ export const ZjhView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
 
         const isActive = s === cur && !over;
         const isWin = over && winners.includes(s);
+        const isBanker = s === dealerSeat && dealerSeat >= 0;
+        const isProv = s === provDealer && provDealer >= 0 && dealerSeat < 0;
+        seatOrigins[s] = { x: bx + boxW / 2, y: by + boxH / 2 };
 
         ctx.save();
         drawLacqueredSeatBox(ctx, bx, by, boxW, boxH, {
           active: isActive,
           isSelf: isMe,
           dimmed: Boolean(p.folded),
+          isDealer: isBanker,
+          isProvisionalDealer: isProv,
           radius: 12,
         });
         if (isWin) {
@@ -238,7 +310,7 @@ export const ZjhView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
           isSelf: isMe,
           winner: isWin,
           dimmed: Boolean(p.folded),
-          badge: s === dealerSeat ? '庄' : undefined,
+          badge: isBanker ? '庄' : isProv ? '暂' : undefined,
         });
 
         const tx = avCx + avR + 10;
@@ -310,7 +382,21 @@ export const ZjhView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
           drawText(ctx, hn, cardsCx, hy, { size: 15, color: '#ffe066', align: 'center', bold: true });
         }
       }
-      return now < animRef.current.until;
+      const flights: ChipFlight[] = chipTrackRef.current.flights.map((f) => {
+        const orig = seatOrigins[f.seat] ?? { x: cx, y: cy + 80 };
+        return {
+          fromX: orig.x,
+          fromY: orig.y,
+          toX: cx - 64,
+          toY: cy + 4,
+          amount: f.amount,
+          startMs: f.startMs,
+          duration: f.duration,
+          seed: f.seed,
+        };
+      });
+      const chipsFlying = drawFlyingChips(ctx, flights, now);
+      return chipsFlying || now < animRef.current.until;
     },
     [state, mySeat, names],
     { minW: 960, minH: 560 },
@@ -332,7 +418,33 @@ export const ZjhView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
     }
     const me = state.me as Record<string, unknown> | undefined;
     if (!me || !Object.keys(me).length || me.folded || state.over) return out;
+    const ph = String(state.phase ?? 'play');
     const mine = Number(state.current_seat ?? -1) === mySeat;
+    if (ph === 'rob' || ph === 'counter_rob') {
+      if (!me.seen) {
+        out.push({ label: '看牌', onClick: () => Net.sendAction({ type: 'look' }) });
+      }
+      if (me.can_rob) {
+        const robOpts = (me.rob_opts as number[]) ?? [0, 1, 2, 3];
+        for (const m of robOpts) {
+          out.push({
+            label: m === 0 ? '不抢' : `抢庄 ×${m}`,
+            highlight: m === 3,
+            onClick: () => Net.sendAction({ type: 'rob', mult: m }),
+          });
+        }
+      } else if (me.can_counter_rob) {
+        const nextMult = Number(me.counter_next_mult ?? 4);
+        const fee = Number(me.counter_fee ?? 20);
+        out.push({ label: '不反抢', onClick: () => Net.sendAction({ type: 'counter_rob', yes: false }) });
+        out.push({
+          label: `⚡ 反抢庄 ×${nextMult}（赔${fee}）`,
+          highlight: true,
+          onClick: () => Net.sendAction({ type: 'counter_rob', yes: true }),
+        });
+      }
+      return out;
+    }
     if (picking && mine) {
       const targets = (me.targets as number[]) ?? [];
       for (const t of targets) {

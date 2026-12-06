@@ -19,6 +19,7 @@ import {
 } from '../shared/games/tuolaji/TljRules';
 import type { PokerViewProps } from './DoudizhuView';
 import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
+import { drawDealerCrownBadge } from './casinoChipCanvas';
 import { drawCardBack, drawPokerCard, roundRectPath, type SuitIndex } from './pokerCardCanvas';
 import { drawRealisticTable } from './tableSurfaceCanvas';
 import { drawText, ScaledOverlay, useScaledHiDpiCanvas } from './useCanvas';
@@ -146,22 +147,26 @@ export const WinTractorView: React.FC<PokerViewProps> = ({ state, mySeat, names 
       const drawWinBox = (s: number, px: number, py: number) => {
         const vl = voidLabel(s);
         const bh = vl ? 92 : 76;
+        const isBanker = s === dealer && dealer >= 0;
         ctx.save();
-        ctx.fillStyle = s === cur ? '#fff7c2' : '#ece9d8';
+        ctx.fillStyle = s === cur ? '#fff7c2' : isBanker ? '#fdf2d6' : '#ece9d8';
         ctx.fillRect(px, py, boxW, bh);
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = isBanker ? '#f59e0b' : '#ffffff';
+        ctx.lineWidth = isBanker ? 2.6 : 1.5;
         ctx.beginPath();
         ctx.moveTo(px, py + bh);
         ctx.lineTo(px, py);
         ctx.lineTo(px + boxW, py);
         ctx.stroke();
-        ctx.strokeStyle = '#606060';
+        ctx.strokeStyle = isBanker ? '#d97706' : '#606060';
         ctx.beginPath();
         ctx.moveTo(px + boxW, py);
         ctx.lineTo(px + boxW, py + bh);
         ctx.lineTo(px, py + bh);
         ctx.stroke();
+        if (isBanker) {
+          drawDealerCrownBadge(ctx, px + boxW - 4, py - 9, { label: '👑 庄家', align: 'right' });
+        }
 
         drawText(ctx, `${nm(names, s)} (${teamTag(s)})`, px + 8, py + 17, {
           size: 13.5,
@@ -171,7 +176,7 @@ export const WinTractorView: React.FC<PokerViewProps> = ({ state, mySeat, names 
         });
         drawCartoonAvatar(ctx, px + 26, py + 48, 16, avatarSeedForSeat(s, nm(names, s)), {
           active: s === cur && !state.over && !state.sub_over,
-          badge: s === dealer ? '庄' : undefined,
+          badge: isBanker ? '庄' : undefined,
         });
         drawCardBack(ctx, px + 48, py + 28, 24, 34, 'win_blue');
         const cnt = Number(counts[s] ?? 0);
@@ -325,17 +330,21 @@ export const WinTractorView: React.FC<PokerViewProps> = ({ state, mySeat, names 
       const selfVl = voidLabel(me);
       if (!state.over && !state.sub_over) {
         const selfHudY = h - ch - 40;
+        const meIsBanker = me === dealer && dealer >= 0;
         ctx.save();
         roundRectPath(ctx, 10, selfHudY - 20, selfVl ? 268 : 170, 40, 10);
-        ctx.fillStyle = 'rgba(236, 233, 216, 0.92)';
+        ctx.fillStyle = meIsBanker ? 'rgba(255, 245, 214, 0.96)' : 'rgba(236, 233, 216, 0.92)';
         ctx.fill();
-        ctx.strokeStyle = cur === me ? '#ffe066' : '#606060';
-        ctx.lineWidth = cur === me ? 2 : 1.2;
+        ctx.strokeStyle = meIsBanker ? '#f59e0b' : cur === me ? '#ffe066' : '#606060';
+        ctx.lineWidth = meIsBanker || cur === me ? 2.2 : 1.2;
         ctx.stroke();
+        if (meIsBanker) {
+          drawDealerCrownBadge(ctx, 16, selfHudY - 38, { label: '👑 庄家', align: 'left' });
+        }
         drawCartoonAvatar(ctx, 30, selfHudY, 15, avatarSeedForSeat(me, nm(names, me)), {
           active: cur === me,
           isSelf: true,
-          badge: me === dealer ? '庄' : undefined,
+          badge: meIsBanker ? '庄' : undefined,
         });
         drawText(ctx, `${nm(names, me)}（你）`, 52, selfHudY - 2, {
           size: 13,

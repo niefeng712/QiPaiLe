@@ -18,7 +18,7 @@ import {
 } from '../shared/games/tuolaji/TljRules';
 import type { PokerViewProps } from './DoudizhuView';
 import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
-import { drawLacqueredSeatBox } from './casinoChipCanvas';
+import { drawDealerCrownBadge, drawLacqueredSeatBox } from './casinoChipCanvas';
 import { drawCardBack, drawPokerCard, roundRectPath, type SuitIndex } from './pokerCardCanvas';
 import { drawRealisticTable } from './tableSurfaceCanvas';
 import { drawText, ScaledOverlay, useScaledHiDpiCanvas } from './useCanvas';
@@ -254,6 +254,7 @@ export const TuolajiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) 
         drawLacqueredSeatBox(ctx, px, py, 250, 128, {
           active: isActive,
           isSelf: s === mySeat,
+          isDealer: s === dl && dl >= 0,
           radius: 12,
         });
 
@@ -411,6 +412,9 @@ export const TuolajiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) 
         isSelf: true,
         badge: me === dl ? '庄' : undefined,
       });
+      if (me === dl && dl >= 0) {
+        drawDealerCrownBadge(ctx, 56, h - ch - 76, { label: '👑 庄家', align: 'left' });
+      }
       drawText(ctx, `${nm(names, me)}（${teamTag(me)}）  ${hand.length}张${selfVoid ? '  ' + selfVoid : ''}`, 56, h - ch - 35, {
         size: 18,
         color: cur === me ? '#ffe066' : '#ffffff',

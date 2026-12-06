@@ -3,7 +3,7 @@ import { Net } from '../net/NetClient';
 import { TX_RANK_TXT, txRank, txSuit } from '../shared/games/texas/TexasLogic';
 import type { PokerViewProps } from './DoudizhuView';
 import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
-import { drawLacqueredSeatBox, drawStackedCasinoChips } from './casinoChipCanvas';
+import { type ChipFlight, drawFlyingChips, drawLacqueredSeatBox, drawStackedCasinoChips } from './casinoChipCanvas';
 import { drawCardBack, drawPokerCard, roundRectPath, type SuitIndex } from './pokerCardCanvas';
 import { drawRealisticTable } from './tableSurfaceCanvas';
 import { drawText, ScaledOverlay, useScaledHiDpiCanvas } from './useCanvas';
@@ -19,13 +19,23 @@ export function texasStatusText(s: Record<string, unknown>, seat: number, names:
   for (let i = 5; i >= 0; i--) {
     ev = ev.replaceAll(`座位${i + 1}`, nm(names, i));
   }
+  const ph = String(s.phase ?? 'play');
   const stIdx = Math.max(0, Math.min(4, Number(s.street ?? 0)));
-  const street = STREETS[stIdx];
+  const street = ph === 'rob' ? '抢庄阶段' : ph === 'counter_rob' ? '反抢庄中' : STREETS[stIdx];
   const bl = (s.blinds as number[]) ?? [10, 20];
   const mh = Number(s.match_hand ?? 1);
   const mhs = Number(s.match_hands ?? 1);
   const prog = mhs > 1 ? `第${mh}/${mhs}手 ｜ ` : '';
-  const head = `${prog}${street} ｜ 盲注 ${Number(bl[0] ?? 10)}/${Number(bl[1] ?? 20)} ｜ 底池 ${Number(s.pot ?? 0)}`;
+  const dealer = Number(s.dealer ?? -1);
+  const provDealer = Number(s.provisional_dealer ?? -1);
+  const robMult = Number(s.rob_mult ?? 1);
+  const bankerTxt =
+    dealer >= 0
+      ? ` ｜ 庄家 ${nm(names, dealer)}${robMult > 1 ? `(×${robMult})` : ''}`
+      : provDealer >= 0
+        ? ` ｜ 暂庄 ${nm(names, provDealer)}(×${robMult})`
+        : '';
+  const head = `${prog}${street} ｜ 盲注 ${Number(bl[0] ?? 10)}/${Number(bl[1] ?? 20)} ｜ 底池 ${Number(s.pot ?? 0)}${bankerTxt}`;
   if (s.over) return `${head} ｜ 整场结束 ｜ ${ev}`;
   if (s.sub_over) return `${head} ｜ 请点「继续下一手」 ｜ ${ev}`;
   const cur = Number(s.current_seat ?? -1);
@@ -55,11 +65,18 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
   const animRef = useRef<{
     boardLen: number;
     boardMs: Record<number, number>;
-    roundSeen: number;
+    handSeen: number;
     dealMs: number;
     reveal: Record<number, number>;
     until: number;
-  }>({ boardLen: 0, boardMs: {}, roundSeen: -1, dealMs: -100000, reveal: {}, until: 0 });
+  }>({ boardLen: 0, boardMs: {}, handSeen: -1, dealMs: -100000, reveal: {}, until: 0 });
+  const chipTrackRef = useRef<{
+    handSeen: number;
+    total: Record<number, number>;
+    counterOut: Record<number, number>;
+    seedSeq: number;
+    flights: Array<{ seat: number; amount: number; startMs: number; duration: number; seed: number }>;
+  }>({ handSeen: -1, total: {}, counterOut: {}, seedSeq: 1, flights: [] });
 
   useEffect(() => {
     const co = state.callout as { seq?: number; kind?: string; text?: string } | null | undefined;
@@ -83,14 +100,27 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
       animRef.current.until = Math.max(animRef.current.until, now + 260 + (nb - ob) * 120);
     }
     animRef.current.boardLen = nb;
-    const rd = Number(state.match_hand ?? 1) * 100 + Number(state.round ?? 0);
-    if (rd !== animRef.current.roundSeen) {
-      animRef.current.roundSeen = rd;
+    const mh = Number(state.match_hand ?? 1);
+    const ps = (state.players as Array<Record<string, unknown>>) ?? [];
+    let dropped = false;
+    for (const p of ps) {
+      const s = Number(p.seat);
+      if (Number(p.total ?? 0) < (chipTrackRef.current.total[s] ?? 0)) {
+        dropped = true;
+        break;
+      }
+    }
+    if (mh !== animRef.current.handSeen || dropped) {
+      animRef.current.handSeen = mh;
       animRef.current.dealMs = now;
       animRef.current.reveal = {};
       animRef.current.until = Math.max(animRef.current.until, now + 900);
     }
-    const ps = (state.players as Array<Record<string, unknown>>) ?? [];
+    if (mh !== chipTrackRef.current.handSeen || dropped) {
+      chipTrackRef.current.handSeen = mh;
+      chipTrackRef.current.total = {};
+      chipTrackRef.current.counterOut = {};
+    }
     for (const p of ps) {
       const key = Number(p.seat);
       const cards = (p.cards as number[]) ?? [];
@@ -98,7 +128,37 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
         animRef.current.reveal[key] = now;
         animRef.current.until = Math.max(animRef.current.until, now + 450);
       }
+
+      const totNow = Number(p.total ?? 0);
+      const prevTot = chipTrackRef.current.total[key] ?? 0;
+      if (totNow > prevTot) {
+        chipTrackRef.current.flights.push({
+          seat: key,
+          amount: totNow - prevTot,
+          startMs: now + (chipTrackRef.current.flights.length % 4) * 35,
+          duration: 460,
+          seed: chipTrackRef.current.seedSeq++,
+        });
+        animRef.current.until = Math.max(animRef.current.until, now + 780);
+      }
+      chipTrackRef.current.total[key] = totNow;
+
+      const cDelta = Number(p.counter_delta ?? 0);
+      const cout = cDelta < 0 ? -cDelta : 0;
+      const prevCout = chipTrackRef.current.counterOut[key] ?? 0;
+      if (cout > prevCout) {
+        chipTrackRef.current.flights.push({
+          seat: key,
+          amount: cout - prevCout,
+          startMs: now,
+          duration: 480,
+          seed: chipTrackRef.current.seedSeq++,
+        });
+        animRef.current.until = Math.max(animRef.current.until, now + 780);
+      }
+      chipTrackRef.current.counterOut[key] = cout;
     }
+    chipTrackRef.current.flights = chipTrackRef.current.flights.filter((f) => now - f.startMs < 950);
   }, [state]);
 
   const drawCard = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, c: number, hl = false) => {
@@ -240,8 +300,10 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
 
       const cur = Number(state.current_seat ?? -1);
       const dealer = Number(state.dealer ?? -1);
+      const provDealer = Number(state.provisional_dealer ?? -1);
       const handEnded = Boolean(state.over || state.sub_over);
       const winners = ((state.over ? state.winners : state.hand_winners ?? state.winners) as number[]) ?? [];
+      const seatOrigins: Record<number, { x: number; y: number }> = {};
 
       for (let k = 0; k < n; k++) {
         const p = ps[(mi + k) % n];
@@ -291,12 +353,17 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
 
         const isActive = s === cur && !handEnded;
         const isWin = winners.includes(s) && handEnded;
+        const isBanker = s === dealer && dealer >= 0;
+        const isProv = s === provDealer && provDealer >= 0 && dealer < 0;
+        seatOrigins[s] = { x: boxX + boxW / 2, y: boxY + boxH / 2 };
 
         ctx.save();
         drawLacqueredSeatBox(ctx, boxX, boxY, boxW, boxH, {
           active: isActive,
           isSelf: isMe,
           dimmed: Boolean(p.folded),
+          isDealer: isBanker,
+          isProvisionalDealer: isProv,
           radius: 12,
         });
         if (isWin) {
@@ -314,7 +381,7 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
           isSelf: isMe,
           winner: isWin,
           dimmed: Boolean(p.folded),
-          badge: s === dealer ? '庄' : undefined,
+          badge: isBanker ? '庄' : isProv ? '暂' : undefined,
         });
 
         const tx = avCx + avR + 10;
@@ -444,7 +511,21 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
           }
         }
       }
-      return now < animRef.current.until;
+      const flights: ChipFlight[] = chipTrackRef.current.flights.map((f) => {
+        const orig = seatOrigins[f.seat] ?? { x: cx, y: cy + 80 };
+        return {
+          fromX: orig.x,
+          fromY: orig.y,
+          toX: cx - 44,
+          toY: cy + ch / 2 + 19,
+          amount: f.amount,
+          startMs: f.startMs,
+          duration: f.duration,
+          seed: f.seed,
+        };
+      });
+      const chipsFlying = drawFlyingChips(ctx, flights, now);
+      return chipsFlying || now < animRef.current.until;
     },
     [state, mySeat, names],
     { minW: 960, minH: 560 },
@@ -470,6 +551,28 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
     }
     const me = state.me as Record<string, unknown> | undefined;
     if (!me || !Object.keys(me).length || state.over || Number(state.current_seat ?? -1) !== mySeat) return out;
+    if (me.can_rob) {
+      const robOpts = (me.rob_opts as number[]) ?? [0, 1, 2];
+      for (const m of robOpts) {
+        out.push({
+          label: m === 0 ? '不抢' : `抢庄 ×${m}`,
+          highlight: m === 2,
+          onClick: () => Net.sendAction({ type: 'rob', mult: m }),
+        });
+      }
+      return out;
+    }
+    if (me.can_counter_rob) {
+      const nextMult = Number(me.counter_next_mult ?? 3);
+      const fee = Number(me.counter_fee ?? 40);
+      out.push({ label: '不反抢', onClick: () => Net.sendAction({ type: 'counter_rob', yes: false }) });
+      out.push({
+        label: `⚡ 反抢庄 ×${nextMult}（赔${fee}）`,
+        highlight: true,
+        onClick: () => Net.sendAction({ type: 'counter_rob', yes: true }),
+      });
+      return out;
+    }
     const tc = Number(me.to_call ?? 0);
     const mx = Number(me.max_to ?? 0);
     const mn = Number(me.min_to ?? 0);

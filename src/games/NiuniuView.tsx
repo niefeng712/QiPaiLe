@@ -3,7 +3,7 @@ import { Net } from '../net/NetClient';
 import { NN_RANK_TXT, nnRank, nnSuit } from '../shared/games/niuniu/NiuniuLogic';
 import type { PokerViewProps } from './DoudizhuView';
 import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
-import { drawLacqueredSeatBox, drawStackedCasinoChips } from './casinoChipCanvas';
+import { type ChipFlight, drawFlyingChips, drawLacqueredSeatBox, drawStackedCasinoChips } from './casinoChipCanvas';
 import { drawCardBack, drawPokerCard, roundRectPath, type SuitIndex } from './pokerCardCanvas';
 import { drawRealisticTable } from './tableSurfaceCanvas';
 import { drawText, ScaledOverlay, useScaledHiDpiCanvas } from './useCanvas';
@@ -28,6 +28,7 @@ const MODE_LABELS: Record<string, string> = {
 
 const PHASE_LABELS: Record<string, string> = {
   rob: '抢庄中',
+  counter_rob: '反抢庄中',
   bet: '看牌下注',
   show: '亮牌比牛',
   round_end: '本手结算',
@@ -43,15 +44,21 @@ export function niuniuStatusText(s: Record<string, unknown>, seat: number, names
   const modeTxt = `${cardCnt}张${MODE_LABELS[String(s.mode ?? 'rob')] ?? '牛牛'}`;
   const base = Number(s.base ?? 10);
   const dealer = Number(s.dealer ?? -1);
+  const provDealer = Number(s.provisional_dealer ?? -1);
   const robMult = Number(s.rob_mult ?? 1);
-  const bankerTxt = dealer >= 0 ? ` ｜ 庄家 ${nm(names, dealer)}(×${robMult})` : '';
+  const bankerTxt =
+    dealer >= 0
+      ? ` ｜ 庄家 ${nm(names, dealer)}(×${robMult})`
+      : provDealer >= 0
+        ? ` ｜ 暂庄 ${nm(names, provDealer)}(×${robMult})`
+        : '';
   const head = `${prog}${modeTxt} ｜ 底注 ${base}${bankerTxt}`;
   if (s.over) return `${head} ｜ 整场结束 ｜ ${ev}`;
   if (s.sub_over) return `${head} ｜ 请点「继续下一手」 ｜ ${ev}`;
   const cur = Number(s.current_seat ?? -1);
   const phaseTxt = PHASE_LABELS[String(s.phase ?? 'rob')] ?? '';
   const me = (s.me as Record<string, unknown>) ?? {};
-  const needMe = Boolean(me.can_rob || me.can_bet || me.can_show);
+  const needMe = Boolean(me.can_rob || me.can_counter_rob || me.can_bet || me.can_show);
   const tip = needMe ? '请你操作' : cur >= 0 && cur !== seat ? `等待 ${nm(names, cur)}…` : phaseTxt;
   const mhName = String(s.my_hand ?? '');
   return `${head} ｜ ${tip}${mhName ? `（${mhName}）` : ''} ｜ ${ev}`;
@@ -72,6 +79,13 @@ export const NiuniuView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
     reveal: Record<number, number>;
     until: number;
   }>({ handSeen: -1, dealMs: -100000, reveal: {}, until: 0 });
+  const chipTrackRef = useRef<{
+    handSeen: number;
+    bet: Record<number, number>;
+    counterOut: Record<number, number>;
+    seedSeq: number;
+    flights: Array<{ seat: number; amount: number; startMs: number; duration: number; seed: number }>;
+  }>({ handSeen: -1, bet: {}, counterOut: {}, seedSeq: 1, flights: [] });
 
   useEffect(() => {
     const now = performance.now();
@@ -79,11 +93,25 @@ export const NiuniuView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
     const rd = Number(state.round ?? 0) * 100 + mh;
     const ps = (state.players as Array<Record<string, unknown>>) ?? [];
 
-    if (rd !== animRef.current.handSeen) {
+    let dropped = false;
+    for (const p of ps) {
+      const s = Number(p.seat);
+      if (Number(p.bet ?? 0) < (chipTrackRef.current.bet[s] ?? 0)) {
+        dropped = true;
+        break;
+      }
+    }
+
+    if (rd !== animRef.current.handSeen || dropped) {
       animRef.current.handSeen = rd;
       animRef.current.dealMs = now;
       animRef.current.reveal = {};
       animRef.current.until = Math.max(animRef.current.until, now + 950);
+    }
+    if (rd !== chipTrackRef.current.handSeen || dropped) {
+      chipTrackRef.current.handSeen = rd;
+      chipTrackRef.current.bet = {};
+      chipTrackRef.current.counterOut = {};
     }
 
     for (const p of ps) {
@@ -97,7 +125,37 @@ export const NiuniuView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
           animRef.current.until = Math.max(animRef.current.until, now + 480);
         }
       }
+
+      const betNow = Number(p.bet ?? 0);
+      const prevBet = chipTrackRef.current.bet[key] ?? 0;
+      if (betNow > prevBet) {
+        chipTrackRef.current.flights.push({
+          seat: key,
+          amount: betNow - prevBet,
+          startMs: now + (chipTrackRef.current.flights.length % 4) * 35,
+          duration: 460,
+          seed: chipTrackRef.current.seedSeq++,
+        });
+        animRef.current.until = Math.max(animRef.current.until, now + 780);
+      }
+      chipTrackRef.current.bet[key] = betNow;
+
+      const cDelta = Number(p.counter_delta ?? 0);
+      const cout = cDelta < 0 ? -cDelta : 0;
+      const prevCout = chipTrackRef.current.counterOut[key] ?? 0;
+      if (cout > prevCout) {
+        chipTrackRef.current.flights.push({
+          seat: key,
+          amount: cout - prevCout,
+          startMs: now,
+          duration: 480,
+          seed: chipTrackRef.current.seedSeq++,
+        });
+        animRef.current.until = Math.max(animRef.current.until, now + 780);
+      }
+      chipTrackRef.current.counterOut[key] = cout;
     }
+    chipTrackRef.current.flights = chipTrackRef.current.flights.filter((f) => now - f.startMs < 950);
   }, [state]);
 
   useEffect(() => {
@@ -171,6 +229,7 @@ export const NiuniuView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
       const baseVal = Number(state.base ?? 10);
       const potVal = Number(state.pot ?? 0);
       const dealerSeat = Number(state.dealer ?? -1);
+      const provDealer = Number(state.provisional_dealer ?? -1);
       const robMult = Number(state.rob_mult ?? 1);
 
       ctx.save();
@@ -193,7 +252,9 @@ export const NiuniuView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
       const subPlaque =
         dealerSeat >= 0
           ? `${modeTxt} ｜ 庄家 ${nm(names, dealerSeat)} ×${robMult} ｜ ${phaseTxt}`
-          : `${modeTxt} ｜ ${phaseTxt} ｜ 底注 ${baseVal}`;
+          : provDealer >= 0
+            ? `${modeTxt} ｜ 暂庄 ${nm(names, provDealer)} ×${robMult} ｜ ${phaseTxt}`
+            : `${modeTxt} ｜ ${phaseTxt} ｜ 底注 ${baseVal}`;
       drawText(ctx, subPlaque, potVal > 0 ? cx + 18 : cx, cy + 22, {
         size: 13.5,
         color: 'rgba(255,255,255,0.88)',
@@ -216,6 +277,7 @@ export const NiuniuView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
       const cur = Number(state.current_seat ?? -1);
       const handEnded = Boolean(state.over || state.sub_over);
       const winners = ((state.over ? state.winners : state.hand_winners ?? state.winners) as number[]) ?? [];
+      const seatOrigins: Record<number, { x: number; y: number }> = {};
 
       for (let k = 0; k < n; k++) {
         const p = ps[(mi + k) % n];
@@ -279,16 +341,22 @@ export const NiuniuView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
           !handEnded &&
           Boolean(
             (state.me as Record<string, unknown> | undefined)?.can_rob ||
+              (state.me as Record<string, unknown> | undefined)?.can_counter_rob ||
               (state.me as Record<string, unknown> | undefined)?.can_bet ||
               (state.me as Record<string, unknown> | undefined)?.can_show,
           );
         const isActive = (s === cur || isPendingMe) && !handEnded;
         const isWin = handEnded && winners.includes(s);
+        const isBanker = s === dealerSeat && dealerSeat >= 0;
+        const isProv = s === provDealer && provDealer >= 0 && dealerSeat < 0;
+        seatOrigins[s] = { x: bx + boxW / 2, y: by + boxH / 2 };
 
         ctx.save();
         drawLacqueredSeatBox(ctx, bx, by, boxW, boxH, {
           active: isActive,
           isSelf: isMe,
+          isDealer: isBanker,
+          isProvisionalDealer: isProv,
           radius: 12,
         });
         if (isWin) {
@@ -305,7 +373,7 @@ export const NiuniuView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
           active: isActive,
           isSelf: isMe,
           winner: isWin,
-          badge: s === dealerSeat ? '庄' : undefined,
+          badge: isBanker ? '庄' : isProv ? '暂' : undefined,
         });
 
         const tx = avCx + avR + 10;
@@ -329,7 +397,7 @@ export const NiuniuView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
           const d = Number(p.delta ?? 0);
           tag = d > 0 ? `本手 +${d}` : d < 0 ? `本手 ${d}` : '本手平局';
           tagColor = d > 0 ? '#7cfc9a' : d < 0 ? '#ff9999' : '#ffe066';
-        } else if (s === dealerSeat && dealerSeat >= 0) {
+        } else if ((s === dealerSeat && dealerSeat >= 0) || (s === provDealer && provDealer >= 0)) {
           tagColor = '#ffe066';
         }
         drawText(ctx, tag, tx, by + 69, {
@@ -439,7 +507,21 @@ export const NiuniuView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
         }
         ctx.restore();
       }
-      return now < animRef.current.until;
+      const flights: ChipFlight[] = chipTrackRef.current.flights.map((f) => {
+        const orig = seatOrigins[f.seat] ?? { x: cx, y: cy + 80 };
+        return {
+          fromX: orig.x,
+          fromY: orig.y,
+          toX: cx - 54,
+          toY: cy + 4,
+          amount: f.amount,
+          startMs: f.startMs,
+          duration: f.duration,
+          seed: f.seed,
+        };
+      });
+      const chipsFlying = drawFlyingChips(ctx, flights, now);
+      return chipsFlying || now < animRef.current.until;
     },
     [state, mySeat, names],
     { minW: 980, minH: 580 },
@@ -488,6 +570,22 @@ export const NiuniuView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
           onClick: () => Net.sendAction({ type: 'rob', mult: m }),
         });
       }
+      return out;
+    }
+
+    if (me.can_counter_rob) {
+      const nextMult = Number(me.counter_next_mult ?? 4);
+      const fee = Number(me.counter_fee ?? 20);
+      out.push({
+        label: '不反抢',
+        highlight: false,
+        onClick: () => Net.sendAction({ type: 'counter_rob', yes: false }),
+      });
+      out.push({
+        label: `⚡ 反抢庄 ×${nextMult}（赔${fee}）`,
+        highlight: true,
+        onClick: () => Net.sendAction({ type: 'counter_rob', yes: true }),
+      });
       return out;
     }
 

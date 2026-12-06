@@ -303,6 +303,7 @@ export function compareNiuniu(a: NiuniuEval, b: NiuniuEval): number {
 
 const ROB_OPTS = [0, 1, 2, 3];
 const BET_OPTS = [1, 2, 3, 5];
+const MAX_COUNTER_ROBS = 3;
 
 export class NiuniuLogic implements GameLogic {
   rules: Record<string, unknown> = {};
@@ -316,15 +317,21 @@ export class NiuniuLogic implements GameLogic {
   mode: NiuniuMode = 'rob';
   multRule: NiuniuMultRule = 'classic';
   specialOn = true;
+  counterRobOn = true;
   stack = 1000;
   base = 10;
   matchHands = 12;
   matchHand = 1;
 
-  phase: 'rob' | 'bet' | 'show' | 'round_end' | 'done' = 'rob';
+  phase: 'rob' | 'counter_rob' | 'bet' | 'show' | 'round_end' | 'done' = 'rob';
   dealerI = 0;
   dealerSeat = -1;
+  provisionalDealer = -1;
   robMult = 1;
+  robOrder: number[] = [];
+  counterQueue: number[] = [];
+  counterRobs = 0;
+  counterDeltas: Record<number, number> = {};
   deck: number[] = [];
   hands: Record<number, number[]> = {};
   robChoices: Record<number, number> = {};
@@ -362,6 +369,7 @@ export class NiuniuLogic implements GameLogic {
     const mrStr = String(this.rules.mult_rule ?? 'classic');
     this.multRule = mrStr === 'normal' || mrStr === 'crazy' ? mrStr : 'classic';
     this.specialOn = String(this.rules.special ?? 'on') !== 'off';
+    this.counterRobOn = String(this.rules.counter_rob ?? 'on') !== 'off';
 
     const mh = Number(this.rules.match_hands ?? '12');
     this.matchHands = Number.isFinite(mh) && mh >= 1 ? Math.min(99, Math.trunc(mh)) : 12;
@@ -422,11 +430,18 @@ export class NiuniuLogic implements GameLogic {
     this.shown = {};
     this.evals = {};
     this.deltas = {};
+    this.counterDeltas = {};
     this.lastAct = {};
     this.winnersList = [];
     this.callout = null;
     this.over = false;
     this.robMult = 1;
+    this.provisionalDealer = -1;
+    this.counterQueue = [];
+    this.counterRobs = 0;
+
+    const robStartIdx = (this.matchHand - 1) % this.order.length;
+    this.robOrder = [...this.order.slice(robStartIdx), ...this.order.slice(0, robStartIdx)];
 
     for (const s of this.order) {
       this.hands[s] = [];
@@ -436,6 +451,7 @@ export class NiuniuLogic implements GameLogic {
       this.evals[s] = evaluateNiuniuHand(this.hands[s], this.specialOn, this.multRule, this.cardCount);
       this.shown[s] = false;
       this.deltas[s] = 0;
+      this.counterDeltas[s] = 0;
       this.lastAct[s] = '';
     }
 
@@ -446,7 +462,7 @@ export class NiuniuLogic implements GameLogic {
         this.lastAct[s] = `看${this.cardCount}张待抢庄`;
       }
       this.phase = 'rob';
-      this.event = `${prefix}已发全 ${this.cardCount} 张牌，请先看牌再选择抢庄倍数`;
+      this.event = `${prefix}已发全 ${this.cardCount} 张牌，${this.lbl(this.robOrder[0])}起依次看牌抢庄`;
     } else if (this.mode === 'turn') {
       this.dealerSeat = this.order[this.dealerI];
       for (const s of this.order) {
@@ -477,10 +493,13 @@ export class NiuniuLogic implements GameLogic {
     if (this.over || this.phase === 'done') return -1;
     if (this.phase === 'round_end') return 0;
     if (this.phase === 'rob') {
-      for (const s of this.order) {
+      for (const s of this.robOrder) {
         if (!(s in this.robChoices)) return s;
       }
       return -1;
+    }
+    if (this.phase === 'counter_rob') {
+      return this.counterQueue[0] ?? -1;
     }
     if (this.phase === 'bet') {
       for (const s of this.order) {
@@ -500,7 +519,56 @@ export class NiuniuLogic implements GameLogic {
   botDelay(): number {
     if (this.phase === 'round_end') return 1.1;
     if (this.phase === 'show') return 0.55;
+    if (this.phase === 'counter_rob') return 0.7;
     return 0.65;
+  }
+
+  private _nextCounterRobCost(): { nextMult: number; fee: number } {
+    const nextMult = this.counterRobs === 0 ? Math.max(4, this.robMult + 3) : this.robMult + 2;
+    const fee = this.base * this.robMult * 2;
+    return { nextMult, fee };
+  }
+
+  private _canAffordCounterRob(seat: number, fee: number): boolean {
+    return (this.chips[seat] ?? 0) >= fee + this.base;
+  }
+
+  private _buildCounterQueue(holder: number): number[] {
+    const { fee } = this._nextCounterRobCost();
+    const idx = Math.max(0, this.order.indexOf(holder));
+    const q: number[] = [];
+    for (let k = 1; k < this.order.length; k++) {
+      const s = this.order[(idx + k) % this.order.length];
+      if (this._canAffordCounterRob(s, fee)) {
+        q.push(s);
+      } else {
+        this.lastAct[s] = '筹码不足';
+      }
+    }
+    return q;
+  }
+
+  private _lockBanker(suffixNote = ''): void {
+    const chosen = this.provisionalDealer >= 0 ? this.provisionalDealer : this.order[0];
+    this.dealerSeat = chosen;
+    this.provisionalDealer = -1;
+    this.dealerI = Math.max(0, this.order.indexOf(chosen));
+    for (const s of this.order) {
+      if (s === this.dealerSeat) {
+        this.lastAct[s] =
+          this.counterRobs > 0 ? `反抢坐庄 ×${this.robMult}` : `抢庄成功 ×${this.robMult}`;
+      } else {
+        this.lastAct[s] = '闲家待下注';
+      }
+    }
+    this.phase = 'bet';
+    if (this.counterRobs > 0) {
+      this.event = `${this.lbl(this.dealerSeat)} 历 ${this.counterRobs} 次反抢最终坐庄（×${this.robMult}），闲家请下注`;
+      this._emitCallout('trump', this.dealerSeat, `👑 ${this.lbl(this.dealerSeat)} 锁定高倍庄家（×${this.robMult}）`);
+    } else {
+      this.event = `${this.lbl(this.dealerSeat)} 坐庄（×${this.robMult}）${suffixNote}，闲家请下注`;
+      this._emitCallout('trump', this.dealerSeat, `👑 ${this.lbl(this.dealerSeat)} 成为庄家（×${this.robMult}）`);
+    }
   }
 
   private _finishRob(): void {
@@ -511,20 +579,46 @@ export class NiuniuLogic implements GameLogic {
     }
     const candidates = this.order.filter((s) => (this.robChoices[s] ?? 0) === bestMult);
     const chosen = candidates[randInt(candidates.length)];
-    this.dealerSeat = chosen;
-    this.dealerI = Math.max(0, this.order.indexOf(chosen));
-    this.robMult = bestMult > 0 ? bestMult : 1;
+    if (bestMult === 0) {
+      this.dealerSeat = chosen;
+      this.provisionalDealer = -1;
+      this.dealerI = Math.max(0, this.order.indexOf(chosen));
+      this.robMult = 1;
+      for (const s of this.order) {
+        this.lastAct[s] = s === this.dealerSeat ? '随机坐庄 ×1' : '闲家待下注';
+      }
+      this.phase = 'bet';
+      this.event = `无人抢庄，${this.lbl(this.dealerSeat)} 随机坐庄（×1），闲家请下注`;
+      this._emitCallout('trump', this.dealerSeat, `👑 ${this.lbl(this.dealerSeat)} 随机坐庄（×1）`);
+      return;
+    }
+
+    this.provisionalDealer = chosen;
+    this.robMult = bestMult;
+    const tied = candidates.length > 1 ? `（${candidates.length}人同倍暂定）` : '';
+    if (!this.counterRobOn || this.order.length < 2) {
+      this._lockBanker(tied);
+      return;
+    }
+
+    const q = this._buildCounterQueue(chosen);
+    if (q.length === 0) {
+      this._lockBanker(tied);
+      return;
+    }
+
+    this.counterQueue = q;
+    this.phase = 'counter_rob';
     for (const s of this.order) {
-      if (s === this.dealerSeat) {
-        this.lastAct[s] = bestMult > 0 ? `抢庄成功 ×${this.robMult}` : '随机坐庄 ×1';
-      } else {
-        this.lastAct[s] = '闲家待下注';
+      if (s === chosen) {
+        this.lastAct[s] = `暂庄 ×${this.robMult}`;
+      } else if (q.includes(s)) {
+        this.lastAct[s] = '可反抢庄';
       }
     }
-    this.phase = 'bet';
-    const tied = candidates.length > 1 ? `（${candidates.length}人同倍随机定庄）` : '';
-    this.event = `${this.lbl(this.dealerSeat)} 坐庄（×${this.robMult}）${tied}，闲家请下注`;
-    this._emitCallout('trump', this.dealerSeat, `👑 ${this.lbl(this.dealerSeat)} 成为庄家（×${this.robMult}）`);
+    const { nextMult, fee } = this._nextCounterRobCost();
+    this.event = `${this.lbl(chosen)} 暂抢庄位（×${this.robMult}）${tied}；其余玩家可高代价反抢（×${nextMult}·赔${fee}）`;
+    this._emitCallout('alert', chosen, `⚔️ ${this.lbl(chosen)} 暂居庄位（×${this.robMult}），反抢庄开启！`);
   }
 
   private _dealToShow(): void {
@@ -543,7 +637,7 @@ export class NiuniuLogic implements GameLogic {
     }
 
     const deltas: Record<number, number> = {};
-    for (const s of this.order) deltas[s] = 0;
+    for (const s of this.order) deltas[s] = this.counterDeltas[s] ?? 0;
 
     if (this.mode === 'tongbi') {
       let bestSeat = this.order[0];
@@ -700,6 +794,7 @@ export class NiuniuLogic implements GameLogic {
 
     if (this.phase === 'rob') {
       if (t !== 'rob') return '当前是抢庄阶段';
+      if (seat !== this.currentSeat()) return '还没轮到你抢庄';
       if (seat in this.robChoices) return '你已经抢过庄了';
       const mult = Math.trunc(Number(a.mult ?? 0));
       if (!ROB_OPTS.includes(mult)) return '抢庄倍数不对';
@@ -708,6 +803,56 @@ export class NiuniuLogic implements GameLogic {
       this.event = `${this.lbl(seat)} ${mult === 0 ? '选择不抢' : `抢庄 ×${mult}`}`;
       if (Object.keys(this.robChoices).length >= this.order.length) {
         this._finishRob();
+      }
+      return '';
+    }
+
+    if (this.phase === 'counter_rob') {
+      if (t !== 'counter_rob') return '当前是反抢庄阶段';
+      if (seat !== this.counterQueue[0]) return '还没轮到你表态反抢庄';
+      const yes = Boolean(a.yes);
+      this.counterQueue.shift();
+      if (!yes) {
+        this.lastAct[seat] = '不反抢';
+        this.event = `${this.lbl(seat)} 放弃反抢庄`;
+        if (this.counterQueue.length === 0) {
+          this._lockBanker();
+        }
+        return '';
+      }
+
+      const { nextMult, fee } = this._nextCounterRobCost();
+      if (!this._canAffordCounterRob(seat, fee)) {
+        return `筹码不足以支付反抢庄代价（需留足 ${fee + this.base}）`;
+      }
+      const prevDealer = this.provisionalDealer;
+      this.chips[seat] -= fee;
+      this.chips[prevDealer] += fee;
+      this.counterDeltas[seat] = (this.counterDeltas[seat] ?? 0) - fee;
+      this.counterDeltas[prevDealer] = (this.counterDeltas[prevDealer] ?? 0) + fee;
+
+      this.provisionalDealer = seat;
+      this.robMult = nextMult;
+      this.counterRobs += 1;
+      this.lastAct[seat] = `⚡反抢 ×${nextMult}(-${fee})`;
+      this.lastAct[prevDealer] = `让庄获赔 +${fee}`;
+      this.event = `${this.lbl(seat)} 赔付 ${fee} 筹码反抢庄成功！庄倍飙升至 ×${nextMult}`;
+      this._emitCallout(
+        'bomb',
+        seat,
+        `⚡ ${this.lbl(seat)} 高价反抢庄！庄倍×${nextMult}（赔${this.lbl(prevDealer)} ${fee}）`,
+      );
+
+      if (this.counterRobs >= MAX_COUNTER_ROBS) {
+        this._lockBanker();
+      } else {
+        this.counterQueue = this._buildCounterQueue(seat);
+        for (const s of this.counterQueue) {
+          this.lastAct[s] = '可再反抢';
+        }
+        if (this.counterQueue.length === 0) {
+          this._lockBanker();
+        }
       }
       return '';
     }
@@ -801,11 +946,14 @@ export class NiuniuLogic implements GameLogic {
         hand_mult: showHandName ? ev.mult : 1,
         bull_split_at: showHandName ? ev.bullSplitAt : 0,
         category: showHandName ? ev.category : 0,
-        delta: handDone ? (this.deltas[s] ?? 0) : 0,
+        delta: handDone ? (this.deltas[s] ?? 0) : (this.counterDeltas[s] ?? 0),
+        counter_delta: this.counterDeltas[s] ?? 0,
         rebuys: this.rebuys[s],
       };
     });
 
+    const curSeat = this.currentSeat();
+    const nextCounter = this.phase === 'counter_rob' ? this._nextCounterRobCost() : { nextMult: 0, fee: 0 };
     let me: Record<string, unknown> = {};
     let myHand = '';
     if (v in this.chips && !handDone) {
@@ -814,11 +962,18 @@ export class NiuniuLogic implements GameLogic {
         myHand = ev.mult > 1 ? `${ev.name}（×${ev.mult}）` : ev.name;
       }
       const betChoices = BET_OPTS.filter((m) => m === 1 || this.chips[v] >= this.base * m);
+      const canCounterRob =
+        this.phase === 'counter_rob' &&
+        v === curSeat &&
+        this._canAffordCounterRob(v, nextCounter.fee);
       me = {
         chips: this.chips[v],
         is_dealer: v === this.dealerSeat,
-        can_rob: this.phase === 'rob' && !(v in this.robChoices),
+        can_rob: this.phase === 'rob' && v === curSeat && !(v in this.robChoices),
         rob_opts: ROB_OPTS,
+        can_counter_rob: canCounterRob,
+        counter_next_mult: nextCounter.nextMult,
+        counter_fee: nextCounter.fee,
         can_bet: this.phase === 'bet' && v !== this.dealerSeat && !(v in this.bets),
         bet_opts: betChoices,
         can_show: this.phase === 'show' && !this.shown[v],
@@ -838,9 +993,20 @@ export class NiuniuLogic implements GameLogic {
     let ruleHint = '';
     if (!handDone && v in this.chips) {
       if (this.phase === 'rob') {
-        ruleHint = !(v in this.robChoices)
-          ? `已亮出全部 ${this.cardCount} 张手牌，请看清牌型后选择抢庄倍数`
-          : '已表态抢庄，等待其他玩家抢庄定庄…';
+        ruleHint =
+          v === curSeat
+            ? `已亮出全部 ${this.cardCount} 张手牌，请看清牌型后选择抢庄倍数`
+            : !(v in this.robChoices)
+              ? `等待 ${this.lbl(curSeat)} 抢庄后轮到你表态…`
+              : '已表态抢庄，等待其余玩家选完进入反抢庄判定…';
+      } else if (this.phase === 'counter_rob') {
+        if (v === curSeat) {
+          ruleHint = `当前 ${this.lbl(this.provisionalDealer)} 暂庄（×${this.robMult}）；反抢庄需立即赔付暂庄 ${nextCounter.fee} 筹码，且庄倍升至 ×${nextCounter.nextMult}！`;
+        } else if (v === this.provisionalDealer) {
+          ruleHint = `你当前暂居庄位（×${this.robMult}），若他人反抢庄将赔付你 ${nextCounter.fee} 筹码`;
+        } else {
+          ruleHint = `反抢庄进行中：暂庄 ${this.lbl(this.provisionalDealer)}（×${this.robMult}），等待 ${this.lbl(curSeat)} 表态…`;
+        }
       } else if (this.phase === 'bet') {
         ruleHint =
           v === this.dealerSeat
@@ -866,18 +1032,21 @@ export class NiuniuLogic implements GameLogic {
       card_count: this.cardCount,
       mode: this.mode,
       mult_rule: this.multRule,
+      counter_rob: this.counterRobOn,
       sub_over: this.phase === 'round_end',
       match_hand: this.matchHand,
       match_hands: this.matchHands,
       net_scores: netMap,
       players: ps,
       dealer: this.dealerSeat,
+      provisional_dealer: this.provisionalDealer,
       rob_mult: this.robMult,
+      counter_robs: this.counterRobs,
       base: this.base,
       pot: totalBet,
       me,
       my_hand: myHand,
-      current_seat: this.currentSeat(),
+      current_seat: curSeat,
       callout: this.callout,
       rule_hint: ruleHint,
       over: this.over,
@@ -889,6 +1058,7 @@ export class NiuniuLogic implements GameLogic {
 
   timeoutAction(): Record<string, unknown> {
     if (this.phase === 'rob') return { type: 'rob', mult: 0 };
+    if (this.phase === 'counter_rob') return { type: 'counter_rob', yes: false };
     if (this.phase === 'bet') return { type: 'bet', mult: 1 };
     if (this.phase === 'show') return { type: 'show' };
     if (this.phase === 'round_end') return { type: 'next_hand' };
@@ -909,6 +1079,16 @@ export class NiuniuLogic implements GameLogic {
       else if (cat >= 1) mult = Math.random() < 0.35 ? 1 : 0;
       else mult = Math.random() < 0.08 ? 1 : 0;
       return { type: 'rob', mult };
+    }
+    if (this.phase === 'counter_rob') {
+      const { nextMult, fee } = this._nextCounterRobCost();
+      if (!this._canAffordCounterRob(s, fee)) return { type: 'counter_rob', yes: false };
+      const stackSafe = this.chips[s] >= fee + this.base * nextMult * 2;
+      let yes = false;
+      if (cat >= 12) yes = Math.random() < (this.counterRobs === 0 ? 0.78 : 0.45);
+      else if (cat === 11 && stackSafe) yes = Math.random() < (this.counterRobs === 0 ? 0.52 : 0.2);
+      else if (cat === 10 && stackSafe && this.counterRobs === 0) yes = Math.random() < 0.34;
+      return { type: 'counter_rob', yes };
     }
     if (this.phase === 'bet') {
       const choices = BET_OPTS.filter((m) => m === 1 || this.chips[s] >= this.base * m);
