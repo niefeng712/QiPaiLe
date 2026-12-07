@@ -395,13 +395,19 @@ export const TuolajiView: React.FC<PokerViewProps> = ({ state, mySeat, names }) 
         if (state.over) {
           head = won ? `🎉 我方打过${rankText(Number(state.target_lv ?? 14))}，赢得整场！` : '对方率先打过级，本完整局结束';
         }
-        drawText(ctx, head, w / 2, by + 40, { size: 26, color: '#ffe066', align: 'center', bold: true });
+        drawText(ctx, head, w / 2, by + 40, {
+          size: 26,
+          color: won ? '#ffe066' : '#ff9e9e',
+          align: 'center',
+          bold: true,
+        });
         drawText(ctx, fixNames(String(state.event ?? ''), names), bx + 20, by + 84, {
           size: 17,
-          color: '#ffffff',
+          color: '#bae6fd',
+          bold: true,
           maxWidth: bw - 40,
         });
-        drawText(ctx, '底牌：', bx + 20, by + 152, { size: 17, color: '#ffffff' });
+        drawText(ctx, '底牌：', bx + 20, by + 152, { size: 17, color: '#ffe066', bold: true });
         drawRow(bottom, bx + 80, by + 126, sw * 0.6, sh * 0.6);
         ctx.restore();
       }

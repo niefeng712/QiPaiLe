@@ -353,3 +353,94 @@ export function drawLacqueredSeatBox(
   }
   ctx.restore();
 }
+
+export interface CenterResultRow {
+  text: string;
+  color: string;
+}
+
+export function drawCenterResultBox(
+  ctx: CanvasRenderingContext2D,
+  opts: {
+    cx: number;
+    cy?: number;
+    topY?: number;
+    maxW: number;
+    maxH: number;
+    title?: string;
+    rows: CenterResultRow[];
+    maxCols?: number;
+  },
+): void {
+  const { cx, maxW, maxH, title = '', rows, maxCols = 3 } = opts;
+  if (!rows.length) return;
+
+  const count = rows.length;
+  const headerH = title ? 30 : 0;
+  const padY = 8;
+
+  let cols = 1;
+  if (count > 3 || headerH + padY * 2 + count * 22 > maxH) {
+    cols = Math.min(maxCols, 2);
+  }
+  let nRows = Math.ceil(count / cols);
+  if (cols === 2 && maxCols >= 3 && count >= 5 && headerH + padY * 2 + nRows * 19 > maxH) {
+    cols = 3;
+    nRows = Math.ceil(count / cols);
+  }
+
+  const rowH = Math.min(24, Math.max(17, Math.floor((maxH - headerH - padY * 2) / Math.max(nRows, 1))));
+  const boxH = headerH + padY * 2 + nRows * rowH;
+  const idealW = cols === 1 ? 348 : cols === 2 ? 470 : 540;
+  const boxW = Math.min(maxW, idealW);
+  const bx = cx - boxW / 2;
+  const by = opts.topY !== undefined ? opts.topY : (opts.cy ?? 0) - boxH / 2;
+
+  ctx.save();
+  roundRectPath(ctx, bx, by + 2, boxW, boxH, 12);
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+  ctx.fill();
+
+  roundRectPath(ctx, bx, by, boxW, boxH, 12);
+  ctx.fillStyle = 'rgba(6, 18, 36, 0.90)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 224, 102, 0.62)';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+
+  if (title) {
+    drawText(ctx, title, cx, by + 16, {
+      size: 14.5,
+      color: '#ffe066',
+      align: 'center',
+      baseline: 'middle',
+      bold: true,
+      maxWidth: boxW - 22,
+    });
+    ctx.beginPath();
+    ctx.moveTo(bx + 12, by + headerH);
+    ctx.lineTo(bx + boxW - 12, by + headerH);
+    ctx.strokeStyle = 'rgba(255, 224, 102, 0.24)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
+  const colW = (boxW - 20) / cols;
+  const fontSize = cols === 1 ? 15 : cols === 2 ? 13.5 : 12.5;
+  for (let i = 0; i < count; i++) {
+    const r = Math.floor(i / cols);
+    const c = i % cols;
+    const item = rows[i];
+    const tx = bx + 10 + colW * (c + 0.5);
+    const ty = by + headerH + padY + rowH * (r + 0.5);
+    drawText(ctx, item.text, tx, ty, {
+      size: fontSize,
+      color: item.color,
+      align: 'center',
+      baseline: 'middle',
+      bold: true,
+      maxWidth: colW - 8,
+    });
+  }
+  ctx.restore();
+}

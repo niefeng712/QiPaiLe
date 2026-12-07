@@ -3,9 +3,9 @@ import { Net } from '../net/NetClient';
 import { ZJH_RANK_TXT, zjhRank, zjhSuit } from '../shared/games/zhajinhua/ZjhLogic';
 import type { PokerViewProps } from './DoudizhuView';
 import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
-import { type ChipFlight, drawFlyingChips, drawLacqueredSeatBox, drawStackedCasinoChips } from './casinoChipCanvas';
+import { type ChipFlight, drawCenterResultBox, drawFlyingChips, drawLacqueredSeatBox, drawStackedCasinoChips } from './casinoChipCanvas';
 import { drawCardBack, drawPokerCard, roundRectPath, type SuitIndex } from './pokerCardCanvas';
-import { drawRealisticTable } from './tableSurfaceCanvas';
+import { drawRealisticTable, getOvalTableGeom } from './tableSurfaceCanvas';
 import { drawText, ScaledOverlay, useScaledHiDpiCanvas } from './useCanvas';
 
 function nm(names: string[], i: number): string {
@@ -162,66 +162,78 @@ export const ZjhView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
         if (Number(ps[k].seat) === mySeat) mi = k;
       }
 
-      const padX = Math.max(14, Math.round(w * 0.02));
-      const topY = 12;
-      const oppBoxW = Math.max(158, Math.min(204, Math.round(w * 0.172)));
-      const oppBoxH = 84;
+      const g = getOvalTableGeom(w, h);
+      const { cx, cy, rx, ry, padX, topY, oppBoxW, oppBoxH, meBoxW, meBoxH, meSw, meSh, meDockH, dockY, midY, upperY, lowerY } = g;
       const oppSw = Math.max(36, Math.min(48, w * 0.041, h * 0.105));
       const oppSh = oppSw * 1.4;
       const oppGap = 4;
       const oppCardsW = 3 * oppSw + 2 * oppGap;
       const oppTotalW = oppBoxW + 8 + oppCardsW;
-
-      const meBoxW = Math.max(186, Math.min(218, Math.round(w * 0.195)));
-      const meBoxH = 92;
-      const meSw = Math.max(46, Math.min(68, w * 0.058, h * 0.128));
-      const meSh = meSw * 1.4;
       const meGap = 6;
       const meCardsW = 3 * meSw + 2 * meGap;
-      const meDockH = Math.max(meBoxH, meSh);
-      const dockY = h - 98 - meDockH;
 
-      const hasTopCenter = n === 2 || n === 4 || n === 6;
-      const bandTop = hasTopCenter ? topY + oppBoxH + 22 : topY + 14;
-      const bandBottom = Math.max(bandTop + oppBoxH * 2 + 12, dockY - 18);
-      const availH = bandBottom - bandTop;
-      const sideMargin = Math.round(Math.max(6, (availH - oppBoxH * 2) * 0.16));
-      const midY = Math.round((bandTop + bandBottom - oppBoxH) / 2);
-      const upperY = bandTop + sideMargin;
-      const lowerY = bandBottom - oppBoxH - sideMargin;
-
-      const cx = w / 2;
-      const cy = Math.round((bandTop + bandBottom) / 2);
-      const sidePad = n >= 3 ? padX + oppBoxW + 22 : padX + 20;
-      const rx = Math.max(120, Math.min(w * 0.37, w / 2 - sidePad));
-      const ry = Math.max(74, Math.min((bandBottom - bandTop) * 0.44 - 16, h * 0.34));
-
-      // Realistic layered crimson casino poker table
+      // Realistic layered crimson casino poker table (unified large oval across all player counts)
       drawRealisticTable(ctx, w, h, 'casino_crimson', { cx, cy, rx, ry });
 
+      const cur = Number(state.current_seat ?? -1);
+      const dealerSeat = Number(state.dealer ?? -1);
+      const provDealer = Number(state.provisional_dealer ?? -1);
+      const winners = ((state.over ? state.winners : state.hand_winners ?? state.winners) as number[]) ?? [];
+      const over = Boolean(state.over || state.sub_over);
+
       const potVal = Number(state.pot ?? 0);
-      ctx.save();
-      roundRectPath(ctx, cx - 138, cy - 36, 276, 78, 14);
-      ctx.fillStyle = 'rgba(18, 6, 12, 0.72)';
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(255, 224, 102, 0.45)';
-      ctx.lineWidth = 1.4;
-      ctx.stroke();
-      if (potVal > 0) {
-        drawStackedCasinoChips(ctx, cx - 94, cy + 4, potVal, { radius: 14 });
+      if (!over) {
+        ctx.save();
+        roundRectPath(ctx, cx - 134, cy - 36, 268, 76, 14);
+        ctx.fillStyle = 'rgba(18, 6, 12, 0.78)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 224, 102, 0.52)';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        if (potVal > 0) {
+          drawStackedCasinoChips(ctx, cx - 92, cy + 4, potVal, { radius: 14 });
+        }
+        drawText(ctx, `底池 ${potVal}`, potVal > 0 ? cx + 18 : cx, cy - 8, {
+          size: 27,
+          color: '#ffe066',
+          align: 'center',
+          bold: true,
+        });
+        drawText(ctx, `当前注 ${Number(state.stake ?? 10)}（看牌后翻倍）`, potVal > 0 ? cx + 18 : cx, cy + 22, {
+          size: 14,
+          color: '#bae6fd',
+          align: 'center',
+          bold: true,
+        });
+        ctx.restore();
+      } else {
+        const sideSpan = n >= 3 ? padX + oppTotalW + 24 : 72;
+        const maxResW = Math.min(470, Math.max(280, w - sideSpan * 2));
+        const maxResH = Math.max(96, (ry - 20) * 2);
+        const dealerPart = dealerSeat >= 0 ? ` · 庄 ${nm(names, dealerSeat)}` : '';
+        const resTitle = `${state.over ? '整场结算' : '本手结算'} · 底池 ${potVal}${dealerPart}`;
+        const rows = ps.map((p) => {
+          const s = Number(p.seat);
+          const d = Number(p.delta ?? 0);
+          const hn = String(p.hand ?? '');
+          const isWin = winners.includes(s);
+          const prefix = isWin ? '🏆' : s === dealerSeat ? '👑' : '';
+          const tag = p.folded ? (hn ? `${hn}·弃` : '弃牌') : hn || '亮牌';
+          const dTxt = d > 0 ? `+${d}` : String(d);
+          return {
+            text: `${prefix}${nm(names, s)}(${tag}) ${dTxt}`,
+            color: isWin ? '#ffe066' : d > 0 ? '#7cfc9a' : d < 0 ? '#ff9e9e' : '#7dd3fc',
+          };
+        });
+        drawCenterResultBox(ctx, {
+          cx,
+          cy,
+          maxW: maxResW,
+          maxH: maxResH,
+          title: resTitle,
+          rows,
+        });
       }
-      drawText(ctx, `底池 ${potVal}`, potVal > 0 ? cx + 18 : cx, cy - 8, {
-        size: 28,
-        color: '#ffe066',
-        align: 'center',
-        bold: true,
-      });
-      drawText(ctx, `当前注 ${Number(state.stake ?? 10)}（看牌后翻倍）`, potVal > 0 ? cx + 18 : cx, cy + 23, {
-        size: 14.5,
-        color: 'rgba(255,255,255,0.88)',
-        align: 'center',
-      });
-      ctx.restore();
 
       const slotsForCount = (cnt: number): Array<'top' | 'left-mid' | 'right-mid' | 'left-lower' | 'left-upper' | 'right-upper' | 'right-lower'> => {
         if (cnt <= 2) return ['top'];
@@ -232,11 +244,6 @@ export const ZjhView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
       };
       const oppSlots = slotsForCount(n);
 
-      const cur = Number(state.current_seat ?? -1);
-      const dealerSeat = Number(state.dealer ?? -1);
-      const provDealer = Number(state.provisional_dealer ?? -1);
-      const winners = ((state.over ? state.winners : state.hand_winners ?? state.winners) as number[]) ?? [];
-      const over = Boolean(state.over || state.sub_over);
       const seatOrigins: Record<number, { x: number; y: number }> = {};
 
       for (let k = 0; k < n; k++) {

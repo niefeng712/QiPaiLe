@@ -12,7 +12,7 @@ import {
 } from '../shared/games/doudizhu/DdzRules';
 import type { RoomData } from '../shared/types';
 import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
-import { drawDealerCrownBadge, drawLacqueredSeatBox } from './casinoChipCanvas';
+import { drawCenterResultBox, drawDealerCrownBadge, drawLacqueredSeatBox } from './casinoChipCanvas';
 import { drawCardBack, drawPokerCard, roundRectPath, type SuitIndex } from './pokerCardCanvas';
 import { drawRealisticTable } from './tableSurfaceCanvas';
 import { drawText, ScaledOverlay, useScaledHiDpiCanvas } from './useCanvas';
@@ -611,6 +611,39 @@ export const DoudizhuView: React.FC<PokerViewProps> = ({ state, room, mySeat, na
         }
         hitsRef.current = hits;
       }
+      if (state.over || state.sub_over) {
+        const sc = (state.scores as number[]) ?? [];
+        const ms = (state.match_scores as number[]) ?? sc;
+        const ml = Number(state.match_len ?? 1);
+        const hw = (state.hand_winners as number[]) ?? (state.winners as number[]) ?? [];
+        const landlordWon = landlordSeat >= 0 && hw.includes(landlordSeat);
+        const springTag = state.spring ? ' · 春天!' : '';
+        const resTitle = `${landlordWon ? '👑 地主获胜！' : '🌾 农民获胜！'}${springTag} · 倍数×${Number(state.mult ?? 1)}`;
+        const rows = Array.from({ length: n }, (_, s) => {
+          const d = Number(sc[s] ?? 0);
+          const tot = Number(ms[s] ?? d);
+          const dTxt = d > 0 ? `+${d}` : String(d);
+          const totTxt = tot > 0 ? `+${tot}` : String(tot);
+          const role = s === landlordSeat ? '地主' : '农民';
+          return {
+            text: `${hw.includes(s) ? '🏆 ' : ''}[${role}] ${nm(names, s)} ${dTxt}分${ml > 1 ? ` (累计${totTxt})` : ''}`,
+            color: d > 0 ? '#ffe066' : d < 0 ? '#ff9e9e' : '#7dd3fc',
+          };
+        });
+        const topLimit = n === 4 ? 148 : 96;
+        const botLimit = state.sub_over ? Math.round(h * 0.58) - 56 : Math.round(h - ch - 26);
+        const availH = Math.max(92, botLimit - topLimit);
+        drawCenterResultBox(ctx, {
+          cx: w / 2,
+          cy: Math.round((topLimit + botLimit) / 2),
+          maxW: Math.min(460, Math.max(320, w - 480)),
+          maxH: availH,
+          title: resTitle,
+          rows,
+          maxCols: n >= 4 ? 2 : 1,
+        });
+      }
+
       return now < animRef.current.until;
     },
     [state, room, mySeat, names, hand, selected],

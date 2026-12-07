@@ -3,9 +3,9 @@ import { Net } from '../net/NetClient';
 import { NN_RANK_TXT, nnRank, nnSuit } from '../shared/games/niuniu/NiuniuLogic';
 import type { PokerViewProps } from './DoudizhuView';
 import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
-import { type ChipFlight, drawFlyingChips, drawLacqueredSeatBox, drawStackedCasinoChips } from './casinoChipCanvas';
+import { type ChipFlight, drawCenterResultBox, drawFlyingChips, drawLacqueredSeatBox, drawStackedCasinoChips } from './casinoChipCanvas';
 import { drawCardBack, drawPokerCard, roundRectPath, type SuitIndex } from './pokerCardCanvas';
-import { drawRealisticTable } from './tableSurfaceCanvas';
+import { drawRealisticTable, getOvalTableGeom } from './tableSurfaceCanvas';
 import { drawText, ScaledOverlay, useScaledHiDpiCanvas } from './useCanvas';
 
 function nm(names: string[], i: number): string {
@@ -184,44 +184,20 @@ export const NiuniuView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
       }
 
       const targetCnt = Number(state.card_count ?? 5) === 3 ? 3 : 5;
-      const padX = Math.max(14, Math.round(w * 0.018));
-      const topY = 12;
-      const oppBoxW = Math.max(154, Math.min(194, Math.round(w * 0.165)));
-      const oppBoxH = 84;
+      const g = getOvalTableGeom(w, h);
+      const { cx, cy, rx, ry, padX, topY, oppBoxW, oppBoxH, meBoxW, meBoxH, meSw, meSh, meDockH, dockY, midY, upperY, lowerY } = g;
       const oppSw = targetCnt === 3
-        ? Math.max(40, Math.min(50, w * 0.044, h * 0.108))
-        : Math.max(36, Math.min(44, w * 0.039, h * 0.098));
+        ? Math.max(40, Math.min(50, w * 0.044, h * 0.106))
+        : Math.max(35, Math.min(44, w * 0.038, h * 0.096));
       const oppSh = oppSw * 1.4;
-      const oppStep = Math.round(oppSw * (targetCnt === 3 ? 0.72 : 0.56));
+      const oppStep = Math.round(oppSw * (targetCnt === 3 ? 0.72 : 0.55));
       const oppBullGap = targetCnt === 3 ? 10 : 8;
       const oppCardsMaxW = (targetCnt - 1) * oppStep + oppSw + oppBullGap;
       const oppTotalW = oppBoxW + 8 + oppCardsMaxW;
-
-      const meBoxW = Math.max(186, Math.min(216, Math.round(w * 0.195)));
-      const meBoxH = 92;
-      const meSw = Math.max(48, Math.min(68, w * 0.058, h * 0.125));
-      const meSh = meSw * 1.4;
       const meStep = Math.round(meSw * (targetCnt === 3 ? 1.02 : 0.86));
       const meBullGap = 14;
-      const meDockH = Math.max(meBoxH, meSh);
-      const dockY = h - 98 - meDockH;
 
-      const hasTopCenter = n === 2 || n === 4 || n === 6;
-      const bandTop = hasTopCenter ? topY + oppBoxH + 22 : topY + 14;
-      const bandBottom = Math.max(bandTop + oppBoxH * 2 + 12, dockY - 18);
-      const availH = bandBottom - bandTop;
-      const sideMargin = Math.round(Math.max(6, (availH - oppBoxH * 2) * 0.16));
-      const midY = Math.round((bandTop + bandBottom - oppBoxH) / 2);
-      const upperY = bandTop + sideMargin;
-      const lowerY = bandBottom - oppBoxH - sideMargin;
-
-      const cx = w / 2;
-      const cy = Math.round((bandTop + bandBottom) / 2);
-      const sidePad = n >= 3 ? padX + oppBoxW + 22 : padX + 20;
-      const rx = Math.max(120, Math.min(w * 0.37, w / 2 - sidePad));
-      const ry = Math.max(74, Math.min((bandBottom - bandTop) * 0.44 - 16, h * 0.34));
-
-      // Realistic layered crimson casino poker table matching ZjhView
+      // Realistic layered crimson casino poker table matching TexasView & ZjhView
       drawRealisticTable(ctx, w, h, 'casino_crimson', { cx, cy, rx, ry });
 
       // Center table plaque
@@ -235,36 +211,73 @@ export const NiuniuView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
       const provDealer = Number(state.provisional_dealer ?? -1);
       const robMult = Number(state.rob_mult ?? 1);
 
-      ctx.save();
-      roundRectPath(ctx, cx - 142, cy - 38, 284, 80, 14);
-      ctx.fillStyle = 'rgba(18, 6, 12, 0.74)';
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(255, 224, 102, 0.48)';
-      ctx.lineWidth = 1.4;
-      ctx.stroke();
-      if (potVal > 0) {
-        drawStackedCasinoChips(ctx, cx - 98, cy + 4, potVal, { radius: 13 });
+      const cur = Number(state.current_seat ?? -1);
+      const handEnded = Boolean(state.over || state.sub_over);
+      const winners = ((state.over ? state.winners : state.hand_winners ?? state.winners) as number[]) ?? [];
+
+      if (!handEnded) {
+        const plaqueW = Math.min(272, Math.max(236, Math.round(w * 0.25)));
+        ctx.save();
+        roundRectPath(ctx, cx - plaqueW / 2, cy - 38, plaqueW, 78, 14);
+        ctx.fillStyle = 'rgba(18, 6, 12, 0.78)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 224, 102, 0.52)';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        if (potVal > 0) {
+          drawStackedCasinoChips(ctx, cx - plaqueW / 2 + 38, cy + 3, potVal, { radius: 13 });
+        }
+        const plaqueTitle = potVal > 0 ? `总押注 ${potVal}` : `${modeTxt} · 底注 ${baseVal}`;
+        drawText(ctx, plaqueTitle, potVal > 0 ? cx + 16 : cx, cy - 10, {
+          size: 23,
+          color: '#ffe066',
+          align: 'center',
+          bold: true,
+          maxWidth: plaqueW - (potVal > 0 ? 74 : 24),
+        });
+        const subPlaque =
+          dealerSeat >= 0
+            ? `${modeTxt} ｜ 庄家 ${nm(names, dealerSeat)} ×${robMult} ｜ ${phaseTxt}`
+            : provDealer >= 0
+              ? `${modeTxt} ｜ 暂庄 ${nm(names, provDealer)} ×${robMult} ｜ ${phaseTxt}`
+              : `${modeTxt} ｜ ${phaseTxt} ｜ 底注 ${baseVal}`;
+        drawText(ctx, subPlaque, potVal > 0 ? cx + 16 : cx, cy + 21, {
+          size: 13.5,
+          color: '#bae6fd',
+          align: 'center',
+          bold: true,
+          maxWidth: plaqueW - (potVal > 0 ? 72 : 24),
+        });
+        ctx.restore();
+      } else {
+        const sideSpan = n >= 3 ? padX + oppTotalW + 34 : 72;
+        const maxResW = Math.min(470, Math.max(268, w - sideSpan * 2));
+        const maxResH = Math.max(96, (ry - 24) * 2);
+        const potPart = potVal > 0 ? `总押注 ${potVal}` : modeTxt;
+        const dealerPart = dealerSeat >= 0 ? ` · 庄 ${nm(names, dealerSeat)}×${robMult}` : '';
+        const resTitle = `${state.over ? '整场结算' : '本手结算'} · ${potPart}${dealerPart}`;
+        const rows = ps.map((p) => {
+          const s = Number(p.seat);
+          const d = Number(p.delta ?? 0);
+          const hn = String(p.hand ?? '');
+          const isWin = winners.includes(s);
+          const prefix = s === dealerSeat ? '👑' : isWin ? '🏆' : '';
+          const dTxt = d > 0 ? `+${d}` : String(d);
+          const handPart = hn ? `(${hn})` : '';
+          return {
+            text: `${prefix}${nm(names, s)}${handPart} ${dTxt}`,
+            color: isWin && d > 0 ? '#ffe066' : d > 0 ? '#7cfc9a' : d < 0 ? '#ff9e9e' : '#7dd3fc',
+          };
+        });
+        drawCenterResultBox(ctx, {
+          cx,
+          cy,
+          maxW: maxResW,
+          maxH: maxResH,
+          title: resTitle,
+          rows,
+        });
       }
-      const plaqueTitle = potVal > 0 ? `总押注 ${potVal}` : `${modeTxt} · 底注 ${baseVal}`;
-      drawText(ctx, plaqueTitle, potVal > 0 ? cx + 18 : cx, cy - 10, {
-        size: 24,
-        color: '#ffe066',
-        align: 'center',
-        bold: true,
-      });
-      const subPlaque =
-        dealerSeat >= 0
-          ? `${modeTxt} ｜ 庄家 ${nm(names, dealerSeat)} ×${robMult} ｜ ${phaseTxt}`
-          : provDealer >= 0
-            ? `${modeTxt} ｜ 暂庄 ${nm(names, provDealer)} ×${robMult} ｜ ${phaseTxt}`
-            : `${modeTxt} ｜ ${phaseTxt} ｜ 底注 ${baseVal}`;
-      drawText(ctx, subPlaque, potVal > 0 ? cx + 18 : cx, cy + 22, {
-        size: 13.5,
-        color: 'rgba(255,255,255,0.88)',
-        align: 'center',
-        maxWidth: potVal > 0 ? 216 : 262,
-      });
-      ctx.restore();
 
       const slotsForCount = (
         cnt: number,
@@ -277,9 +290,6 @@ export const NiuniuView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
       };
       const oppSlots = slotsForCount(n);
 
-      const cur = Number(state.current_seat ?? -1);
-      const handEnded = Boolean(state.over || state.sub_over);
-      const winners = ((state.over ? state.winners : state.hand_winners ?? state.winners) as number[]) ?? [];
       const seatOrigins: Record<number, { x: number; y: number }> = {};
 
       for (let k = 0; k < n; k++) {
@@ -417,10 +427,10 @@ export const NiuniuView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
           let bpy = cy;
           if (seatSide === 'bottom') {
             bpx = cx - 12;
-            bpy = Math.round(cy + ry - 18);
+            bpy = Math.round(cy + ry - 24);
           } else if (seatSide === 'top') {
             bpx = cx - 12;
-            bpy = Math.round(cy - ry + 18);
+            bpy = Math.round(cy - ry + 20);
           } else if (seatSide === 'left') {
             bpx = (cardsCount > 0 ? x0 + activeCardsW : bx + boxW) + 22;
             bpy = by + boxH / 2;
@@ -499,7 +509,7 @@ export const NiuniuView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
             const badgeText = mult > 1 ? `${hn} ×${mult}` : hn;
             const cardsCx = x0 + activeCardsW / 2;
             const hy = isMe ? cardY - 10 : cardY + sh + 16;
-            const badgeColor = cat >= 11 ? '#ff9f43' : cat === 10 ? '#ffe066' : cat >= 1 ? '#7cfc9a' : '#e2e8f0';
+            const badgeColor = cat >= 11 ? '#ff9f43' : cat === 10 ? '#ffe066' : cat >= 1 ? '#7cfc9a' : '#7dd3fc';
             drawText(ctx, badgeText, cardsCx, hy, {
               size: isMe ? 15.5 : 14,
               color: badgeColor,
@@ -527,7 +537,7 @@ export const NiuniuView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
       return chipsFlying || now < animRef.current.until;
     },
     [state, mySeat, names],
-    { minW: 980, minH: 580 },
+    { minW: 960, minH: 560 },
   );
 
   const canClickShow = Boolean(

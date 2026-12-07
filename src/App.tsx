@@ -1494,7 +1494,7 @@ export function App() {
       {screen === 'game' && snap.state && (
         <div className="relative z-10 flex-1 min-h-0 flex flex-col gap-1 sm:gap-1.5 p-1 sm:p-2 md:p-3">
           {/* Top game bar (QQ Navy & Gold) */}
-          <div className="qpl-topbar rounded-xl px-2 sm:px-3 py-1 sm:py-1.5 flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="qpl-topbar rounded-xl px-2 sm:px-3 py-1.5 flex flex-wrap sm:flex-nowrap items-center gap-1.5 sm:gap-2 shrink-0">
             <span className="text-sm sm:text-lg md:text-xl font-bold text-[#ffe066] shrink-0 whitespace-nowrap">
               {gameDef?.name ?? ''}
             </span>
@@ -1510,7 +1510,7 @@ export function App() {
               return (
                 <span
                   title={statusFull}
-                  className="flex-1 min-w-[120px] text-xs md:text-base text-white/95 leading-snug line-clamp-1 md:line-clamp-2"
+                  className="flex-1 min-w-[120px] text-xs md:text-base text-white/95 leading-snug truncate"
                 >
                   {statusFull}
                 </span>

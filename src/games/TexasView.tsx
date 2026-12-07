@@ -3,9 +3,9 @@ import { Net } from '../net/NetClient';
 import { TX_RANK_TXT, txRank, txSuit } from '../shared/games/texas/TexasLogic';
 import type { PokerViewProps } from './DoudizhuView';
 import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
-import { type ChipFlight, drawFlyingChips, drawLacqueredSeatBox, drawStackedCasinoChips } from './casinoChipCanvas';
+import { type ChipFlight, drawCenterResultBox, drawFlyingChips, drawLacqueredSeatBox, drawStackedCasinoChips } from './casinoChipCanvas';
 import { drawCardBack, drawPokerCard, roundRectPath, type SuitIndex } from './pokerCardCanvas';
-import { drawRealisticTable } from './tableSurfaceCanvas';
+import { drawRealisticTable, getOvalTableGeom } from './tableSurfaceCanvas';
 import { drawText, ScaledOverlay, useScaledHiDpiCanvas } from './useCanvas';
 
 function nm(names: string[], i: number): string {
@@ -188,46 +188,22 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
         if (Number(ps[k].seat) === mySeat) mi = k;
       }
 
-      const padX = Math.max(14, Math.round(w * 0.02));
-      const topY = 12;
-      const oppBoxW = Math.max(158, Math.min(204, Math.round(w * 0.172)));
-      const oppBoxH = 84;
-      const oppSw = Math.max(40, Math.min(52, w * 0.044, h * 0.11));
+      const g = getOvalTableGeom(w, h);
+      const { cx, cy, rx, ry, padX, topY, oppBoxW, oppBoxH, meBoxW, meBoxH, meSw, meSh, meDockH, dockY, midY, upperY, lowerY } = g;
+      const oppSw = Math.max(40, Math.min(52, w * 0.044, h * 0.108));
       const oppSh = oppSw * 1.4;
       const oppGap = 6;
       const oppCardsW = 2 * oppSw + oppGap;
       const oppTotalW = oppBoxW + 8 + oppCardsW;
-
-      const meBoxW = Math.max(186, Math.min(218, Math.round(w * 0.195)));
-      const meBoxH = 92;
-      const meSw = Math.max(48, Math.min(74, w * 0.062, h * 0.132));
-      const meSh = meSw * 1.4;
       const meGap = 8;
       const meCardsW = 2 * meSw + meGap;
-      const meDockH = Math.max(meBoxH, meSh);
-      const dockY = h - 98 - meDockH;
 
-      const hasTopCenter = n === 2 || n === 4 || n === 6;
-      const bandTop = hasTopCenter ? topY + oppBoxH + 22 : topY + 14;
-      const bandBottom = Math.max(bandTop + oppBoxH * 2 + 12, dockY - 18);
-      const availH = bandBottom - bandTop;
-      const sideMargin = Math.round(Math.max(6, (availH - oppBoxH * 2) * 0.16));
-      const midY = Math.round((bandTop + bandBottom - oppBoxH) / 2);
-      const upperY = bandTop + sideMargin;
-      const lowerY = bandBottom - oppBoxH - sideMargin;
-
-      const cx = w / 2;
-      const cy = Math.round((bandTop + bandBottom) / 2);
-      const sidePad = n >= 3 ? padX + oppBoxW + 22 : padX + 20;
-      const rx = Math.max(120, Math.min(w * 0.37, w / 2 - sidePad));
-      const ry = Math.max(74, Math.min((bandBottom - bandTop) * 0.44 - 16, h * 0.34));
-
-      // Realistic layered casino emerald poker table
+      // Realistic layered casino emerald poker table (unified large oval across all player counts)
       drawRealisticTable(ctx, w, h, 'casino_green', { cx, cy, rx, ry });
 
-      const sideSeatSpan = n >= 3 ? oppTotalW + padX + 46 : 40;
-      const maxBoardW = Math.max(200, Math.min(w - sideSeatSpan * 2, rx * 1.72));
-      const cw = Math.max(38, Math.min(w / 14, h * 0.135, 80, (maxBoardW - 36) / 5));
+      const sideSeatSpan = n >= 3 ? oppTotalW + padX + 24 : 40;
+      const maxBoardW = Math.max(200, Math.min(w - sideSeatSpan * 2, rx * 1.55));
+      const cw = Math.max(38, Math.min(w / 14, h * 0.125, 78, (maxBoardW - 36) / 5));
       const ch = cw * 1.4;
       const board = (state.board as number[]) ?? [];
       let best: number[] = [];
@@ -416,11 +392,11 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
           let bpx = cx;
           let bpy = cy;
           if (seatSide === 'bottom') {
-            bpx = Math.max(cx - rx + 42, Math.round(boxX + 36));
-            bpy = Math.round(cy + ry - 18);
+            bpx = Math.max(cx - rx + 64, cx - 268);
+            bpy = Math.round(cy + ry - 24);
           } else if (seatSide === 'top') {
             bpx = cx - 18;
-            bpy = Math.round(cy - ry + 16);
+            bpy = Math.round(cy - ry + 20);
           } else if (seatSide === 'left') {
             bpx = cardX0 + cardsW + 20;
             bpy = boxY + boxH / 2;
@@ -480,37 +456,46 @@ export const TexasView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =>
       }
 
       if (state.over || state.sub_over) {
-        const resLines = ((state.results as Array<Record<string, unknown>>) ?? []).filter((r3) => Boolean(r3.hand));
-        const startY = cy + ch / 2 + 44;
-        if (resLines.length <= 3) {
-          let ly = startY;
-          for (const r3 of resLines) {
-            const wonTxt = Number(r3.won ?? 0) > 0 ? `，赢 ${Number(r3.won)}` : '';
-            drawText(ctx, `${nm(names, Number(r3.seat))}：${String(r3.hand)}${wonTxt}`, cx, ly, {
-              size: 16,
-              color: '#ffffff',
-              align: 'center',
-              bold: true,
-              maxWidth: maxBoardW,
-            });
-            ly += 20;
-          }
-        } else {
-          const colOffset = Math.min(130, maxBoardW * 0.28);
-          for (let i = 0; i < resLines.length; i++) {
-            const r3 = resLines[i];
-            const wonTxt = Number(r3.won ?? 0) > 0 ? ` 赢${Number(r3.won)}` : '';
-            const col = i % 2 === 0 ? cx - colOffset : cx + colOffset;
-            const rowY = startY + Math.floor(i / 2) * 20;
-            drawText(ctx, `${nm(names, Number(r3.seat))}:${String(r3.hand)}${wonTxt}`, col, rowY, {
-              size: 14,
-              color: '#ffffff',
-              align: 'center',
-              bold: true,
-              maxWidth: colOffset * 1.9,
-            });
-          }
+        const deltaMap: Record<number, number> = {};
+        for (const p of ps) {
+          deltaMap[Number(p.seat)] = Number(p.delta ?? 0);
         }
+        const resLines = ((state.results as Array<Record<string, unknown>>) ?? []).filter((r3) => Boolean(r3.hand));
+        const rows =
+          resLines.length > 0
+            ? resLines.map((r3) => {
+                const s = Number(r3.seat);
+                const wonVal = Number(r3.won ?? 0);
+                const d = deltaMap[s] ?? 0;
+                const dTxt = d > 0 ? `+${d}` : String(d);
+                const prefix = wonVal > 0 ? '🏆 ' : '';
+                const wonTxt = wonVal > 0 ? ` · 赢${wonVal}` : '';
+                return {
+                  text: `${prefix}${nm(names, s)}：${String(r3.hand)}${wonTxt} (${dTxt})`,
+                  color: wonVal > 0 ? '#ffe066' : d > 0 ? '#7cfc9a' : d < 0 ? '#ff9e9e' : '#7dd3fc',
+                };
+              })
+            : ps.map((p) => {
+                const s = Number(p.seat);
+                const d = Number(p.delta ?? 0);
+                const isWinLine = winners.includes(s) || d > 0;
+                const dTxt = d > 0 ? `+${d}` : String(d);
+                const statusTxt = isWinLine ? '获胜' : p.folded ? '弃牌' : '比牌';
+                return {
+                  text: `${isWinLine ? '🏆 ' : ''}${nm(names, s)}(${statusTxt}) ${dTxt}`,
+                  color: isWinLine ? '#ffe066' : d > 0 ? '#7cfc9a' : d < 0 ? '#ff9e9e' : '#7dd3fc',
+                };
+              });
+        const startY = cy + ch / 2 + 36;
+        const availH = Math.max(54, dockY - 10 - startY);
+        drawCenterResultBox(ctx, {
+          cx,
+          topY: startY,
+          maxW: Math.max(300, maxBoardW),
+          maxH: availH,
+          rows,
+          maxCols: 3,
+        });
       }
       const flights: ChipFlight[] = chipTrackRef.current.flights.map((f) => {
         const orig = seatOrigins[f.seat] ?? { x: cx, y: cy + 80 };

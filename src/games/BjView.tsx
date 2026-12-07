@@ -3,7 +3,7 @@ import { Net } from '../net/NetClient';
 import { BJ_RANK_TXT, bjRank, bjSuit } from '../shared/games/blackjack/BjLogic';
 import type { PokerViewProps } from './DoudizhuView';
 import { avatarSeedForSeat, drawCartoonAvatar, drawDealerAvatar } from './avatarCanvas';
-import { type ChipFlight, drawDealerCrownBadge, drawFlyingChips, drawLacqueredSeatBox, drawStackedCasinoChips } from './casinoChipCanvas';
+import { type ChipFlight, drawCenterResultBox, drawDealerCrownBadge, drawFlyingChips, drawLacqueredSeatBox, drawStackedCasinoChips } from './casinoChipCanvas';
 import { drawCardBack, drawPokerCard, roundRectPath, type SuitIndex } from './pokerCardCanvas';
 import { drawRealisticTable, getBlackjackTableGeom } from './tableSurfaceCanvas';
 import { drawText, ScaledOverlay, useScaledHiDpiCanvas } from './useCanvas';
@@ -247,6 +247,7 @@ export const BjView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
       const cur = Number(state.current_seat ?? -1);
       const availCardH = Math.max(88, g.cardZoneBottom - g.cardZoneTop);
       const seatTargets: Record<number, { fromX: number; fromY: number; toX: number; toY: number }> = {};
+      let minHandsTopY = g.cardZoneBottom - 80;
 
       for (let k = 0; k < ps.length; k++) {
         const p = ps[k];
@@ -320,6 +321,7 @@ export const BjView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
           const sch = scw * 1.4;
           const handsBlockH = rows * (sch + 24);
           const handsStartY = Math.max(zoneTop, g.cardZoneBottom - handsBlockH);
+          minHandsTopY = Math.min(minHandsTopY, handsStartY);
 
           for (let hk = 0; hk < hs.length; hk++) {
             const col = hk % cols;
@@ -416,6 +418,33 @@ export const BjView: React.FC<PokerViewProps> = ({ state, mySeat, names }) => {
         };
         ctx.restore();
       }
+      if (dealerEnded && ps.length > 0) {
+        const resTopY = g.dealerY + ch + 38;
+        const availH = Math.max(76, minHandsTopY - 8 - resTopY);
+        const rows = ps.map((p) => {
+          const s = Number(p.seat);
+          const hs = (p.hands as Array<Record<string, unknown>>) ?? [];
+          const net = hs.reduce((sum, hObj) => sum + (Number(hObj.payout ?? 0) - Number(hObj.bet ?? 0)), 0);
+          const resList = hs.map((hObj) => String(hObj.result ?? '')).filter(Boolean);
+          const resTxt = resList.length > 0 ? resList.join('/') : '结算';
+          const netTxt = net > 0 ? `+${net}` : String(net);
+          return {
+            text: `${net > 0 ? '🏆 ' : ''}${nm(names, s)}(${resTxt}) ${netTxt}`,
+            color: net > 0 ? '#ffe066' : net < 0 ? '#ff9e9e' : '#7dd3fc',
+          };
+        });
+        const dealerStatus = dt > 21 ? `${dt}点爆牌` : `${dt}点`;
+        drawCenterResultBox(ctx, {
+          cx: g.cx,
+          topY: resTopY,
+          maxW: Math.min(540, w - 48),
+          maxH: availH,
+          title: `${state.over ? '整场结算' : '本手结算'} · 庄家 ${dealerStatus}`,
+          rows,
+          maxCols: 3,
+        });
+      }
+
       const flights: ChipFlight[] = chipTrackRef.current.flights.map((f) => {
         const tgt = seatTargets[f.seat] ?? { fromX: g.cx, fromY: g.railTop + 20, toX: g.cx, toY: g.cardZoneBottom - 36 };
         return {

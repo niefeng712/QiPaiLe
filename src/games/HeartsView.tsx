@@ -3,7 +3,7 @@ import { Net } from '../net/NetClient';
 import { HRT_RANK_TXT, hrtEffRank, hrtRank, hrtSuit } from '../shared/games/hearts/HeartsLogic';
 import type { PokerViewProps } from './DoudizhuView';
 import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
-import { drawLacqueredSeatBox } from './casinoChipCanvas';
+import { drawCenterResultBox, drawLacqueredSeatBox } from './casinoChipCanvas';
 import { drawCardBack, drawPokerCard, roundRectPath, type SuitIndex } from './pokerCardCanvas';
 import { drawRealisticTable } from './tableSurfaceCanvas';
 import { drawText, ScaledOverlay, useScaledHiDpiCanvas } from './useCanvas';
@@ -284,6 +284,31 @@ export const HeartsView: React.FC<PokerViewProps> = ({ state, mySeat, names }) =
             bold: true,
           });
         }
+      }
+
+      if (state.over) {
+        const winSet = new Set((state.winners as number[]) ?? []);
+        const order = [0, 1, 2, 3].sort((a, b) => Number(totalScores[a] ?? 0) - Number(totalScores[b] ?? 0));
+        const maxTot = Math.max(...order.map((s) => Number(totalScores[s] ?? 0)));
+        const rows = order.map((s) => {
+          const isWin = winSet.has(s);
+          const hs = Number(handScores[s] ?? 0);
+          const ts = Number(totalScores[s] ?? 0);
+          const pName = names[s] ?? `玩家${s + 1}`;
+          return {
+            text: `${isWin ? '🏆 ' : ''}${pName} · 总分 ${ts} (本局 +${hs})`,
+            color: isWin ? '#ffe066' : ts >= maxTot ? '#ff9e9e' : '#7dd3fc',
+          };
+        });
+        drawCenterResultBox(ctx, {
+          cx,
+          cy,
+          maxW: Math.min(440, Math.max(300, w - 480)),
+          maxH: 170,
+          title: `🏆 红心大战结束 · 目标 ${targetScore} 分`,
+          rows,
+          maxCols: 1,
+        });
       }
 
       // Bottom Player's Hand

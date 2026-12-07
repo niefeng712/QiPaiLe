@@ -73,6 +73,78 @@ export function getBlackjackTableGeom(w: number, h: number): BlackjackTableGeom 
   };
 }
 
+export interface OvalTableGeom {
+  cx: number;
+  cy: number;
+  rx: number;
+  ry: number;
+  padX: number;
+  topY: number;
+  oppBoxW: number;
+  oppBoxH: number;
+  meBoxW: number;
+  meBoxH: number;
+  meSw: number;
+  meSh: number;
+  meDockH: number;
+  dockY: number;
+  midY: number;
+  upperY: number;
+  lowerY: number;
+}
+
+export function getOvalTableGeom(w: number, h: number): OvalTableGeom {
+  const padX = Math.max(14, Math.round(w * 0.018));
+  const topY = 10;
+  const oppBoxW = Math.max(154, Math.min(200, Math.round(w * 0.168)));
+  const oppBoxH = 82;
+
+  const meBoxW = Math.max(186, Math.min(216, Math.round(w * 0.195)));
+  const meBoxH = 88;
+  const meSw = Math.max(46, Math.min(68, w * 0.058, h * 0.122));
+  const meSh = meSw * 1.4;
+  const meDockH = Math.max(meBoxH, meSh);
+  const dockY = h - 84 - meDockH;
+
+  // Consistent generous oval felt clear of top seat badge & bottom dock
+  const tableTopInner = topY + oppBoxH + 18;
+  const meBoxY = Math.round(dockY + (meDockH - meBoxH) / 2);
+  const tableBotInner = Math.max(tableTopInner + 180, Math.min(meBoxY - 26, dockY - 22));
+
+  const cx = w / 2;
+  const cy = Math.round((tableTopInner + tableBotInner) / 2);
+  const rx = Math.max(220, Math.round(Math.min(w * 0.42, w / 2 - 44)));
+  const ry = Math.max(94, Math.round((tableBotInner - tableTopInner) / 2));
+
+  const bandTop = tableTopInner - 10;
+  const bandBottom = tableBotInner + 10;
+  const availH = bandBottom - bandTop;
+  const sideMargin = Math.round(Math.max(4, (availH - oppBoxH * 2) * 0.15));
+  const midY = Math.round(cy - oppBoxH / 2);
+  const upperY = bandTop + sideMargin;
+  const lowerY = bandBottom - oppBoxH - sideMargin;
+
+  return {
+    cx,
+    cy,
+    rx,
+    ry,
+    padX,
+    topY,
+    oppBoxW,
+    oppBoxH,
+    meBoxW,
+    meBoxH,
+    meSw,
+    meSh,
+    meDockH,
+    dockY,
+    midY,
+    upperY,
+    lowerY,
+  };
+}
+
 let woodGrainTile: HTMLCanvasElement | null = null;
 let feltWeaveTile: HTMLCanvasElement | null = null;
 const patternCache = new WeakMap<

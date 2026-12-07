@@ -12,7 +12,7 @@ import {
 } from '../shared/games/paodekuai/PdkRules';
 import type { PokerViewProps } from './DoudizhuView';
 import { avatarSeedForSeat, drawCartoonAvatar } from './avatarCanvas';
-import { drawLacqueredSeatBox } from './casinoChipCanvas';
+import { drawCenterResultBox, drawLacqueredSeatBox } from './casinoChipCanvas';
 import { drawCardBack, drawPokerCard, roundRectPath, type SuitIndex } from './pokerCardCanvas';
 import { drawRealisticTable } from './tableSurfaceCanvas';
 import { drawText, ScaledOverlay, useScaledHiDpiCanvas } from './useCanvas';
@@ -312,6 +312,38 @@ export const PdkView: React.FC<PokerViewProps> = ({ state, room, mySeat, names }
         }
         hitsRef.current = hits;
       }
+      if (state.over || state.sub_over) {
+        const sc = (state.scores as number[]) ?? [0, 0, 0];
+        const ms = (state.match_scores as number[]) ?? sc;
+        const ml = Number(state.match_len ?? 1);
+        const hw = (state.hand_winners as number[]) ?? (state.winners as number[]) ?? [];
+        const w0 = hw.length > 0 ? Number(hw[0]) : 0;
+        const rows = [0, 1, 2].map((s) => {
+          const d = Number(sc[s] ?? 0);
+          const tot = Number(ms[s] ?? d);
+          const leftCnt = Number(counts[s] ?? 0);
+          const dTxt = d > 0 ? `+${d}` : String(d);
+          const totTxt = tot > 0 ? `+${tot}` : String(tot);
+          const tag = leftCnt === 0 || hw.includes(s) ? '胜' : `剩${leftCnt}张`;
+          return {
+            text: `${hw.includes(s) ? '🏆 ' : ''}${nm(names, s)}(${tag}) ${dTxt}分${ml > 1 ? ` (累计${totTxt})` : ''}`,
+            color: d > 0 ? '#ffe066' : d < 0 ? '#ff9e9e' : '#7dd3fc',
+          };
+        });
+        const topLimit = 96;
+        const botLimit = state.sub_over ? Math.round(h * 0.58) - 56 : Math.round(h - ch - 26);
+        const availH = Math.max(92, botLimit - topLimit);
+        drawCenterResultBox(ctx, {
+          cx: w / 2,
+          cy: Math.round((topLimit + botLimit) / 2),
+          maxW: Math.min(440, Math.max(320, w - 480)),
+          maxH: availH,
+          title: `🏆 ${nm(names, w0)} 出完牌获胜！`,
+          rows,
+          maxCols: 1,
+        });
+      }
+
       return now < animRef.current.until;
     },
     [state, room, mySeat, names, hand, selected],
